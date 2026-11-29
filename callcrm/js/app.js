@@ -858,7 +858,7 @@ function nav() {
   t.push(['wa','WhatsApp']);
   t.push(['sim','Simulateur']);
   t.push(['stats',me.can.all ? 'Statistiques' : 'Mes statistiques']);
-  if (me.can.import) t.push(['admin','Administration']);
+  if (me.can.import || me.can.scripts || me.can.quality_grid) t.push(['admin','Administration']);
   if (['admin','superviseur','commercial'].includes(me.role) && !me.can.mask) t.push(['call-history','Historique des appels']);
   if (me.can.quality) t.push(['qualite','Qualité']);
   if (me.can.call) t.push(['evaluations','Mes évaluations']);
@@ -3008,6 +3008,8 @@ function chatbotSettingsCard() {
 }
 
 function admin() {
+  // Profil sans l'administration complète : seulement les réglages permis (guides d'appel, grille qualité).
+  if (!me.can.import) { show(h('h2', {}, 'Administration'), me.can.scripts ? guidesSettingsCard() : '', me.can.quality_grid ? qualityGridCard() : ''); return; }
   const m2 = h('div', {class:'muted'}), m3 = h('span', {class:'muted'});
   const file = h('input', {type:'file', accept:'.xlsx,.xls,.csv,.txt'});
   const asg = h('select', {'aria-label':'Affectation des prospects importés'}, h('option', {value:'auto'}, 'Équitablement entre les commerciaux cochés'), h('option', {value:'categorie'}, 'Par catégorie (groupe de la catégorie, parmi les cochés)'), h('option', {value:'none'}, 'Ne pas affecter : importer en « Nouveau », non assignés'));
@@ -3098,7 +3100,8 @@ function admin() {
       }}, 'Réattribuer aux commerciaux actuels')),
     orph,
     h('p', {class:'muted'}, 'Profils : définis par les groupes (AD ou Nextcloud) associés aux rôles administrateur, superviseur, commercial et lecture seule.'));
-  if(me.can.fields)root.querySelector('.crm-page')?.append(yeastarSettingsCard(),yeastarRoutingCard(),smsSettingsCard(),scheduleSettingsCard(),guidesSettingsCard(),qualityGridCard(),documentSettingsCard(),collectSettingsCard(),wallSettingsCard());
+  if(me.can.fields)root.querySelector('.crm-page')?.append(yeastarSettingsCard(),yeastarRoutingCard(),smsSettingsCard(),scheduleSettingsCard(),documentSettingsCard(),collectSettingsCard(),wallSettingsCard());
+  root.querySelector('.crm-page')?.append(...[me.can.scripts?guidesSettingsCard():null,me.can.quality_grid?qualityGridCard():null].filter(Boolean));
   if(me.can.assign)root.querySelector('.crm-page')?.append(documentsCard(),yeastarRecordingsCard());
   if(me.can.delete)root.querySelector('.crm-page')?.append(duplicatesCard());
   adminPanels();

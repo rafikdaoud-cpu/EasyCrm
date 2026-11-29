@@ -60,6 +60,7 @@ class Access {
 		'all' => ['admin', 'superviseur', 'lecture'], 'audit' => ['admin', 'superviseur'],
 		'export' => ['admin', 'superviseur', 'commercial', 'lecture'], 'export_phone' => ['admin', 'superviseur'], 'mask' => [],
 		'quality' => ['admin', 'superviseur'],
+		'scripts' => ['admin'], 'quality_grid' => ['admin'],
 	];
 	public function __construct(private IUserSession $us, private IGroupManager $gm) {}
 	public function uid(): string { return $this->us->getUser()->getUID(); }
@@ -102,6 +103,8 @@ class Access {
 		'teams' => ['Gérer les groupes', 'Changer un commercial de groupe, groupes des superviseurs, droits des profils.'],
 		'mask' => ['Masquer téléphones et e-mails', 'Restriction : le profil voit les fiches sans coordonnées.'],
 		'quality' => ['Évaluer la qualité des appels', 'Onglet Qualité : écouter les enregistrements de tous les commerciaux et les noter avec la grille.'],
+		'scripts' => ['Gérer les guides d’appel', 'Ajouter, modifier et supprimer les guides d’appel (étapes, objections) et les remettre à la première rédaction.'],
+		'quality_grid' => ['Gérer la grille qualité', 'Ajouter, modifier et supprimer les critères de la grille d’évaluation des appels.'],
 	];
 
 	/** Droits par défaut, éventuellement remplacés par le réglage « role_rights » (l'administrateur garde toujours tout). */

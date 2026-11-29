@@ -16,13 +16,13 @@ class ScriptController extends Controller {
 
 	#[NoAdminRequired]
 	public function get(): JSONResponse {
-		if (!$this->access->can('call') && !$this->access->can('fields')) return new JSONResponse(['error' => 'Accès refusé'], 403);
+		if (!$this->access->can('call') && !$this->access->can('scripts')) return new JSONResponse(['error' => 'Accès refusé'], 403);
 		return new JSONResponse($this->scripts->get() + ['kinds' => CallScripts::KINDS]);
 	}
 
 	#[NoAdminRequired]
 	public function save(): JSONResponse {
-		if (!$this->access->can('fields')) return new JSONResponse(['error' => 'Accès refusé'], 403);
+		if (!$this->access->can('scripts')) return new JSONResponse(['error' => 'Accès refusé'], 403);
 		try {
 			$v = $this->scripts->save(['guides' => $this->request->getParam('guides', []), 'objections' => $this->request->getParam('objections', [])]);
 		} catch (\InvalidArgumentException $e) { return new JSONResponse(['error' => $e->getMessage()], 400); }
@@ -32,7 +32,7 @@ class ScriptController extends Controller {
 
 	#[NoAdminRequired]
 	public function reset(): JSONResponse {
-		if (!$this->access->can('fields')) return new JSONResponse(['error' => 'Accès refusé'], 403);
+		if (!$this->access->can('scripts')) return new JSONResponse(['error' => 'Accès refusé'], 403);
 		$v = $this->scripts->save(CallScripts::defaults());
 		$this->store->audit($this->access->uid(), 'call_scripts', null, 'Guides remis à la première rédaction');
 		return new JSONResponse($v + ['kinds' => CallScripts::KINDS]);

@@ -77,13 +77,13 @@ class QualityController extends Controller {
 
 	#[NoAdminRequired]
 	public function grid(): JSONResponse {
-		if (!$this->access->can('quality') && !$this->access->can('fields')) return $this->deny();
+		if (!$this->access->can('quality') && !$this->access->can('quality_grid')) return $this->deny();
 		return new JSONResponse($this->quality->grid());
 	}
 
 	#[NoAdminRequired]
 	public function saveGrid(): JSONResponse {
-		if (!$this->access->can('fields')) return $this->deny();
+		if (!$this->access->can('quality_grid')) return $this->deny();
 		try { $g = $this->quality->saveGrid(['criteria' => $this->request->getParam('criteria', [])]); }
 		catch (\InvalidArgumentException $x) { return new JSONResponse(['error' => $x->getMessage()], 400); }
 		$this->store->audit($this->access->uid(), 'quality_grid', null, count($g['criteria']) . ' critère(s)');
