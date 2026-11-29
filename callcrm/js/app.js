@@ -3724,10 +3724,21 @@ async function callGuide(p,kind){
  const save=h('button',{type:'button',class:'primary',onclick:async()=>{const lines=notes();if(!p?.id){msg.textContent='Enregistrez d’abord la fiche du client, puis rouvrez le guide depuis la fiche.';return;}
    if(!lines.length){msg.textContent='Aucune réponse à enregistrer.';return;}
    try{await api('/prospects/'+p.id+'/notes',{method:'POST',body:{note:'Guide « '+guide.name+' »\n'+lines.join('\n')}});box.dataset.saved='1';msg.className='muted';msg.textContent='✔ Réponses enregistrées dans l’historique de la fiche.';}catch(e){msg.className='err';msg.textContent=e.message;}}},'Enregistrer sur la fiche');
- box.append(h('header',{class:'crm-guide-head'},h('strong',{},'📋 Guide d’appel'),pick,langBtn,h('button',{type:'button','aria-label':'Fermer le guide',onclick:close},'✕')),
+ box.append(h('header',{class:'crm-guide-head'},h('strong',{},'📋 Guide d’appel'),pick,langBtn,...guideLayout(box),h('button',{type:'button','aria-label':'Fermer le guide',onclick:close},'✕')),
   p?.id?h('p',{class:'muted crm-guide-who'},[p.firstname,p.lastname].filter(Boolean).join(' ')+(p.phone?' · '+p.phone:'')):h('p',{class:'muted crm-guide-who'},'Appelant sans fiche'),
   body,h('h4',{},'Objections'),objections,answer,h('div',{class:'bar'},save),msg);
  paint();document.body.append(box);
+}
+/** Guide pendant l'appel : réduire / rouvrir, agrandir, côté gauche ou droit ; mémorisé dans le navigateur. */
+function guideLayout(box){
+ const st=Object.assign({side:'right',min:false,large:false},tblStore.get('guide',{}));
+ const apply=()=>{box.classList.toggle('is-left',st.side==='left');box.classList.toggle('is-min',!!st.min);box.classList.toggle('is-large',!!st.large&&!st.min);
+  mini.textContent=st.min?'▢':'—';mini.title=mini.ariaLabel=st.min?'Rouvrir le guide':'Réduire le guide';
+  big.textContent=st.large?'⤡':'⤢';big.title=big.ariaLabel=st.large?'Taille normale':'Agrandir le guide';big.hidden=!!st.min;
+  side.textContent=st.side==='left'?'→':'←';side.title=side.ariaLabel=st.side==='left'?'Placer le guide à droite':'Placer le guide à gauche';tblStore.set('guide',st);};
+ const mini=h('button',{type:'button',onclick:()=>{st.min=!st.min;apply();}}),big=h('button',{type:'button',onclick:()=>{st.large=!st.large;apply();}}),
+  side=h('button',{type:'button',onclick:()=>{st.side=st.side==='left'?'right':'left';apply();}});
+ setTimeout(apply);return [side,big,mini];
 }
 /** Choix du guide selon la fiche : nouvelle fiche → premier contact, sinon relance. */
 function outboundGuide(p){return callGuide(p,String(p?.status||'')==='nouveau'?'outbound_new':'outbound');}

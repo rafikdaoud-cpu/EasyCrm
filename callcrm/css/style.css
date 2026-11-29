@@ -1013,3 +1013,11 @@ body[data-themes*="dark"] #callcrm .crm-q-score[data-level="bad"],body[data-them
 #callcrm .crm-schedule-days label{display:flex;flex-direction:column;gap:4px}
 #callcrm .crm-schedule-days select{width:100%;margin:0}
 #callcrm .crm-schedule td input[type=checkbox]{width:auto;margin:0}
+
+/* Guide d'appel : à gauche, réduit (en-tête seul), agrandi */
+.crm-guide.is-left{right:auto;left:16px}
+.crm-guide.is-large{width:min(680px,calc(100vw - 32px))}
+.crm-guide.is-min{bottom:auto;overflow:hidden;width:min(400px,calc(100vw - 32px))}
+.crm-guide.is-min>:not(.crm-guide-head){display:none}
+.crm-guide.is-min .crm-guide-head select{display:none}
+.crm-guide-head button{min-width:34px}
