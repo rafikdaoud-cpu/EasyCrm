@@ -257,13 +257,15 @@ function neglectedView(){
  const type=h('select',{'aria-label':'Type de relance'},h('option',{value:'idle'},'Sans appel récent'),h('option',{value:'callback'},'Rappels dépassés'),h('option',{value:'estimate'},'Estimation sans suivi'));
  const days=h('input',{type:'number',min:1,max:365,value:7,inputmode:'numeric','aria-label':'Nombre de jours sans suivi'});
  const dayControl=h('label',{class:'crm-filter'},'Depuis plus de ',days,' jours');
+ const status=h('select',{'aria-label':'Statut du dossier'},h('option',{value:''},'Tous les statuts'),
+  Object.entries(ST).map(([key,label])=>h('option',{value:key},label)));
  const assigned=h('select',{'aria-label':'Commercial actuel'},h('option',{value:''},'Tous les commerciaux'),(me.commerciaux||[]).map(u=>h('option',{value:u.uid},u.name)));
  const team=h('select',{'aria-label':'Groupe de commerciaux'},h('option',{value:''},'Tous les groupes'),(me.groups||[]).map(g=>h('option',{value:g.id},g.name)));
  const product=h('select',{'aria-label':'Produit demandé'},h('option',{value:''},'Tous les produits'),((me.options&&me.options.c2)||[]).map(c=>h('option',{value:c},c)));
  const source=h('select',{'aria-label':'Source du prospect'},h('option',{value:''},'Toutes les sources'),Object.entries(SOURCES).map(([k,l])=>h('option',{value:k},l)));
  const changed=h('select',{'aria-label':'Changement de commercial'},h('option',{value:''},'Avec ou sans changement de commercial'),h('option',{value:'yes'},'Commercial changé depuis le dernier appel'),h('option',{value:'no'},'Même commercial qu’au dernier appel'));
  const q=h('input',{type:'search',placeholder:'Nom ou téléphone…','aria-label':'Rechercher un client',autocomplete:'off'});
- const reset=h('button',{type:'button',onclick:()=>{type.value='idle';days.value=7;assigned.value='';team.value='';product.value='';source.value='';changed.value='';q.value='';dayControl.hidden=false;load();}},'Réinitialiser');
+ const reset=h('button',{type:'button',onclick:()=>{type.value='idle';days.value=7;assigned.value='';team.value='';product.value='';source.value='';status.value='';changed.value='';q.value='';dayControl.hidden=false;load();}},'Réinitialiser');
  const out=h('p',{class:'muted','aria-live':'polite'}),wrap=h('div',{class:'crm-table-wrap'}),more=h('button',{type:'button',onclick:()=>load(true)},'Afficher les suivants');let rows=[],seq=0;
  const COLS=[['name','Client'],['source','Source'],['product','Produit demandé'],['status','Statut'],['last_call','Dernier appel'],['days','Jours sans suivi'],['caller','Dernier commercial ayant appelé'],['owner','Commercial actuel'],['changed','Changement']];
  const change=key=>{if(state.sort===key)state.dir=state.dir==='asc'?'desc':'asc';else{state.sort=key;state.dir=['days','changed'].includes(key)?'desc':'asc';}load();};
@@ -285,7 +287,7 @@ function neglectedView(){
  async function load(append=false){
   const n=++seq;if(!append)state.offset=0;more.disabled=true;out.textContent='Recherche…';
   const uids=team.value?((me.teams||{})[team.value]||['-']):[];
-  const params={type:type.value,days:days.value,offset:state.offset,sort:state.sort,dir:state.dir,q:q.value.trim(),product:product.value,source:source.value,changed:changed.value};
+  const params={type:type.value,days:days.value,offset:state.offset,sort:state.sort,dir:state.dir,q:q.value.trim(),product:product.value,source:source.value,status:status.value,changed:changed.value};
   if(all){params.assigned=assigned.value;if(uids.length)params.uids=uids.join('|');}
   try{const r=await api('/neglected?'+new URLSearchParams(params));if(n!==seq)return;
    rows=append?rows.concat(r.rows):r.rows;state.offset=r.next_offset;render();more.hidden=!r.has_more;
@@ -294,9 +296,9 @@ function neglectedView(){
  }
  let timer;const later=()=>{clearTimeout(timer);timer=setTimeout(()=>load(),300);};
  q.addEventListener('input',later);days.addEventListener('input',later);
- [assigned,team,product,source,changed].forEach(el=>el.addEventListener('change',()=>load()));
+ [assigned,team,product,source,status,changed].forEach(el=>el.addEventListener('change',()=>load()));
  type.addEventListener('change',()=>{dayControl.hidden=type.value==='callback';load();});
- const filters=h('div',{class:'bar crm-filters crm-neglected-filters'},type,dayControl,all?assigned:'',all?team:'',product,source,changed,q,reset);
+ const filters=h('div',{class:'bar crm-filters crm-neglected-filters'},type,dayControl,all?assigned:'',all?team:'',product,source,status,changed,q,reset);
  show(h('h2',{},'Prospects à relancer'),h('p',{class:'muted'},'Repérez les dossiers sans suivi, voyez qui les a appelés en dernier et qui les suit aujourd’hui, puis appelez ou ouvrez la fiche.'),h('div',{},filters,out,wrap,more));load();
 }
 
@@ -906,7 +908,13 @@ async function list(k) {
   const q = h('input', {type:'search', placeholder:'Nom, téléphone, commentaire…', 'aria-label':'Rechercher dans les dossiers', value:filt.q});
   const bar = h('div', {class:'bar'}, q);
   let s, a, g, attrib;
-  if (K.all) { s = h('select', {}, h('option', {value:''}, 'Tous statuts'), Object.entries(ST).map(([v, l]) => h('option', {value:v, selected: filt.status === v}, l))); bar.append(s); }
+  if (K.all || K.rappels) {
+    const selectedStatus = K.rappels ? filt.callbackStatus : filt.status;
+    const statuses = Object.entries(ST).filter(([key]) => !K.rappels || STD[key]?.callback);
+    s = h('select', {'aria-label':'Statut du dossier'}, h('option', {value:''}, 'Tous les statuts'),
+      statuses.map(([v,l]) => h('option', {value:v,selected:selectedStatus===v},l)));
+    bar.append(s);
+  }
   if (me.can.all) {
     a = multi('Commerciaux', me.commerciaux.map(u => ({v:u.uid, t:u.name})), (filt.user || filt.assigned || '').split('|'));
     g = multi('Groupes de commerciaux', (me.groups || []).map(group => ({v:group.id, t:group.name})), (filt.group || '').split('|'));
@@ -974,8 +982,8 @@ async function list(k) {
   const load = async (keep) => {
     if (keep !== true) { page = 1; sel.clear(); }
     lastQuery = null;
-    filt = {q:q.value, status: s ? s.value : '', attrib: attrib ? attrib.value : '', user:a ? a.values().join('|') : '', group:g ? g.values().join('|') : '', cat:category.values().join('|'), src:origin.values().join('|'), has:content.values().join('|')};
-    const p = new URLSearchParams({q:filt.q, status: K.status || filt.status, attrib:filt.attrib, user:filt.user, group:filt.group, cat:filt.cat, src:filt.src, has:filt.has, rappels: K.rappels ? 1 : '', asc: K.asc ? 1 : '',
+    filt = {q:q.value, status: K.all ? s.value : filt.status, callbackStatus: K.rappels ? s.value : filt.callbackStatus, attrib: attrib ? attrib.value : '', user:a ? a.values().join('|') : '', group:g ? g.values().join('|') : '', cat:category.values().join('|'), src:origin.values().join('|'), has:content.values().join('|')};
+    const p = new URLSearchParams({q:filt.q, status: K.status || (K.rappels ? filt.callbackStatus : K.all ? filt.status : ''), attrib:filt.attrib, user:filt.user, group:filt.group, cat:filt.cat, src:filt.src, has:filt.has, rappels: K.rappels ? 1 : '', asc: K.asc ? 1 : '',
       reg_from: dts(rf.value, 0), reg_to: dts(rt.value, 86400), proc_from: dts(pf.value, 0), proc_to: dts(pt.value, 86400),
       sort:sortBy.k, dir:sortBy.d, paged:1, limit:pageSize, offset:(page - 1) * pageSize});
     lastQuery = Object.fromEntries([...p].filter(([k]) => !['paged','limit','offset','sort','dir'].includes(k)));

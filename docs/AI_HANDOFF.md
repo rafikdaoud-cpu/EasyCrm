@@ -530,3 +530,7 @@ Les six échecs hérités de 0.58.33 provenaient des tests autonomes. Les scéna
 ## Call CRM 0.58.35 · Notes détaillées dans l’export qualité
 
 L’export Excel ajoute un onglet « Notes détaillées » avec une ligne par critère de chaque évaluation filtrée. La grille enregistrée lors de l’évaluation fournit les points obtenus, le maximum et le résultat des critères éliminatoires. L’identifiant commun aux onglets « Évaluations » et « Notes détaillées » relie les lignes. Le tri, le périmètre et les droits de l’export s’appliquent à l’ensemble du classeur. Aucun changement de schéma.
+
+## Call CRM 0.58.36 · Filtre de statut des rappels
+
+Dossiers clients → À rappeler permet de sélectionner un statut configuré pour les rappels. La sélection filtre la liste, sa pagination et les SMS groupés. À relancer propose aussi de filtrer par statut actuel du dossier, y compris les dossiers intéressés sans appel récent. Le filtre respecte le périmètre et le type de relance. Il ne crée pas de date de rappel. Aucun changement de schéma.

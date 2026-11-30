@@ -38,6 +38,7 @@ test('manager: filters and sort are sent to the server',async()=>{
  change(sel('Commercial actuel'),'bob');await tick();assert.equal(t.calls.at(-1).get('assigned'),'bob');
  change(sel('Groupe de commerciaux'),'callcrm_motos');await tick();assert.equal(t.calls.at(-1).get('uids'),'alice');
  change(sel('Produit demandé'),'Motos');await tick();assert.equal(t.calls.at(-1).get('product'),'Motos');
+ change(sel('Statut du dossier'),'interesse');await tick();assert.equal(t.calls.at(-1).get('status'),'interesse');
  change(sel('Source du prospect'),'import');await tick();assert.equal(t.calls.at(-1).get('source'),'import');
  change(sel('Changement de commercial'),'yes');await tick();assert.equal(t.calls.at(-1).get('changed'),'yes');
  const days=t.document.querySelector('input[aria-label="Nombre de jours sans suivi"]');days.value='30';days.dispatchEvent(new t.dom.window.Event('input'));await new Promise(r=>setTimeout(r,400));

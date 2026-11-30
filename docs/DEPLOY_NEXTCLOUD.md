@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.58.36** ajoute le filtre de statut aux dossiers à rappeler et à relancer. Aucune nouvelle migration depuis 0.58.35.
+
 **Call CRM 0.58.35** ajoute les notes détaillées par critère à l’export Excel Qualité. La mise à jour depuis 0.58.34 ne contient aucune nouvelle migration.
 
 **Call CRM 0.58.34** ajoute le rapport et l’export qualité ainsi que les commentaires internes. Depuis 0.58.33, le déploiement Call CRM applique la migration additive 1030 via `occ upgrade`. Après la mise à jour, vérifier les droits Qualité de chaque profil et tester « Mes évaluations » avec un compte commercial. [Documentation Qualité](AI_HANDOFF.md#call-crm-05834--rapport-qualité-et-commentaires-internes)

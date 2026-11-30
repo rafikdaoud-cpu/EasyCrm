@@ -95,6 +95,8 @@ namespace {
  check($byId[1]['days_idle']===30&&$byId[1]['c2']==='Motos','days without follow-up and requested product are returned');
  check(array_column($activity->neglected(null,'idle',7,0,['changed'=>'yes'])['rows'],'id')===[1],'filter keeps only clients whose commercial changed');
  check(array_column($activity->neglected(null,'idle',7,0,['changed'=>'no'])['rows'],'id')===[$zeta],'filter keeps only clients with the same commercial');
+ $statusRows=$activity->neglected(null,'idle',7,0,['status'=>'interesse'])['rows'];
+ check($statusRows && array_unique(array_column($statusRows,'status'))===['interesse'],'filter by current prospect status');
  check(array_column($activity->neglected(null,'idle',7,0,['product'=>'Cuisine équipée'])['rows'],'id')===[$zeta],'filter by requested product');
  $rows=$activity->neglected(null,'idle',7,0,['assigned'=>'bob'])['rows'];check(in_array($zeta,array_column($rows,'id'))&&!array_diff(array_unique(array_column($rows,'assigned_to')),['bob']),'filter by current commercial');
  $rows=$activity->neglected(null,'idle',7,0,['uids'=>['alice','nobody']])['rows'];check(in_array(1,array_column($rows,'id'))&&!in_array($zeta,array_column($rows,'id'))&&!array_diff(array_unique(array_column($rows,'assigned_to')),['alice','nobody']),'filter by group of commercials');

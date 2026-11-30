@@ -182,6 +182,8 @@ class ClientActivity {
   $dir=strtolower((string)($f['dir']??''))==='desc'?-1:1;$changed=(string)($f['changed']??'');
   if(!in_array($changed,['','yes','no'],true))throw new \InvalidArgumentException('Filtre de changement invalide.');
   $source=(string)($f['source']??'');if($source!==''&&!in_array($source,self::SOURCES,true))throw new \InvalidArgumentException('Source invalide.');
+  $status = (string)($f['status'] ?? '');
+  if ($status!=='' && !in_array($status,Statuses::keys(),true)) throw new \InvalidArgumentException('Statut invalide.');
   $days=max(1,min(365,$days));$now=time();$cutoff=$now-$days*86400;$q=$this->db->getQueryBuilder();
   $cols=['p.id','p.lastname','p.firstname','p.phone','p.assigned_to','p.status','p.last_call_at','p.created_at','p.callback_at','p.c2','p.c5','p.c1','p.source'];
   $q->select(...$cols)->from('callcrm_prospects','p');
@@ -195,6 +197,7 @@ class ClientActivity {
   $this->scoped($q,$scope,(string)($f['assigned']??''),(string)($f['q']??''));
   $uids=array_values(array_filter(array_map('strval',(array)($f['uids']??[])),fn($u)=>$u!==''));
   if($uids)$q->andWhere($q->expr()->in('p.assigned_to',$q->createNamedParameter(array_slice($uids,0,200),IQueryBuilder::PARAM_STR_ARRAY)));
+  if ($status!=='') $q->andWhere($q->expr()->eq('p.status',$q->createNamedParameter($status)));
   if(($f['product']??'')!=='')$q->andWhere($q->expr()->eq('p.c2',$q->createNamedParameter(mb_substr((string)$f['product'],0,120))));
   $q->orderBy('p.created_at','ASC')->addOrderBy('p.id','ASC')->setMaxResults(5001);
   $rows=$q->executeQuery()->fetchAll();$truncated=count($rows)>5000;$rows=array_slice($rows,0,5000);
