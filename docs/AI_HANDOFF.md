@@ -534,3 +534,7 @@ L’export Excel ajoute un onglet « Notes détaillées » avec une ligne par cr
 ## Call CRM 0.58.36 · Filtre de statut des rappels
 
 Dossiers clients → À rappeler permet de sélectionner un statut configuré pour les rappels. La sélection filtre la liste, sa pagination et les SMS groupés. À relancer propose aussi de filtrer par statut actuel du dossier, y compris les dossiers intéressés sans appel récent. Le filtre respecte le périmètre et le type de relance. Il ne crée pas de date de rappel. Aucun changement de schéma.
+
+## Call CRM 0.58.37 · Vocaux WhatsApp
+
+Dans une conversation WhatsApp où la réponse libre est autorisée, le bouton Micro permet d’enregistrer jusqu’à deux minutes, de réécouter, d’annuler ou d’envoyer un vocal. Le microphone est arrêté à la fermeture de la conversation. Call CRM applique les droits de réponse, la fenêtre WhatsApp de 24 h, la limite de 16 Mio et l’analyse ClamAV. Les pièces jointes PDF et photo gardent leurs règles. Le service convertit Ogg, WebM ou MP4 en Ogg/Opus avec FFmpeg et transmet un message vocal à Meta. Il copie le vocal dans la conversation pour la réécoute. Si le message a été envoyé et que la copie échoue, la conversation indique malgré tout l’envoi. Déployer Call CRM et wa-nextcloud ensemble. Aucun changement de schéma Nextcloud.

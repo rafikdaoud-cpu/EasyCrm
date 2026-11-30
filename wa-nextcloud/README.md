@@ -168,3 +168,7 @@ Déployer le service et Call CRM 0.57.21 ensemble. Régler `CHATBOT_ENABLED=1` d
 Depuis Call CRM 0.57.22, les textes, le catalogue et la FAQ se publient dans **Administration → WhatsApp · Chatbot**. L’écran fournit un modèle Excel et un aperçu avant publication. Les réglages sont lus à la réception des messages et s’appliquent sans redémarrage après le déploiement initial.
 
 Le chatbot répond aussi aux questions sur la livraison, gratuite dans toutes les wilayas d’Algérie. Pour le dossier, il demande la situation professionnelle avant le relais. Pour la FAQ, il demande au client de préciser sa question dans WhatsApp. Ces réponses sont disponibles en français et en arabe.
+
+### Vocaux enregistrés dans Call CRM
+
+À partir de Call CRM 0.58.37, installer FFmpeg avec l’encodeur libopus dans le PATH du service. Call CRM analyse le fichier reçu avec ClamAV. Le service convertit le vocal en Ogg/Opus, l’envoie à Meta et en conserve une copie dans le dossier WhatsApp du client pour la lecture dans le CRM.

@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.58.37** ajoute les messages vocaux WhatsApp. Déployer Call CRM et le service wa-nextcloud ensemble. FFmpeg avec l’encodeur libopus doit être disponible dans le PATH du service. Les vocaux utilisent le ClamAV déjà requis pour les pièces jointes. Aucune nouvelle migration depuis 0.58.36.
+
 **Call CRM 0.58.36** ajoute le filtre de statut aux dossiers à rappeler et à relancer. Aucune nouvelle migration depuis 0.58.35.
 
 **Call CRM 0.58.35** ajoute les notes détaillées par critère à l’export Excel Qualité. La mise à jour depuis 0.58.34 ne contient aucune nouvelle migration.

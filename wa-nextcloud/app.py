@@ -23,6 +23,9 @@ import mimetypes
 import os
 import re
 import sqlite3
+import subprocess
+import tempfile
+import uuid
 import sys
 import threading
 import time
@@ -1272,6 +1275,35 @@ def templates():
         return jsonify(error=str(e)), 502
 
 
+VOICE_FORMATS = {
+    "audio/ogg": "ogg", "application/ogg": "ogg",
+    "audio/webm": "matroska", "video/webm": "matroska",
+    "audio/mp4": "mov", "video/mp4": "mov",
+}
+
+
+def encode_voice(data, mime):
+    if not 0 < len(data) <= 16 * 1024 * 1024 or mime not in VOICE_FORMATS:
+        raise ValueError("Format ou taille du vocal incompatible.")
+    with tempfile.NamedTemporaryFile() as source:
+        source.write(data)
+        source.flush()
+        try:
+            output = subprocess.run(
+                ["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
+                 "-f", VOICE_FORMATS[mime], "-i", source.name, "-map", "0:a:0", "-t", "120",
+                 "-ac", "1", "-c:a", "libopus", "-b:a", "32k", "-f", "ogg", "pipe:1"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=25, check=True,
+            ).stdout
+        except FileNotFoundError:
+            raise ValueError("FFmpeg est indisponible sur le service WhatsApp.")
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            raise ValueError("Impossible de convertir le vocal.")
+    if not output.startswith(b"OggS") or b"OpusHead" not in output[:128] or len(output) < 150:
+        raise ValueError("Vocal vide ou incompatible.")
+    return output
+
+
 @app.post("/send")
 def send():
     """Appelé uniquement par callcrm sur 127.0.0.1 (refusé s'il arrive par Apache)."""
@@ -1328,11 +1360,21 @@ def send():
             mime = (str(f.get("mime") or "") or mimetypes.guess_type(name)[0] or "application/octet-stream").split(";")[0].lower()
             if mime == "image/jpg":
                 mime = "image/jpeg"
-            if mime not in SEND_IMAGE | SEND_DOC:
-                return jsonify(error=f"Type de fichier non accepté par WhatsApp ({mime}) : utilisez JPG, PNG, PDF, Word, Excel ou PowerPoint."), 400
-            data = base64.b64decode(f.get("b64") or "")
+            voice = f.get("voice") is True
+            if voice:
+                try:
+                    data = encode_voice(base64.b64decode(f.get("b64") or "", validate=True), mime)
+                except ValueError as e:
+                    return jsonify(error=str(e)), 400
+                mime, name = "audio/ogg", "vocal.ogg"
+            else:
+                if mime not in SEND_IMAGE | SEND_DOC:
+                    return jsonify(error=f"Type de fichier non accepté par WhatsApp ({mime}) : utilisez JPG, PNG, PDF, Word, Excel ou PowerPoint."), 400
+                data = base64.b64decode(f.get("b64") or "")
             media_id = wa_upload_media(WA_PHONE_NUMBER_ID, data, name, mime)
-            if mime in SEND_IMAGE:
+            if voice:
+                payload = {"to": to, "type": "audio", "audio": {"id": media_id, "voice": True}}
+            elif mime in SEND_IMAGE:
                 payload = {"to": to, "type": "image", "image": {"id": media_id, **({"caption": text} if text else {})}}
             else:
                 payload = {"to": to, "type": "document", "document": {"id": media_id, "filename": name, **({"caption": text} if text else {})}}
@@ -1340,9 +1382,15 @@ def send():
             # copie dans le dossier du client
             ts = datetime.now(TZ)
             folder = f"{NC_ROOT}/{fkey}"
-            nc.ensure_dir(NC_ROOT)
-            nc.ensure_dir(folder)
-            saved = nc.upload(f"{folder}/{ts:%Y-%m-%d_%H%M%S}_envoye_{safe_name(name)}", data, mime)
+            try:
+                nc.ensure_dir(NC_ROOT)
+                nc.ensure_dir(folder)
+                label = f"vocal_{uuid.uuid4().hex[:12]}.ogg" if voice else safe_name(name)
+                saved = nc.upload(f"{folder}/{ts:%Y-%m-%d_%H%M%S}_envoye_{label}", data, mime)
+            except Exception:  # the WhatsApp message has already been sent
+                if not voice:
+                    raise
+                log.warning("Vocal envoyé, copie Nextcloud indisponible (%s)", wamid)
         else:
             wamid = wa_send(WA_PHONE_NUMBER_ID, {"to": to, "type": "text", "text": {"body": text, "preview_url": True}})
     except Exception as e:  # noqa: BLE001

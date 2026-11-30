@@ -3182,6 +3182,74 @@ function waMedia(m) {
   if (m.type === 'video' || mime.startsWith('video/')) return h('video', {controls:true, preload:'none', src:url, style:'max-width:100%'});
   return h('a', {href:url, target:'_blank', rel:'noopener', class:'wa-doc'}, '📄 ' + (m.file_name || 'Document'));
 }
+function waVoiceRecorder(send, refresh) {
+  const supported=window.MediaRecorder && navigator.mediaDevices?.getUserMedia;
+  const box=h('div',{class:'wa-voice'}), feedback=h('p',{class:'muted',role:'status'});
+  const preview=h('div',{class:'bar',hidden:true});
+  let recorder,stream,timer,url,blob,observer;
+  const stopTracks=()=>{stream?.getTracks().forEach(track=>track.stop());stream=null;};
+  const clear=()=>{
+    clearTimeout(timer);stopTracks();recorder=null;
+    if(url) URL.revokeObjectURL(url);
+    url=null;blob=null;preview.replaceChildren();preview.hidden=true;micro.hidden=false;
+    observer?.disconnect();observer=null;
+  };
+  const micro=h('button',{type:'button',disabled:!supported,title:supported?'':'Microphone indisponible dans ce navigateur',onclick:async()=>{
+    micro.disabled=true;feedback.textContent='Autorisez l’accès au microphone.';
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      if(!box.isConnected){stopTracks();return;}
+      const mime=['audio/ogg;codecs=opus','audio/webm;codecs=opus','audio/mp4'].find(type=>window.MediaRecorder.isTypeSupported(type));
+      recorder=new window.MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+      const active=recorder, chunks=[];
+      active.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+      active.onerror=()=>{if(recorder!==active)return;clear();feedback.textContent='L’enregistrement a échoué.';};
+      active.onstop=()=>{
+        if(recorder!==active)return;
+        clearTimeout(timer);stopTracks();
+        if(!box.isConnected || !observer)return;
+        blob=new Blob(chunks,{type:active.mimeType});
+        if(!blob.size || blob.size>16*1024*1024){
+          clear();feedback.textContent='Le vocal est vide ou dépasse 16 Mo.';return;
+        }
+        url=URL.createObjectURL(blob);
+        const audio=h('audio',{controls:true,src:url,'aria-label':'Réécouter le vocal'});
+        const cancel=h('button',{type:'button',onclick:()=>{clear();feedback.textContent='Vocal annulé.';}},'Annuler');
+        const upload=h('button',{type:'button',class:'primary',onclick:async()=>{
+          upload.disabled=true;cancel.disabled=true;feedback.textContent='Envoi du vocal…';
+          const form=new FormData();
+          const type=blob.type.split(';')[0];
+          const extension=type==='audio/ogg'?'ogg':type==='audio/mp4'?'m4a':'webm';
+          form.append('voice',blob,'vocal.'+extension);
+          try{await send(form);}
+          catch(error){feedback.textContent=error.message;upload.disabled=false;cancel.disabled=false;return;}
+          clear();feedback.textContent='Vocal envoyé.';
+          try{await refresh();}catch(error){feedback.textContent='Vocal envoyé. Rechargez la conversation pour l’afficher.';}
+        }},'Envoyer le vocal');
+        preview.replaceChildren(audio,cancel,upload);feedback.textContent='Réécoutez le vocal avant de l’envoyer.';
+      };
+      observer=new MutationObserver(()=>{
+        if(box.isConnected)return;
+        if(active.state!=='inactive')active.stop();
+        clear();
+      });
+      observer.observe(document.body,{childList:true,subtree:true});
+      const stop=()=>{if(active.state==='recording')active.stop();};
+      active.start();
+      micro.hidden=true;preview.hidden=false;
+      preview.replaceChildren(h('button',{type:'button',onclick:stop},'Arrêter'),h('button',{type:'button',onclick:()=>{
+        stop();clear();feedback.textContent='Vocal annulé.';
+      }},'Annuler'));
+      timer=setTimeout(stop,120000);
+      feedback.textContent='Enregistrement en cours · 2 min maximum.';
+    }catch(error){
+      clear();
+      feedback.textContent=error.name==='NotAllowedError'?'Accès au microphone refusé.':'Impossible de démarrer le microphone.';
+    }finally{micro.disabled=false;}
+  }},'🎙 Micro');
+  box.append(micro,preview,feedback);
+  return box;
+}
 async function waConv(id, back) {
   let d;
   try { d = await api('/wa/' + id); } catch (e) { return show(h('p', {class:'err'}, e.message)); }
@@ -3219,7 +3287,8 @@ async function waConv(id, back) {
   txt.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) sendBtn.click(); });
   const reply = !d.can.reply ? h('p', {class:'muted'}, 'Consultation seule.')
     : (me.role === 'commercial' && c0.owner !== me.uid) ? h('p', {class:'muted'}, 'Conversation d’un autre commercial.')
-    : c0.window_open ? h('div', {class:'card'}, txt, h('div', {class:'bar', style:'margin-top:6px;align-items:center'}, file, sendBtn), h('div', {class:'muted'}, 'Ctrl+Entrée pour envoyer · PDF ou photo uniquement · 50 Mo max.'), msg)
+    : c0.window_open ? h('div', {class:'card'}, txt, h('div', {class:'bar', style:'margin-top:6px;align-items:center'}, file, sendBtn), h('div', {class:'muted'}, 'Ctrl+Entrée pour envoyer · Pièces jointes PDF ou photo · 50 Mo max.'),
+      waVoiceRecorder(body=>api('/wa/'+id+'/send',{method:'POST',body}),async()=>paint(await api('/wa/'+id))),msg)
     : h('div', {class:'card'}, h('p', {}, 'Le client n’a pas écrit depuis plus de 24 h : réponse libre impossible, mais vous pouvez envoyer un modèle approuvé.'),
         waComposer({windowOpen:false, clientName: c0.prospect_name || c0.name || '', send: body => api('/wa/' + id + '/send', {method:'POST', body}), done: async () => { paint(await api('/wa/' + id)); }}),
         c0.phone ? h('a', {class:'big', href:'tel:' + c0.phone}, '📞 Appeler ' + c0.phone) : '',

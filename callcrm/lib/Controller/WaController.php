@@ -385,6 +385,20 @@ class WaController extends Controller {
 			try { $mime = \OCA\CallCrm\Service\Antivirus::vet($bytes, (string)$f['name']); } catch (\InvalidArgumentException $e) { return $this->err($e->getMessage()); }
 			$file = ['name' => basename((string)$f['name']), 'mime' => $mime, 'b64' => base64_encode($bytes)];
 		}
+		$voice = $this->request->getUploadedFile('voice');
+		if ($voice) {
+			if ($file || $text !== '') return $this->err('Envoyez le vocal séparément.');
+			if (empty($voice['tmp_name']) || !is_uploaded_file($voice['tmp_name']) || (int)$voice['size'] < 1
+				|| (int)$voice['size'] > 16*1024*1024) return $this->err('Vocal vide ou trop volumineux (16 Mo maximum).');
+			$bytes = (string)file_get_contents($voice['tmp_name']);
+			$mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
+			if (!in_array($mime,['audio/ogg','application/ogg','audio/webm','video/webm','audio/mp4','video/mp4'],true)) {
+				return $this->err('Format de vocal incompatible.');
+			}
+			try { \OCA\CallCrm\Service\Antivirus::scan($bytes,'vocal WhatsApp'); }
+			catch (\InvalidArgumentException $error) { return $this->err($error->getMessage()); }
+			$file = ['name'=>'vocal.ogg','mime'=>$mime,'b64'=>base64_encode($bytes),'voice'=>true];
+		}
 		if ($text === '' && !$file) { return $this->err('Message vide'); }
 		if (mb_strlen($text) > 4000) { return $this->err('Message trop long (4000 caractères maximum)'); }
 		$me = $this->a->uid();
@@ -396,9 +410,9 @@ class WaController extends Controller {
 			$j = json_decode((string)$res->getBody(), true) ?: [];
 			if ($res->getStatusCode() >= 300 || empty($j['wamid'])) { return $this->err('Envoi refusé : ' . ($j['error'] ?? ('erreur ' . $res->getStatusCode())), Http::STATUS_BAD_GATEWAY); }
 		} catch (\Throwable $e) { return $this->err('Service WhatsApp injoignable : ' . $e->getMessage(), Http::STATUS_BAD_GATEWAY); }
-		$type = $file ? (str_starts_with($file['mime'], 'image/') ? 'image' : 'document') : 'text';
-		$this->wa->record(['wa_id' => $c['wa_id'], 'wamid' => $j['wamid'], 'direction' => 'out', 'type' => $type, 'text' => $text, 'file_path' => $j['file_path'] ?? '',
-			'file_name' => $file['name'] ?? '', 'mime' => $file['mime'] ?? '', 'user' => $me, 'ts' => time(), 'status' => 'sent']);
+		$type = $voice ? 'audio' : ($file ? (str_starts_with($file['mime'], 'image/') ? 'image' : 'document') : 'text');
+		$this->wa->record(['wa_id' => $c['wa_id'], 'wamid' => $j['wamid'], 'direction' => 'out', 'type' => $type, 'text' => $voice && empty($j['file_path']) ? '🎤 Vocal envoyé' : $text, 'file_path' => $j['file_path'] ?? '',
+			'file_name' => $file['name'] ?? '', 'mime' => $voice ? 'audio/ogg' : ($file['mime'] ?? ''), 'user' => $me, 'ts' => time(), 'status' => 'sent']);
 		$this->wa->updateConv($id, ['status' => 'ouvert']);
 		return new JSONResponse(['ok' => true, 'wamid' => $j['wamid']]);
 	}
