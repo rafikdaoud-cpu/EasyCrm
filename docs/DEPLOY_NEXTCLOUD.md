@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.58.35** ajoute les notes détaillées par critère à l’export Excel Qualité. La mise à jour depuis 0.58.34 ne contient aucune nouvelle migration.
+
 **Call CRM 0.58.34** ajoute le rapport et l’export qualité ainsi que les commentaires internes. Depuis 0.58.33, le déploiement Call CRM applique la migration additive 1030 via `occ upgrade`. Après la mise à jour, vérifier les droits Qualité de chaque profil et tester « Mes évaluations » avec un compte commercial. [Documentation Qualité](AI_HANDOFF.md#call-crm-05834--rapport-qualité-et-commentaires-internes)
 
 **Call CRM 0.57.20** inclut les mises à jour du Pilotage, du classement Yeastar, de l’export Excel et des enregistrements. Une mise à jour depuis 0.57.5 applique la migration additive 1026. **EasyCrm 1.9.1** adapte le journal et le rapprochement des enregistrements mobiles à son connecteur multi-PBX. Une mise à jour depuis 1.9.0 applique sa migration additive 1012. Exécuter `occ upgrade` après remplacement de l’application concernée. Le [détail des changements et des capacités par édition](AI_HANDOFF.md#call-crm-0576--résultats-des-appels-sortants) figure dans le guide technique.

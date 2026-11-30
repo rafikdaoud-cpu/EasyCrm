@@ -163,9 +163,11 @@ class QualityController extends Controller {
 		$stats = Quality::aggregate($rows);
 		$stats['agents'] = $this->names($stats['agents'],['uid'=>'name']);
 		foreach ($rows as &$row) {
-			$row['eliminatory_criteria'] = array_values(array_column(array_filter(json_decode((string)$row['scores'],true) ?: [],
-				fn($criterion)=>!empty($criterion['eliminatory']) && !empty($criterion['value'])),'label'));
+			$scores = json_decode((string)$row['scores'],true) ?: [];
+			$row['eliminatory_criteria'] = array_column(array_filter($scores,
+				fn($criterion)=>!empty($criterion['eliminatory']) && !empty($criterion['value'])),'label');
 			unset($row['scores']);
+			if ($export) $row['criteria_scores'] = $scores;
 		}
 		unset($row);
 		$rows = $this->names($rows,['agent_uid'=>'agent_name','evaluator_uid'=>'evaluator_name']);

@@ -526,3 +526,7 @@ Recette locale Nextcloud 32 et SQLite : migration, conservation de la note inter
 ### Correction de la suite Nextcloud
 
 Les six échecs hérités de 0.58.33 provenaient des tests autonomes. Les scénarios de décroché utilisent désormais un double du guide d’appel. Les tests SMS chargent le service AutoSms. Les tests de documents et de collecte chargent l’antivirus et simulent uniquement le socket de ClamAV. Les tests de documents Call CRM attendent le refus des formats non autorisés. Les scénarios EasyCrm gardent leurs attentes propres. Aucun fichier d’application n’est modifié et aucun déploiement n’est nécessaire pour cette correction.
+
+## Call CRM 0.58.35 · Notes détaillées dans l’export qualité
+
+L’export Excel ajoute un onglet « Notes détaillées » avec une ligne par critère de chaque évaluation filtrée. La grille enregistrée lors de l’évaluation fournit les points obtenus, le maximum et le résultat des critères éliminatoires. L’identifiant commun aux onglets « Évaluations » et « Notes détaillées » relie les lignes. Le tri, le périmètre et les droits de l’export s’appliquent à l’ensemble du classeur. Aucun changement de schéma.

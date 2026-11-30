@@ -3942,7 +3942,16 @@ function qualityStatsCard(){
    add('Critères',[['Critère','Éliminatoire','Cas relevés','Évaluations','Pourcentage'],
     ...r.criteria.map(c=>[c.label,c.eliminatory?'Oui':'Non',c.eliminatory?c.got:null,c.n,c.pct])]);
    const fields=columns(r.internal);
-   add('Évaluations',[fields.map(([,label])=>label),...r.rows.map(row=>fields.map(([, ,value])=>value(row)))]);
+   add('Évaluations',[['ID évaluation',...fields.map(([,label])=>label)],
+    ...r.rows.map(row=>[Number(row.id),...fields.map(([, ,value])=>value(row))])]);
+   add('Notes détaillées',[
+    ['ID évaluation','Date','Commercial','Qualiticien','Critère','Points obtenus','Points maximum','Éliminatoire relevé'],
+    ...r.rows.flatMap(row=>(row.criteria_scores||[]).map(criterion=>[
+     Number(row.id),fmt(Number(row.updated_at)),row.agent_name,row.evaluator_name,criterion.label,
+     criterion.eliminatory?null:Number(criterion.value),criterion.eliminatory?null:Number(criterion.max),
+     criterion.eliminatory?(Number(criterion.value)?'Oui':'Non'):''
+    ]))
+   ]);
    const filename='callcrm_evaluations_'+r.from+'_'+r.to+'.xlsx';
    if(window.CRMApp?.saveFile)window.CRMApp.saveFile('data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'+
      xlsx.write(book,{bookType:'xlsx',type:'base64'}),filename);
