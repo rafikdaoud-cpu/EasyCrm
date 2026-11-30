@@ -4363,6 +4363,39 @@ const qDur=s=>{s=Number(s)||0;return Math.floor(s/60)+' min '+String(s%60).padSt
 const qWho=r=>[r.firstname,r.lastname].filter(Boolean).join(' ')||r.phone||'';
 const qAck=a=>Number(a)===2?h('span',{class:'crm-q-ack','data-ack':'2'},'✋ Contestée'):Number(a)===1?h('span',{class:'crm-q-ack','data-ack':'1'},'✔ Comprise'):'';
 const qBadge=(score,elim)=>h('span',{class:'crm-q-score','data-level':elim?'bad':score>=80?'good':score>=60?'mid':'bad'},(elim?'0':score)+'/100');
+const qClientName=r=>[r.firstname,r.lastname].filter(Boolean).join(' ');
+function qualityDossier(recordingId,prospectId,inline=false){
+ if(!prospectId)return h('span',{class:'muted'},'Dossier non disponible');
+ const label='Dossier n° '+prospectId;
+ const content=h('div',{role:'status'});
+ let loading=false,loaded=false;
+ const load=async()=>{
+  if(loading||loaded)return;
+  loading=true;content.textContent='Chargement…';
+  try{
+   const data=await api('/quality/'+recordingId+'/dossier');
+   const fields=[['Client',data.client],['Téléphone',data.phone],['Wilaya',data.wilaya],['Produit demandé',data.product],
+    ['Type d’emploi',data.emploi],['Statut',data.status],['Commercial',data.assigned_name]];
+   content.replaceChildren(h('dl',{class:'crm-client-strip-fields'},
+    fields.filter(([,value])=>value).map(([key,value])=>h('div',{},h('dt',{},key),h('dd',{},value)))),
+    data.archived?h('p',{class:'muted'},'Fiche archivée'):'');
+   loaded=true;
+  }catch(error){content.textContent=error.message;}
+  finally{loading=false;}
+ };
+ if(inline){
+  const panel=h('details',{class:'card'},h('summary',{},label),content);
+  panel.addEventListener('toggle',()=>{if(panel.open)load();});
+  return panel;
+ }
+ return h('button',{type:'button',onclick:()=>{
+  const close=()=>overlay.remove();
+  const overlay=h('div',{class:'crm-dialog-bg'},h('section',{class:'crm-dialog',role:'dialog','aria-modal':'true','aria-label':label},
+   h('div',{class:'bar'},h('h3',{},label),h('button',{type:'button',onclick:close},'Fermer')),content));
+  overlay.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
+  root.append(overlay);overlay.querySelector('button').focus();load();
+ }},label);
+}
 function qualityPage(focus){
  if(!me.can.quality){
   show(h('h2',{},'Qualité des appels'),me.can.quality_scope?qualityStatsCard():h('p',{class:'err'},'Accès refusé.'));
@@ -4373,7 +4406,7 @@ function qualityPage(focus){
  const dir=h('select',{'aria-label':'Sens'},h('option',{value:''},'Entrants et sortants'),h('option',{value:'inbound'},'Entrants'),h('option',{value:'outbound'},'Sortants'));
  const from=h('input',{type:'date','aria-label':'Du'}),to=h('input',{type:'date','aria-label':'Au'}),min=h('select',{'aria-label':'Durée minimale'},h('option',{value:'30'},'30 s et plus'),h('option',{value:'60'},'1 min et plus'),h('option',{value:'0'},'Toutes durées'));
  let offset=0,grid=null,seq=0;
- const line=r=>{const row=h('article',{class:'crm-q-row'},h('div',{},h('strong',{},r.agent_name||'—'),h('span',{class:'muted'},' · '+(r.direction==='inbound'?'Entrant':'Sortant')+' · '+(r.started_at||'')+' · '+qDur(r.talk_duration)),h('div',{},qWho(r))),
+ const line=r=>{const row=h('article',{class:'crm-q-row'},h('div',{},h('strong',{},r.agent_name||'—'),h('span',{class:'muted'},' · '+(r.direction==='inbound'?'Entrant':'Sortant')+' · '+(r.started_at||'')+' · '+qDur(r.talk_duration)),h('div',{},qWho(r)),qualityDossier(r.id,r.prospect_id)),
    r.eval_id?(me.can.quality_scope?qBadge(Number(r.score),Number(r.eliminated)):h('span',{class:'muted'},'Évalué')):h('span',{class:'muted'},'À évaluer'),qAck(r.ack),h('button',{class:'primary',disabled:!!r.eval_id&&!me.can.quality_scope,onclick:()=>qualityEval(r,grid,()=>load(false))},r.eval_id?'Revoir':'Écouter et noter'));return row;};
  const load=async(append,sample)=>{const mine=++seq;if(!append){offset=0;rows.replaceChildren();}msg.textContent='Chargement…';
   try{const r=await api('/quality/calls?'+new URLSearchParams(sample?{sample}:{agent:agent.value,state:state.value,direction:dir.value,from:from.value,to:to.value,min:min.value,offset}));if(mine!==seq)return;
@@ -4386,7 +4419,7 @@ function qualityPage(focus){
  load(false);if(focus&&me.can.quality_scope)qualityEval({id:Number(focus)},null,()=>load(false));
 }
 async function qualityEval(r,grid,done){
- let cur=null;try{const x=await api('/quality/'+r.id);cur=x.evaluation;grid=x.grid;r=Object.assign({},x.recording||{},r);}catch(e){alert(e.message);return;}
+ let cur=null;try{const x=await api('/quality/'+r.id);cur=x.evaluation;grid=x.grid;r=Object.assign({},r,x.recording||{});}catch(e){alert(e.message);return;}
  if(!grid)return;
  const old=cur?Object.fromEntries((cur.scores||[]).map((c,i)=>[c.label,c.value])):{};
  const audio=h('audio',{controls:true,preload:'metadata',src:API+'/yeastar/recordings/'+r.id+'/audio','aria-label':'Enregistrement de l’appel'});
@@ -4403,7 +4436,7 @@ async function qualityEval(r,grid,done){
  const close=()=>{audio.pause();dlg.remove();};
  const dlg=h('div',{class:'crm-dialog-bg'},h('section',{class:'crm-dialog crm-q-dialog',role:'dialog','aria-modal':'true','aria-label':'Évaluation qualité'},
   h('h3',{},'Évaluation · '+(r.agent_name||'')),h('p',{class:'muted'},(r.direction==='inbound'?'Appel entrant':'Appel sortant')+' · '+(r.started_at||'')+' · '+qDur(r.talk_duration)+' · '+qWho(r)),
-  h('div',{class:'bar'},audio,speed),cur&&Number(cur.ack)?h('p',{class:'crm-q-comment'},qAck(cur.ack),' Réponse du commercial le '+fmt(Number(cur.ack_at))+(cur.ack_comment?' : '+cur.ack_comment:'')):'',...inputs.map(x=>x.el),total,h('label',{},'Commentaire pour le commercial',comment),
+  qualityDossier(r.id,r.prospect_id,true),h('div',{class:'bar'},audio,speed),cur&&Number(cur.ack)?h('p',{class:'crm-q-comment'},qAck(cur.ack),' Réponse du commercial le '+fmt(Number(cur.ack_at))+(cur.ack_comment?' : '+cur.ack_comment:'')):'',...inputs.map(x=>x.el),total,h('label',{},'Commentaire pour le commercial',comment),
   internal?h('label',{},'Commentaire interne',internal):'',msg,
   h('div',{class:'bar'},h('button',{class:'primary',onclick:async()=>{try{await api('/quality/'+r.id,{method:'POST',body:{values:inputs.map(x=>x.get()),comment:comment.value,...(internal?{internal_comment:internal.value}:{})}});close();done&&done();}catch(e){msg.textContent=e.message;}}},'Enregistrer l’évaluation'),h('button',{onclick:close},'Annuler'))));
  root.append(dlg);
@@ -4453,7 +4486,10 @@ function qualityStatsCard(){
   h('thead',{},h('tr',{},heads.map(title=>h('th',{scope:'col'},title)))),h('tbody',{},rows)));
  const columns=internal=>[
   ['updated_at','Date',x=>fmt(Number(x.updated_at))],['agent_name','Commercial',x=>x.agent_name],
-  ['evaluator_name','Qualiticien',x=>x.evaluator_name],['score','Note / 100',x=>Number(x.score)],
+  ['evaluator_name','Qualiticien',x=>x.evaluator_name],
+  ['','N° dossier',x=>x.prospect_id?Number(x.prospect_id):'',x=>qualityDossier(x.recording_id,x.prospect_id)],
+  ['','Client',qClientName],['','Wilaya',x=>x.wilaya||''],['','Produit demandé',x=>x.product||''],
+  ['score','Note / 100',x=>Number(x.score)],
   ['eliminated','Éliminatoire',x=>Number(x.eliminated)?(x.eliminatory_criteria.join(', ')||'Oui'):'Non'],
   ['ack','Réponse',x=>({1:'Comprise',2:'Contestée'}[Number(x.ack)]||'—')],
   ['', 'Commentaire commercial',x=>x.comment||''],
@@ -4483,7 +4519,7 @@ function qualityStatsCard(){
     h('h4',{},'Par commercial'),table(['Commercial','Évaluations','Moyenne','Éliminatoires','Contestées','Dernière'],r.agents.map(a=>h('tr',{},td(a.name),td(a.count),td(qBadge(a.avg,false),a.avg),td(a.eliminated),td(a.contested),td(fmt(a.last),a.last)))),
     h('h4',{},'Par critère'),table(['Critère','Résultat','Évaluations'],criteria.map(c=>h('tr',{},td(c.label),td(c.eliminatory?c.got+' cas · '+c.pct+' %':c.pct+' %'),td(c.n)))),
     h('h4',{},'Moyenne par semaine'),table(['Semaine','Moyenne','Évaluations'],r.weeks.map(w=>h('tr',{},td(w.week),td(w.avg+'/100',w.avg),td(w.count)))),
-    h('h4',{},'Détail des évaluations'),table(heads,r.rows.map(x=>h('tr',{},fields.map(([, ,value])=>td(value(x)))))),pager);
+    h('h4',{},'Détail des évaluations'),table(heads,r.rows.map(x=>h('tr',{},fields.map(([, ,value,render])=>td((render||value)(x)))))),pager);
   }catch(e){if(current===request)msg.textContent=e.message;}
  }
  const exportButton=h('button',{type:'button',disabled:true,onclick:async()=>{
@@ -4504,9 +4540,9 @@ function qualityStatsCard(){
    add('Évaluations',[['ID évaluation',...fields.map(([,label])=>label)],
     ...r.rows.map(row=>[Number(row.id),...fields.map(([, ,value])=>value(row))])]);
    add('Notes détaillées',[
-    ['ID évaluation','Date','Commercial','Qualiticien','Critère','Points obtenus','Points maximum','Éliminatoire relevé'],
+    ['ID évaluation','Date','Commercial','Qualiticien','N° dossier','Client','Wilaya','Produit demandé','Critère','Points obtenus','Points maximum','Éliminatoire relevé'],
     ...r.rows.flatMap(row=>(row.criteria_scores||[]).map(criterion=>[
-     Number(row.id),fmt(Number(row.updated_at)),row.agent_name,row.evaluator_name,criterion.label,
+     Number(row.id),fmt(Number(row.updated_at)),row.agent_name,row.evaluator_name,row.prospect_id?Number(row.prospect_id):'',qClientName(row),row.wilaya||'',row.product||'',criterion.label,
      criterion.eliminatory?null:Number(criterion.value),criterion.eliminatory?null:Number(criterion.max),
      criterion.eliminatory?(Number(criterion.value)?'Oui':'Non'):''
     ]))

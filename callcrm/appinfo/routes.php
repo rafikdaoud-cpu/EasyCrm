@@ -48,6 +48,7 @@ return ['routes' => [
 	['name'=>'quality#mine','url'=>'/api/quality/mine','verb'=>'GET'],
 	['name'=>'quality#grid','url'=>'/api/quality/grid','verb'=>'GET'],
 	['name'=>'quality#saveGrid','url'=>'/api/quality/grid','verb'=>'POST'],
+	['name'=>'quality#dossier','url'=>'/api/quality/{id}/dossier','verb'=>'GET'],
 	['name'=>'quality#show','url'=>'/api/quality/{id}','verb'=>'GET'],
 	['name'=>'quality#evaluate','url'=>'/api/quality/{id}','verb'=>'POST'],
 	['name'=>'quality#read','url'=>'/api/quality/{id}/read','verb'=>'POST'],

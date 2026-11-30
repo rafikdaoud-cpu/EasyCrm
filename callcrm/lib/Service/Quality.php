@@ -59,7 +59,7 @@ class Quality {
 		$q = $this->db->getQueryBuilder();
 		$q->select('r.id', 'r.phone', 'r.user_id', 'r.direction', 'r.call_status', 'r.started_at', 'r.talk_duration', 'r.prospect_id', 'p.firstname', 'p.lastname',
 				'q.score', 'q.eliminated', 'q.evaluator_uid', 'q.ack')
-			->selectAlias('q.id', 'eval_id')->selectAlias('q.updated_at', 'evaluated_at')
+			->selectAlias('p.assigned_to','dossier_owner')->selectAlias('q.id', 'eval_id')->selectAlias('q.updated_at', 'evaluated_at')
 			->from('callcrm_pbx_recordings', 'r')
 			->leftJoin('r', 'callcrm_prospects', 'p', $q->expr()->eq('p.id', 'r.prospect_id'))
 			->leftJoin('r', 'callcrm_quality', 'q', $q->expr()->eq('q.recording_id', 'r.id'))
@@ -91,7 +91,7 @@ class Quality {
 		if (!$ids) return ['rows' => [], 'has_more' => false];
 		$q = $this->db->getQueryBuilder();
 		$rows = $q->select('r.id', 'r.phone', 'r.user_id', 'r.direction', 'r.call_status', 'r.started_at', 'r.talk_duration', 'r.prospect_id', 'p.firstname', 'p.lastname')
-			->from('callcrm_pbx_recordings', 'r')->leftJoin('r', 'callcrm_prospects', 'p', $q->expr()->eq('p.id', 'r.prospect_id'))
+			->selectAlias('p.assigned_to','dossier_owner')->from('callcrm_pbx_recordings', 'r')->leftJoin('r', 'callcrm_prospects', 'p', $q->expr()->eq('p.id', 'r.prospect_id'))
 			->where($q->expr()->in('r.id', $q->createNamedParameter(array_map('intval', $ids), IQueryBuilder::PARAM_INT_ARRAY)))
 			->orderBy('r.user_id')->addOrderBy('r.id', 'DESC')->executeQuery()->fetchAll();
 		return ['rows' => $rows, 'has_more' => false];
@@ -190,20 +190,23 @@ class Quality {
 	 */
 	public function report(int $from, int $until, array $filters, bool $internal): array {
 		$q = $this->db->getQueryBuilder();
-		$q->select('id','recording_id','agent_uid','evaluator_uid','score','eliminated','scores','ack','updated_at','comment')
-			->from('callcrm_quality')
-			->where($q->expr()->gte('updated_at',$q->createNamedParameter($from,IQueryBuilder::PARAM_INT)))
-			->andWhere($q->expr()->lt('updated_at',$q->createNamedParameter($until,IQueryBuilder::PARAM_INT)));
-		if ($internal) $q->addSelect('internal_comment');
-		TeamScope::actors($q,'agent_uid');
-		foreach (['agent'=>'agent_uid','evaluator'=>'evaluator_uid'] as $key=>$column) {
+		$q->select('q.id','q.recording_id','q.agent_uid','q.evaluator_uid','q.score','q.eliminated','q.scores','q.ack','q.updated_at','q.comment')
+			->selectAlias('r.user_id','recording_agent')->selectAlias('p.id','prospect_id')->selectAlias('p.lastname','lastname')->selectAlias('p.firstname','firstname')
+			->selectAlias('p.c5','wilaya')->selectAlias('p.c2','product')->selectAlias('p.assigned_to','dossier_owner')
+			->from('callcrm_quality','q')->leftJoin('q','callcrm_pbx_recordings','r',$q->expr()->eq('q.recording_id','r.id'))
+			->leftJoin('r','callcrm_prospects','p',$q->expr()->eq('r.prospect_id','p.id'))
+			->where($q->expr()->gte('q.updated_at',$q->createNamedParameter($from,IQueryBuilder::PARAM_INT)))
+			->andWhere($q->expr()->lt('q.updated_at',$q->createNamedParameter($until,IQueryBuilder::PARAM_INT)));
+		if ($internal) $q->addSelect('q.internal_comment');
+		TeamScope::actors($q,'q.agent_uid');
+		foreach (['agent'=>'q.agent_uid','evaluator'=>'q.evaluator_uid'] as $key=>$column) {
 			if ($filters[$key]!=='') $q->andWhere($q->expr()->eq($column,$q->createNamedParameter($filters[$key])));
 		}
 		if ($filters['members'] !== null) {
 			if (!$filters['members']) return [];
-			$q->andWhere($q->expr()->in('agent_uid',$q->createNamedParameter($filters['members'],IQueryBuilder::PARAM_STR_ARRAY)));
+			$q->andWhere($q->expr()->in('q.agent_uid',$q->createNamedParameter($filters['members'],IQueryBuilder::PARAM_STR_ARRAY)));
 		}
-		$rows = $q->orderBy('updated_at','DESC')->addOrderBy('id','DESC')->setMaxResults(10001)->executeQuery()->fetchAll();
+		$rows = $q->orderBy('q.updated_at','DESC')->addOrderBy('q.id','DESC')->setMaxResults(10001)->executeQuery()->fetchAll();
 		if (count($rows)>10000) throw new \InvalidArgumentException('Plus de 10 000 évaluations. Réduisez la période.');
 		return $rows;
 	}

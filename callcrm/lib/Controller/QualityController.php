@@ -2,7 +2,7 @@
 namespace OCA\CallCrm\Controller;
 
 use OCA\CallCrm\AppInfo\Application;
-use OCA\CallCrm\Service\{Access, ClientNotify, Prefs, Quality, Store, TeamScope};
+use OCA\CallCrm\Service\{Access, ClientNotify, Prefs, Quality, Statuses, Store, TeamScope};
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -36,6 +36,11 @@ class QualityController extends Controller {
 			'agent' => $p('agent'), 'direction' => in_array($p('direction'), ['inbound', 'outbound'], true) ? $p('direction') : '',
 			'from' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $p('from')) ? $p('from') : '', 'to' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $p('to')) ? $p('to') : '',
 			'min' => (int)$p('min'), 'state' => in_array($p('state'), ['todo', 'done'], true) ? $p('state') : ''], max(0, (int)$p('offset')));
+		foreach ($r['rows'] as &$row) {
+			if (!TeamScope::canSee($row['dossier_owner']??null)) $row['prospect_id'] = null;
+			unset($row['dossier_owner']);
+		}
+		unset($row);
 		if (!$this->access->can('quality_scope')) {
 			foreach ($r['rows'] as &$row) unset($row['score'],$row['eliminated'],$row['evaluator_uid'],$row['ack']);
 			unset($row);
@@ -59,8 +64,36 @@ class QualityController extends Controller {
 		$p = $rec['prospect_id'] ? $this->store->get((int)$rec['prospect_id']) : null;
 		$rec = ['id'=>(int)$rec['id'],'phone'=>$rec['phone'],'direction'=>$rec['direction'],'started_at'=>$rec['started_at'],'talk_duration'=>$rec['talk_duration'],
 			'firstname'=>$p['firstname'] ?? '', 'lastname'=>$p['lastname'] ?? '',
+			'prospect_id'=>$p && TeamScope::canSee($p['assigned_to']) ? (int)$p['id'] : null,
 			'agent_name'=>$this->users->getDisplayName((string)$rec['user_id']) ?: (string)$rec['user_id']];
 		return new JSONResponse(['evaluation' => $this->disclose($evaluation,$this->access->can('quality_internal')), 'grid' => $this->quality->grid(), 'recording' => $rec]);
+	}
+
+	/** Accès en lecture seule au dossier lié à un enregistrement du périmètre Qualité. */
+	#[NoAdminRequired]
+	public function dossier(int $id): JSONResponse {
+		$canEvaluate = $this->access->can('quality');
+		$canReport = $this->access->can('quality_scope');
+		if (!$canEvaluate && !$canReport) return $this->deny();
+		$rec = $this->quality->recording($id);
+		if (!$rec || !TeamScope::canTarget((string)$rec['user_id'])) return $this->deny();
+		if (!$canEvaluate || $rec['state']!=='ready') {
+			$evaluation = $canReport ? $this->quality->forRecording($id) : null;
+			if (!$evaluation || !TeamScope::canTarget((string)$evaluation['agent_uid'])) return $this->deny();
+		}
+		$p = !empty($rec['prospect_id']) ? $this->store->get((int)$rec['prospect_id']) : null;
+		if (!$p || !TeamScope::canSee($p['assigned_to'])) {
+			return new JSONResponse(['error'=>'Dossier lié indisponible.'],404);
+		}
+		$data = [
+			'id'=>(int)$p['id'],'client'=>trim(($p['firstname']??'').' '.($p['lastname']??'')),
+			'wilaya'=>$p['c5']??'','product'=>$p['c2']??'','emploi'=>$p['c3']??'',
+			'status'=>Statuses::labels()[$p['status']]??$p['status'],
+			'assigned_name'=>$p['assigned_to'] ? ($this->users->getDisplayName($p['assigned_to']) ?: '') : '',
+			'archived'=>!empty($p['archived_at']),
+		];
+		if (!$this->access->can('mask')) $data['phone'] = (string)($p['phone']??'');
+		return new JSONResponse($data);
 	}
 
 	#[NoAdminRequired]
@@ -166,7 +199,11 @@ class QualityController extends Controller {
 			$scores = json_decode((string)$row['scores'],true) ?: [];
 			$row['eliminatory_criteria'] = array_column(array_filter($scores,
 				fn($criterion)=>!empty($criterion['eliminatory']) && !empty($criterion['value'])),'label');
-			unset($row['scores']);
+			if (empty($row['prospect_id']) || !TeamScope::canSee($row['dossier_owner']??null) || !TeamScope::canTarget((string)($row['recording_agent']??''))) {
+				$row['prospect_id'] = null;
+				unset($row['firstname'],$row['lastname'],$row['wilaya'],$row['product']);
+			}
+			unset($row['scores'],$row['dossier_owner'],$row['recording_agent']);
 			if ($export) $row['criteria_scores'] = $scores;
 		}
 		unset($row);

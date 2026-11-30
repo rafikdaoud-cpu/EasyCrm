@@ -642,3 +642,9 @@ Administrateurs et superviseurs peuvent archiver ou réactiver un dossier depuis
 L’archivage retire les fiches des listes actives, de la recherche globale, de l’agenda, des rappels et de la répartition automatique. Il conserve leur statut, leur affectation, les rendez-vous, les documents et l’historique. La réactivation remet la fiche dans ses listes habituelles. Les accès historiques gardent leurs droits existants. Chaque opération apparaît dans la chronologie et le journal d’audit consigne la taille du lot.
 
 La migration additive 1031 ajoute archived_at. Déployer via crm-deploy afin d’exécuter occ upgrade. Aucune mise à jour du service wa-nextcloud.
+
+## Call CRM 0.58.55 · Dossier client lié à une évaluation Qualité
+
+Dans les appels à évaluer, la notation et le rapport Qualité, le numéro du dossier donne accès à sa fiche de consultation. L’aperçu affiche les informations utiles à l’évaluation. L’API vérifie le lien avec l’enregistrement, les droits Qualité et le périmètre d’équipe du dossier et de l’appel. Le téléphone suit le réglage de masquage. Aucun nouveau droit de modification ni d’accès général aux dossiers n’est accordé.
+
+L’export Excel ajoute N° dossier, Client, Wilaya et Produit demandé dans Évaluations et Notes détaillées. Ces colonnes sont vides lorsque le dossier n’est pas rattaché ou n’est pas accessible. Aucun changement de schéma ni de wa-nextcloud.
