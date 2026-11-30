@@ -484,3 +484,30 @@ test('client workspace opens on Suivi and preserves editing, classification and 
   assert.equal(root.querySelector('.crm-hero h2').textContent,'Test');
   dom.window.close();
 });
+
+test('Tous combines dossier filters and resets them',async()=>{
+  const dom=new JSDOM('<main></main>'),w=dom.window,root=w.document.querySelector('main');
+  const queries=[];
+  const ctx=vm.createContext({document:w.document,Node:w.Node,Event:w.Event,URLSearchParams,
+    me:{can:{all:true},sms:{bulk:true},commerciaux:[],groups:[],options:{c2:['Motos'],c3:['Salarié'],c5:['Alger']}},
+    KINDS:{tous:{all:true,t:'Tous'}},SOURCES:{import:'Import Excel'},ST:{rappel:'À rappeler'},STD:{rappel:{callback:true}},
+    filt:{},sel:new Set(),sortBy:{k:'',d:'desc'},pageSize:10,ficheList:{},window:w,
+    skel:()=>'',rowHead:()=>w.document.createElement('header'),dossierTabs:()=>'',listGridColumns:()=>'',
+    show:(...nodes)=>root.replaceChildren(...nodes),smsDialog:()=>{},
+    api:async path=>{queries.push(new URLSearchParams(path.split('?')[1]));return {rows:[],total:0};}});
+  vm.runInContext(part('const h =','/** Origine du prospect')+part('function multi(','function statusChart(')+part('async function list(','/** Liste des dossiers (grille)'),ctx);
+  await vm.runInContext("list('tous')",ctx);
+  root.querySelector('[aria-label=Wilayas] input').click();
+  root.querySelector('[aria-label="Types d’emploi"] input').click();
+  root.querySelector('.crm-filter input').click();
+  const start=root.querySelector('input[type=date]');start.value='2026-11-24';start.dispatchEvent(new w.Event('change'));
+  await tick();
+  assert.equal(queries.at(-1).get('wilaya'),'Alger');
+  assert.equal(queries.at(-1).get('emploi'),'Salarié');
+  assert.equal(queries.at(-1).get('rappels'),'1');
+  assert.ok(Number(queries.at(-1).get('reg_from'))>0);
+  [...root.querySelectorAll('button')].find(b=>b.textContent==='Réinitialiser les filtres').click();
+  await tick();
+  for(const key of ['wilaya','emploi','rappels','reg_from'])assert.equal(queries.at(-1).get(key),'');
+  dom.window.close();
+});

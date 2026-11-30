@@ -53,6 +53,9 @@ class Store {
 				. ' AND body LIKE ' . $qb->createNamedParameter('%"to":null%') . ' AND body NOT LIKE ' . $qb->createNamedParameter('{"from":null%') . ')');
 		}
 		elseif (($f['attrib'] ?? '') === 'yes') { $qb->andWhere($qb->expr()->isNotNull('assigned_to'), $qb->expr()->neq('assigned_to', $qb->createNamedParameter(''))); }
+		foreach (['wilaya'=>'c5','emploi'=>'c3'] as $key=>$column) {
+			if (!empty($f[$key])) $qb->andWhere($qb->expr()->in($column, $qb->createNamedParameter($f[$key], IQueryBuilder::PARAM_STR_ARRAY)));
+		}
 		if (!empty($f['cat'])) { $qb->andWhere($qb->expr()->in('c2', $qb->createNamedParameter((array)$f['cat'], IQueryBuilder::PARAM_STR_ARRAY))); }
 		if (!empty($f['src'])) { $qb->andWhere($qb->expr()->in('source', $qb->createNamedParameter((array)$f['src'], IQueryBuilder::PARAM_STR_ARRAY))); }
 		// Contenu : fiches avec pièces jointes (hors pièces refusées) et/ou messages WhatsApp reçus ; les deux cochés = l'un ou l'autre.

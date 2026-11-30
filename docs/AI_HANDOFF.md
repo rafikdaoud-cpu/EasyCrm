@@ -590,3 +590,7 @@ La suite Nextcloud couvre la navigation de la fiche, la saisie pendant l’appel
 ## Call CRM 0.58.44 · Largeur de l’onglet Produits
 
 Dans la fiche client, l’onglet Produits occupe toute la largeur disponible. Le panneau Informations client réapparaît au retour au suivi sans perdre la saisie en cours. Les tableaux restent dans leur colonne et défilent horizontalement si nécessaire, avec un accès au clavier. Aucune migration ni mise à jour de wa-nextcloud.
+
+## Call CRM 0.58.45 · Filtres dans Dossiers clients → Tous
+
+Tous réunit la recherche, le statut, l’attribution, les commerciaux et groupes, les produits, les sources, le contenu et les dates d’inscription et de traitement. Cet onglet ajoute Wilayas, Types d’emploi et Rappels programmés seulement. Les dates sont ouvertes par défaut et le bouton Réinitialiser les filtres efface les critères en un clic. Les filtres se combinent côté serveur et s’appliquent au comptage, à la pagination et à l’envoi SMS ciblé. Les droits et le périmètre d’équipe restent appliqués. Aucune migration ni mise à jour de wa-nextcloud.

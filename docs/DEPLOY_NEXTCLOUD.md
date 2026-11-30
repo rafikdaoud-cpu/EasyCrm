@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.58.45** regroupe les filtres dans Dossiers clients → Tous et ajoute les wilayas, les types d’emploi et les rappels programmés. Aucune migration ni mise à jour de wa-nextcloud.
+
 **Call CRM 0.58.44** corrige le chevauchement de l’onglet Produits et du panneau Informations client. Les tableaux de mensualités restent accessibles par défilement horizontal. Aucune migration ni mise à jour de wa-nextcloud.
 
 **Call CRM 0.58.43** intègre la fiche client à onglets Suivi, Produits et Documents. Après la mise à jour, vérifier un dossier avec le compte d’un commercial et la disponibilité des intégrations SMS, WhatsApp et Yeastar. Aucune migration ni mise à jour de wa-nextcloud.

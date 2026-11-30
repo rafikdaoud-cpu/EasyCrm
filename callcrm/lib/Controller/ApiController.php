@@ -284,6 +284,8 @@ class ApiController extends Controller {
 		$attrib = (string)$this->request->getParam('attrib', '');
 		$f['attrib'] = $this->a->can('all') && in_array($attrib, ['yes', 'no', 'released'], true) ? $attrib : '';
 		$f['cat'] = $selected['cat'];
+		$f['wilaya'] = array_values(array_intersect(explode('|', (string)$this->request->getParam('wilaya', '')), array_keys(Lookup::WILAYAS)));
+		$f['emploi'] = array_values(array_intersect(explode('|', (string)$this->request->getParam('emploi', '')), Lookup::EMPLOIS));
 		$f['src'] = array_values(array_intersect(array_filter(explode('|', (string)$this->request->getParam('src', ''))), \OCA\CallCrm\Service\ClientActivity::SOURCES));
 		$f['has'] = array_values(array_intersect(explode('|', (string)$this->request->getParam('has', '')), ['pj', 'wa']));
 		$f['sort'] = (string)$this->request->getParam('sort', ''); $f['dir'] = (string)$this->request->getParam('dir', '');
