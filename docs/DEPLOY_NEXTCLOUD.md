@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.58.51** déplace la recherche client sous Call CRM, à gauche. Le contenu principal remonte et le raccourci Ctrl+K reste disponible. Aucune migration.
+
 **Call CRM 0.58.50** ajoute Réduire et Développer au bandeau Informations client. Aucune migration ni mise à jour de wa-nextcloud.
 
 **Call CRM 0.58.49** ouvre les champs client en édition directe pour les utilisateurs autorisés et place le commentaire sur la troisième ligne sur écran large. Aucune migration ni mise à jour de wa-nextcloud.

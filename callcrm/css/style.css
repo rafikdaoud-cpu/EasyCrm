@@ -494,9 +494,11 @@ body[data-themes*="dark"] #callcrm.crm-workspace,body[data-theme-dark] #callcrm.
 #callcrm.crm-workspace .badge{background:color-mix(in srgb,var(--bc,#888) 15%,var(--ui-panel))!important;color:color-mix(in srgb,var(--bc,#888) 78%,var(--color-main-text,#111))!important;border-radius:20px;padding:3px 10px;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 #callcrm.crm-workspace .badge:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--bc,#888)}
 /* Barre du haut */
-#callcrm .crm-session-header{display:flex;align-items:center;gap:14px;padding-bottom:16px;margin-bottom:22px;border-bottom:1px solid var(--ui-line)}
-#callcrm .crm-session-header .crm-session-who{display:none}
-#callcrm .crm-global-search{flex:1;max-width:520px;display:flex!important;align-items:center;justify-content:space-between;gap:10px;font-weight:400!important;color:var(--ui-muted)!important;background:color-mix(in srgb,var(--ui-line) 35%,var(--ui-panel))!important;border-color:transparent!important;text-align:left}
+#callcrm .crm-session-header{min-height:0;gap:8px;padding:0 0 8px;margin-bottom:10px;border-bottom:1px solid var(--ui-line)}
+#callcrm .crm-sidebar .crm-brand{display:flex;padding-bottom:10px}
+#callcrm .crm-sidebar .crm-global-search{width:100%;margin:0 0 12px;padding:6px 8px;display:flex!important;align-items:center;justify-content:space-between;gap:10px;font-weight:400!important;color:var(--ui-muted)!important;background:color-mix(in srgb,var(--ui-line) 35%,var(--ui-panel))!important;border-color:transparent!important;text-align:left}
+#callcrm .crm-global-search>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#callcrm .crm-global-search>kbd{flex:none;white-space:nowrap}
 #callcrm .crm-global-search:hover{border-color:var(--ui-line)!important}
 #callcrm .crm-session-header .crm-session-actions,#callcrm .crm-session-header .crm-role{margin-left:auto}
 #callcrm .crm-filters select{max-width:220px}

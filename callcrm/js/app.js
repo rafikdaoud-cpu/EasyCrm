@@ -334,7 +334,7 @@ function discovery(mode='search',initial=''){
  const rows=h('div'),out=h('p',{class:'muted'}),box=h('div'),more=h('button',{onclick:()=>load(true)},'Afficher les suivants');let offset=0,seq=0;
  async function load(append=false){const n=++seq;if(!append)offset=0;more.disabled=true;out.textContent='Recherche…';try{const r=await api((mode==='search'?'/search?':'/neglected?')+new URLSearchParams({q:q.value,type:type.value,days:days.value,offset}));if(n!==seq||!box.isConnected)return;if(!append)rows.replaceChildren();rows.append(...r.rows.map(p=>h('div',{class:'card'},h('h3',{},nm(p)),badge(p.status),h('p',{class:'muted'},p.owner),p.last_call_at?h('p',{},'Dernier appel : '+fmt(p.last_call_at)):'',h('div',{class:'bar'},h('button',{onclick:()=>detail(p.id)},'Ouvrir la fiche'),p.phone&&me.can.call?h('a',{href:'tel:'+p.phone,class:'crm-agenda-call'},'☎ Appeler '+p.phone):''))));offset=r.next_offset;more.hidden=!r.has_more;out.textContent=r.rows.length?'':mode==='search'&&q.value.trim().length<2?'Saisissez au moins 2 caractères.':'Aucun prospect correspondant.';}catch(e){out.textContent=e.message;}finally{more.disabled=false;}}
  let timer;q.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>load(),300);});type.addEventListener('change',()=>{dayControl.hidden=type.value==='callback';load();});days.addEventListener('change',()=>load());box.append(h('div',{class:'bar'},mode==='search'?q:type,mode==='search'?'':dayControl),out,rows,more);
- show(h('h2',{},mode==='search'?'Recherche globale':'Prospects à relancer'),h('p',{class:'muted'},mode==='search'?'Recherche dans les dossiers auxquels vous avez accès.':'Repérez les dossiers sans suivi, puis appelez ou ouvrez la fiche pour les réattribuer.'),box);load();
+ show(h('h2',{},mode==='search'?'Recherche globale':'Prospects à relancer'),h('p',{class:'muted'},mode==='search'?'Recherche dans les dossiers auxquels vous avez accès.':'Repérez les dossiers sans suivi, puis appelez ou ouvrez la fiche pour les réattribuer.'),box);q.focus();load();
 }
 
 function documentsCard(pid=null){
@@ -849,12 +849,9 @@ async function paintCounters() {
   }
 }
 function workspaceHeader() {
-  const name = (me.commerciaux || []).find(u => u.uid === me.uid)?.name || me.uid || '';
-  return h('header', {class:'crm-session-header'}, h('button',{class:'crm-global-search',onclick:()=>go('search'),'aria-label':'Recherche globale (Ctrl K)'},h('span',{},'⌕ Rechercher un client, un numéro…'),h('kbd',{},'Ctrl K')), h('div', {class:'crm-session-who'}, h('span', {class:'crm-app-title'}, 'Call CRM'),
-    h('div', {class:'muted'}, name)),
-    me.role === 'commercial' ? h('div', {class:'crm-session-actions'},
-      me.prefs?.goal ? h('span', {class:'goal muted'}) : '', presenceControl()) :
-      h('span', {class:'crm-role'}, me.role === 'admin' ? 'Administration' : me.role === 'superviseur' ? 'Supervision' : 'Consultation'));
+  if (me.role !== 'commercial') return '';
+  return h('header',{class:'crm-session-header'},h('div',{class:'crm-session-actions'},
+    me.prefs?.goal?h('span',{class:'goal muted'}):'',presenceControl()));
 }
 function nav() {
   const icon = key => {
@@ -905,6 +902,9 @@ function nav() {
   const role = {admin:'Administrateur', superviseur:'Superviseur', commercial:'Commercial', lecture:'Consultation'}[me.role] || '';
   return h('aside', {class:'client-navigation crm-sidebar', 'aria-label':'Navigation CRM'},
     h('div', {class:'crm-brand'}, h('span', {class:'crm-brand-mark', 'aria-hidden':'true'}, window.OC&&OC.imagePath ? h('img', {src:OC.imagePath('callcrm','app.svg'), alt:'', width:22, height:22}) : 'C'), h('strong', {}, 'Call CRM')),
+    h('button',{type:'button',class:'crm-global-search',onclick:()=>go('search'),
+      'aria-label':'Rechercher un client ou un numéro','aria-keyshortcuts':'Control+K Meta+K'},
+      h('span',{},'⌕ Recherche client'),h('kbd',{'aria-hidden':'true'},'Ctrl K')),
     h('div', {class:'nav', role:'navigation'}, items),
     h('div', {class:'crm-sidebar-note crm-sidebar-user'}, h('span', {class:'crm-avatar', 'aria-hidden':'true'}, (who.match(/[\p{L}\p{N}]+/gu) || ['?']).slice(0, 2).map(w => w[0]).join('').toUpperCase()),
       h('span', {}, h('strong', {}, who), h('small', {class:'muted'}, role))),

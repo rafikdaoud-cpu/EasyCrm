@@ -618,3 +618,7 @@ Les utilisateurs qui disposent du droit de modifier la fiche voient les champs �
 ## Call CRM 0.58.50 · Réduire le bandeau Informations client
 
 Le formulaire reste ouvert à l’arrivée sur une fiche. Réduire replie les champs et Développer les réaffiche sans réinitialiser la saisie. Le bouton d’enregistrement et son retour restent accessibles. Appeler développe le bandeau si l’utilisateur peut modifier la fiche. La vue en consultation se replie aussi.
+
+## Call CRM 0.58.51 · Recherche client dans le menu gauche
+
+La commande Recherche client se trouve sous le titre Call CRM et place le curseur dans la recherche globale. Ctrl+K et Cmd+K continuent d’ouvrir cette recherche. Le panneau principal remonte sous le menu supérieur Nextcloud. Les commerciaux gardent une barre compacte pour les commandes de présence et l’objectif quotidien. Aucune migration ni mise à jour de wa-nextcloud.
