@@ -160,7 +160,7 @@ test('commercial can open and save the real new-client form manually and after a
     }
   });
   vm.runInContext(part('const h =','async function api(')+part('const fval =','// Agenda, client chronicle')+
-    part('let yeastarRuntime=','function yeastarHistory(')+part('async function addForm(','const skel'),ctx);
+    part('let yeastarRuntime=','function yeastarRecordingsCard(')+part('async function addForm(','const skel'),ctx);
   await vm.runInContext('addForm()',ctx);
   assert.equal(root.querySelector('[data-k="phone"]').value,'');
   root.querySelector('[data-k="lastname"]').value='Création manuelle';
