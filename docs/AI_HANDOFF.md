@@ -600,3 +600,9 @@ Tous réunit la recherche, le statut, l’attribution, les commerciaux et groupe
 Dans Documents → Pièces jointes du client, Aperçu ouvre un PDF ou une image JPEG, PNG, GIF ou WebP dans un onglet navigateur. Quand l’original ne peut pas s’afficher et qu’un PDF converti existe, le bouton ouvre ce PDF. Le même bouton est disponible dans Pièces reçues pour les profils autorisés.
 
 Télécharger toutes les pièces (ZIP) regroupe les originaux disponibles de la fiche, y compris après la première page. Chaque nom est préfixé par l’identifiant de la pièce pour éviter les collisions. Les médias encore en attente de récupération sont inclus quand leur original devient disponible. L’archive est préparée dans le répertoire temporaire, diffusée en flux et requiert l’extension PHP ZIP. Les droits de consultation de la fiche s’appliquent aux deux actions. Aucune migration ni mise à jour de wa-nextcloud.
+
+## Call CRM 0.58.47 · Informations client en bandeau horizontal
+
+La fiche place les informations et la réattribution du commercial sous le bandeau d’actions et au-dessus des onglets. Modifier et l’ouverture pendant l’appel utilisent le formulaire existant dans cette zone. La saisie reste disponible lors du changement d’onglet. Le formulaire et le résumé passent sur deux colonnes sur mobile.
+
+Produits et Documents utilisent toute la largeur. Sur ordinateur, Suivi organise la note et le classement à gauche, puis les rendez-vous, les enregistrements et la chronologie à droite. Sur écran étroit, ces blocs se superposent verticalement. Aucune migration ni mise à jour de wa-nextcloud.

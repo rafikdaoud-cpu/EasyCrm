@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.58.47** place les informations client au-dessus des onglets, avec édition pendant l’appel et tableaux en pleine largeur. Aucune migration ni mise à jour de wa-nextcloud.
+
 **Call CRM 0.58.46** ajoute l’aperçu des pièces jointes et le téléchargement groupé des originaux d’un dossier. Le ZIP requiert l’extension PHP ZIP. Aucune migration ni mise à jour de wa-nextcloud.
 
 **Call CRM 0.58.45** regroupe les filtres dans Dossiers clients → Tous et ajoute les wilayas, les types d’emploi et les rappels programmés. Aucune migration ni mise à jour de wa-nextcloud.

@@ -464,10 +464,14 @@ test('client workspace opens on Suivi and preserves editing, classification and 
   const tabs=[...root.querySelectorAll('[role=tab]')],panels=[...root.querySelectorAll('[role=tabpanel]')];
   assert.deepEqual(tabs.map(tab=>tab.textContent),['Suivi','Produits','Documents']);
   assert.deepEqual(panels.map(panel=>panel.hidden),[false,true,true]);
+  const info=root.querySelector('.crm-client-strip');
+  assert.equal(info.nextElementSibling.getAttribute('role'),'tablist');
   assert.equal(root.querySelector('.crm-info-edit').hidden,false);
   const name=root.querySelector('[data-k=lastname]');name.value='Saisie en cours';
   tabs[2].click();assert.match(panels[2].textContent,/Pièces reçues/);
   tabs[1].click();assert.equal(panels[1].textContent,'Catalogue');
+  assert.equal(info.hidden,false);
+  assert.equal(info.closest('[role=tabpanel]'),null);
   assert.equal(root.querySelector('.crm-client-products-panel:not([hidden])'),panels[1]);
   assert.equal(name.value,'Saisie en cours');
   assert.equal(root.querySelector('audio').getAttribute('src'),'/api/yeastar/recordings/22/audio');

@@ -1030,8 +1030,7 @@ body[data-themes*="dark"] #callcrm .crm-q-score[data-level="bad"],body[data-them
 #callcrm .crm-client-tabs [role=tab]{background:transparent;border:0;border-radius:0;border-bottom:3px solid transparent;color:var(--ui-muted);font-weight:600;white-space:nowrap;padding:8px 12px}
 #callcrm .crm-client-tabs [role=tab][aria-selected=true]{color:var(--ui-accent);border-bottom-color:var(--ui-accent)}
 #callcrm .crm-client-tab-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
-#callcrm .crm-page .cols[data-pid]:has(.crm-client-products-panel:not([hidden])){grid-template-columns:minmax(0,1fr)}
-#callcrm .cols[data-pid]:has(.crm-client-products-panel:not([hidden]))>.crm-col-side{display:none}
+#callcrm .crm-page .cols.crm-client-full{grid-template-columns:minmax(0,1fr)}
 #callcrm .crm-client-products-panel .crm-table-wrap{max-width:100%;overflow-x:auto}
 #callcrm .crm-client-products-panel .crm-table-wrap :is(th,td){white-space:nowrap}
 #callcrm .crm-client-products-panel .crm-table-wrap :is(th,td):nth-child(2){white-space:normal;min-width:12rem}
@@ -1042,9 +1041,29 @@ body[data-themes*="dark"] #callcrm .crm-q-score[data-level="bad"],body[data-them
 #callcrm .crm-client-latest-audio audio{width:min(100%,340px)}
 #callcrm .crm-client-product-search{margin-top:10px}
 #callcrm .crm-collect-checklist{margin:6px 0;padding-inline-start:22px;list-style:disc}
-@media(max-width:760px){
- #callcrm .crm-client-columns:has(.crm-info-edit:not([hidden])) .crm-col-side{grid-row:1}
- #callcrm .crm-client-info{scroll-margin-top:145px}
+#callcrm .crm-client-strip{scroll-margin-top:95px}
+#callcrm .crm-client-strip .crm-card-head{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+#callcrm .crm-client-strip .crm-card-head h3{margin:0;flex:1 1 auto}
+#callcrm .crm-client-strip-assignment{display:flex;align-items:center;gap:8px;color:var(--ui-muted)}
+#callcrm .crm-client-strip-assignment select{max-width:210px}
+#callcrm .crm-client-strip-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px 14px;margin:0}
+#callcrm .crm-client-strip-fields>div{min-width:0;border-inline-start:1px solid var(--ui-line);padding-inline-start:10px}
+#callcrm .crm-client-strip-fields dt{color:var(--ui-muted);font-size:12px}
+#callcrm .crm-client-strip-fields dd{font-weight:600;margin:3px 0 0;overflow-wrap:anywhere}
+#callcrm .crm-client-strip .g2{grid-template-columns:repeat(4,minmax(0,1fr))}
+#callcrm .crm-client-strip .g2>.full:has([data-k=lastname]){grid-column:span 2}
+#callcrm .crm-client-tabs{margin-bottom:14px}
+#callcrm .crm-client-follow-grid{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);align-items:start}
+#callcrm .crm-client-follow-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+#callcrm .crm-client-follow-stack>.card{margin:0}
+@media(max-width:900px){
+ #callcrm .crm-client-strip .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #callcrm .crm-client-follow-grid{grid-template-columns:minmax(0,1fr)}
 }
+@media(max-width:760px){
+ #callcrm .crm-client-strip{scroll-margin-top:150px}
+ #callcrm .crm-client-strip-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
 
 #callcrm .crm-documents-zip[hidden]{display:none}
