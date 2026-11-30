@@ -614,3 +614,7 @@ Le bandeau horizontal Informations client a un fond gris clair en thème clair e
 ## Call CRM 0.58.49 · Édition directe de la fiche client
 
 Les utilisateurs qui disposent du droit de modifier la fiche voient les champs éditables dès l’ouverture. Le bouton Enregistrer les informations est dans l’en-tête du bandeau. Sur écran large, les dix premiers champs visibles hors commentaire occupent deux lignes, puis le commentaire prend la troisième ligne en pleine largeur. Les champs supplémentaires restent éditables en dessous. Sur écran étroit, la grille utilise moins de colonnes. L’ordre des champs configurés demeure à l’intérieur de chaque groupe. La protection des modifications non enregistrées et la vue pour les comptes en consultation sont conservées.
+
+## Call CRM 0.58.50 · Réduire le bandeau Informations client
+
+Le formulaire reste ouvert à l’arrivée sur une fiche. Réduire replie les champs et Développer les réaffiche sans réinitialiser la saisie. Le bouton d’enregistrement et son retour restent accessibles. Appeler développe le bandeau si l’utilisateur peut modifier la fiche. La vue en consultation se replie aussi.

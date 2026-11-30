@@ -471,6 +471,12 @@ test('client workspace opens on Suivi and preserves editing, classification and 
   assert.ok(info.querySelector('.crm-client-edit-grid > label.full:last-child textarea[data-k=remarque]'));
   assert.equal(info.querySelector('.crm-card-head button').textContent,'Enregistrer les informations');
   const name=root.querySelector('[data-k=lastname]');name.value='Saisie en cours';
+  const collapse=info.querySelector('[aria-controls=client-info-body]');
+  collapse.click();assert.equal(name.closest('.crm-info-edit').hidden,true);
+  assert.equal(collapse.getAttribute('aria-expanded'),'false');
+  collapse.click();assert.equal(name.closest('.crm-info-edit').hidden,false);
+  assert.equal(name.value,'Saisie en cours');
+
   tabs[2].click();assert.match(panels[2].textContent,/Pièces reçues/);
   tabs[1].click();assert.equal(panels[1].textContent,'Catalogue');
   assert.equal(info.hidden,false);

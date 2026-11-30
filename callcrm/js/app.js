@@ -1282,10 +1282,19 @@ async function detail(id) {
       ...notes.map(([k, v]) => h('div', {class:'crm-note', title:k}, v)));
   };
   paintView();
-  const edit = h('div', {class:'crm-info-edit',hidden:ro});
+  const edit = h('div', {class:'crm-info-edit'});
+  const infoBody=ro?view:edit;
+  infoBody.id='client-info-body';
+  const toggleInfo=h('button',{type:'button','aria-controls':infoBody.id,'aria-expanded':'true',
+    onclick:()=>expandInfo(infoBody.hidden)},'Réduire');
+  function expandInfo(expanded){
+    infoBody.hidden=!expanded;
+    toggleInfo.setAttribute('aria-expanded',String(expanded));
+    toggleInfo.textContent=expanded?'Réduire':'Développer';
+  }
   const info = h('section', {class:'card crm-client-strip','aria-labelledby':'client-info-heading'},
     h('div', {class:'crm-card-head'}, h('h3',{id:'client-info-heading'},'Informations client')),
-    ro?view:edit);
+    infoBody,ro?'':imsg);
   let savedFields;
   const saveInfo=ro?null:h('button', {type:'button',class:'primary',onclick:async () => {
       imsg.className = 'err'; imsg.textContent = '';
@@ -1296,13 +1305,14 @@ async function detail(id) {
         for (const f of visF) if (f.key in snapshot) { if (f.builtin) p[f.key] = snapshot[f.key]; else (p.extra = p.extra || {})[f.key] = snapshot[f.key]; } paintView(); info.dispatchEvent(new CustomEvent('crm-saved',{detail:current})); imsg.className = 'muted'; imsg.textContent = 'Informations enregistrées.'; }
       catch (e) { imsg.textContent = e.message; }
     }}, 'Enregistrer les informations');
-  if(!ro)edit.append(fieldsGrid(p,false,true),imsg);
+  if(!ro)edit.append(fieldsGrid(p,false,true));
   savedFields = collect(info);
   const asg = me.can.assign ? h('select', {onchange: async e => { try { await api('/prospects/' + id + '/assign', {method:'POST', body:{uid:e.target.value}}); } catch (x) { alert(x.message); } }},
     h('option', {value:''}, 'Non assigné'), me.commerciaux.map(u => h('option', {value:u.uid, selected: p.assigned_to === u.uid}, u.name))) : '';
   const infoHead=info.querySelector('.crm-card-head');
   if(asg)infoHead.append(h('label',{class:'crm-client-strip-assignment'},'Commercial',asg));
   if(saveInfo)infoHead.append(saveInfo);
+  infoHead.append(toggleInfo);
   // Navigation dans la dernière liste affichée
   const pos = ficheList.ids.indexOf(String(id));
   const stepTo = d => { const nid = ficheList.ids[pos + d]; if (nid) detail(nid); };
@@ -1331,6 +1341,7 @@ async function detail(id) {
   function openClientEditor(){
     if(ro)return;
     selectTab(0);
+    expandInfo(true);
     info.scrollIntoView?.({block:'nearest'});
   }
   info.addEventListener('crm-saved',()=>{
