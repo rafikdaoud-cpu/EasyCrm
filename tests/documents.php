@@ -4,6 +4,10 @@ namespace OCP {interface ITempManager{}}
 namespace OCP\Security {interface ICrypto{}}
 namespace {
 require __DIR__.'/client-activity.php';
+if ($folder==='callcrm') {
+	require __DIR__.'/fixtures/clamd.php';
+	require $root.'/lib/Service/ClientNotify.php';
+}
 foreach(['DocumentPdf','Documents','DocumentMailbox']as $name)require $root.'/lib/Service/'.$name.'.php';
 class Crypto implements \OCP\Security\ICrypto{public function encrypt($v){return 'cipher:'.base64_encode($v);}public function decrypt($v){return base64_decode(substr($v,7));}}
 class MemoryFile implements \OCP\Files\File {public string $bytes='';public function putContent($v){$this->bytes=$v;}public function getContent(){return $this->bytes;}public function getSize(){return strlen($this->bytes);}public function delete(){$this->bytes='';}}
@@ -23,9 +27,18 @@ $db->pdo->exec("UPDATE {$app}_prospects SET email='Client@Example.test' WHERE id
 $jpeg=file_get_contents(__DIR__.'/fixtures/document.jpg');$id=$documents->receive(1,'email','mail:1:part:1','../../Photo.jpg',$jpeg,'client@example.test','Dossier client');check($documents->find($id)['name']==='Photo.jpg','received file name cannot contain directory traversal');check($documents->receive(1,'email','mail:1:part:1','Photo.jpg',$jpeg)===$id,'mail retry does not duplicate attachment');
 $documents->processQueue();$r=$documents->find($id);check($r['state']==='ready'&&$documents->stream($r,false)===$jpeg,'conversion preserves original bytes');$bytes=$documents->stream($r,true);check(str_starts_with($bytes,'%PDF-1.4')&&str_contains($bytes,'/Subtype /Image')&&str_ends_with($bytes,"%%EOF\n"),'JPEG converted into a standalone PDF');
 $id2=$documents->receive(null,'email','mail:2:part:1','client.pdf',$bytes,'unknown@example.test');check(count($documents->list(null)['rows'])===1,'unknown sender appears in attachment queue');$documents->attach($id2,1);check(count($documents->list(null)['rows'])===0&&count($documents->list(1)['rows'])===2,'manual association moves document into client dossier');
-$id3=$documents->receive(1,'email','mail:3:part:1','bad.jpg','Not an image');$documents->processQueue();check($documents->find($id3)['state']==='original','non-convertible file remains downloadable in original form');
-$id4=$documents->receive(1,'email','mail:4:part:1','file.docx','Office sample');$documents->processQueue();check($documents->find($id4)['state']==='failed'&&$documents->find($id4)['original_file'],'missing office converter retains original and reports error');$documents->retry($id4);check($documents->find($id4)['state']==='queued','conversion failure can be retried');
-try{$documents->receive(1,'manual','large','large.pdf',str_repeat('x',26214401));throw new LogicException('Expected large file refusal');}catch(InvalidArgumentException $e){}check(count($documents->list(1)['rows'])===4,'oversized file does not create partial document');
+if ($folder==='callcrm') {
+	foreach (['bad.jpg'=>'Not an image','file.docx'=>'Office sample'] as $name=>$contents) {
+		try {$documents->receive(1,'email','rejected:'.$name,$name,$contents);throw new LogicException('Expected format refusal');}
+		catch (InvalidArgumentException $e) {check(str_contains($e->getMessage(),'Format refusé'),'disguised or unsupported document refused');}
+	}
+} else {
+	$id3=$documents->receive(1,'email','mail:3:part:1','bad.jpg','Not an image');$documents->processQueue();check($documents->find($id3)['state']==='original','non-convertible file remains downloadable in original form');
+	$id4=$documents->receive(1,'email','mail:4:part:1','file.docx','Office sample');$documents->processQueue();check($documents->find($id4)['state']==='failed'&&$documents->find($id4)['original_file'],'missing office converter retains original and reports error');$documents->retry($id4);check($documents->find($id4)['state']==='queued','conversion failure can be retried');
+}
+$before=count($documents->list(1)['rows']);
+try{$documents->receive(1,'manual','large','large.pdf',str_repeat('x',26214401));throw new LogicException('Expected large file refusal');}catch(InvalidArgumentException $e){}
+check(count($documents->list(1)['rows'])===$before,'oversized file does not create partial document');
 $parts=$mail::parts((object)['parts'=>[(object)['parts'=>[(object)['parameters'=>[(object)['attribute'=>'filename','value'=>'=?UTF-8?B?UGnDqGNlLnBkZg==?=']],'encoding'=>3,'bytes'=>100]]]]]);check($parts[0]['part']==='1.1'&&$parts[0]['name']==='Pièce.pdf','nested MIME filename and part number decoded');
 $public=$documents->publicRow($r);check(!isset($public['original_file'],$public['pdf_file'],$public['source_ref']),'document responses hide internal storage paths');
 require $root.'/lib/Controller/DocumentController.php';

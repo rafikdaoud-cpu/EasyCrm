@@ -8,7 +8,7 @@ test('answered inbound call opens the known file, offers a new file for an unkno
  const dom=new JSDOM('<main></main>',{url:'https://cloud.example.test'}),document=dom.window.document,root=document.querySelector('main');
  const opened=[],created=[];let rows=[];
  const ctx=vm.createContext({document,window:dom.window,Node:dom.window.Node,root,setTimeout,fmt:String,dirtyChecks:new Map(),callBusy:{pid:null,until:0},
-  me:{can:{create:true}},detail:id=>opened.push(id),addForm:(preset,note)=>created.push([preset,note]),alert:()=>{},
+  me:{can:{create:true}},callGuide:async()=>{},detail:id=>opened.push(id),addForm:(preset,note)=>created.push([preset,note]),alert:()=>{},
   api:async path=>{if(path==='/yeastar/runtime')return{enabled:true,extension:'1029',linkus_url:''};if(path.startsWith('/yeastar/incoming'))return{rows};throw new Error(path);}});
  vm.runInContext(part('const h =','async function api(')+part('let yeastarRuntime=','function yeastarSettingsCard()'),ctx);
  await vm.runInContext('refreshYeastarRuntime()',ctx);
@@ -142,7 +142,7 @@ test('commercial can open and save the real new-client form manually and after a
   const created = [], opened = [];
   let rows = [];
   const ctx = vm.createContext({
-    document, Node:dom.window.Node, root, setTimeout, tab:'nouveaux',
+    document, Node:dom.window.Node, root, setTimeout, tab:'nouveaux', callGuide:async()=>{},
     dirtyChecks:new Map(), me:{can:{create:true,assign:false},fields:[
       {key:'lastname',label:'Nom',builtin:true,required:true},
       {key:'phone',label:'Téléphone',type:'tel',builtin:true}

@@ -7,6 +7,7 @@ namespace Psr\Log {interface LoggerInterface{}}
 namespace {
 $argv[1]='callcrm';
 ob_start();require __DIR__.'/client-activity.php';ob_end_clean(); // base SQLite, prospects, rôles, Store, ClientActivity
+require __DIR__.'/fixtures/clamd.php';
 foreach(['DocumentPdf','Documents','Collect']as $name)require $root.'/lib/Service/'.$name.'.php';
 require $root.'/lib/Controller/CollectController.php';require $root.'/lib/Controller/CollectPublicController.php';
 use OCA\CallCrm\Service\Collect;

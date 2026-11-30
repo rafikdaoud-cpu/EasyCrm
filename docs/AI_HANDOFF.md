@@ -522,3 +522,7 @@ Administration → Droits propose quatre autorisations distinctes par profil. «
 Le rapport conserve les indicateurs existants et ajoute les filtres par date d’évaluation, équipe actuelle du commercial, commercial et qualiticien. Le détail est triable et paginé par 50. L’export Excel reprend la sélection et le tri sur toutes les pages, avec synthèse, critères et évaluations. Les extractions sont journalisées. Une sélection de plus de 10 000 évaluations doit être réduite.
 
 Recette locale Nextcloud 32 et SQLite : migration, conservation de la note interne à la réévaluation, droit de lecture personnelle, filtrage par périmètre, tri, pagination et export complet avec et sans commentaire interne. Deux tests d’interface concernant le formulaire de création après appel entrant échouent aussi sur la version de référence 0.58.33.
+
+### Correction de la suite Nextcloud
+
+Les six échecs hérités de 0.58.33 provenaient des tests autonomes. Les scénarios de décroché utilisent désormais un double du guide d’appel. Les tests SMS chargent le service AutoSms. Les tests de documents et de collecte chargent l’antivirus et simulent uniquement le socket de ClamAV. Les tests de documents Call CRM attendent le refus des formats non autorisés. Les scénarios EasyCrm gardent leurs attentes propres. Aucun fichier d’application n’est modifié et aucun déploiement n’est nécessaire pour cette correction.

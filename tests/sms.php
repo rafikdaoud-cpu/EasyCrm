@@ -4,6 +4,7 @@ namespace OCP { interface IConfig {} }
 namespace OCP\Security { interface ICrypto {} }
 namespace OCP\Http\Client { interface IClientService {} }
 namespace {
+require __DIR__.'/../callcrm/lib/Service/AutoSms.php';
 require __DIR__.'/../callcrm/lib/Service/Sms.php';
 use OCA\CallCrm\Service\Sms;
 $fail=0;$n=0;
