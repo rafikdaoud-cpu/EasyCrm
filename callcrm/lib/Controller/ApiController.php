@@ -264,6 +264,42 @@ class ApiController extends Controller {
 		return new JSONResponse($this->maskRows($this->s->search($this->scope(), $f, 50, $off)));
 	}
 
+	#[NoAdminRequired]
+	public function exportProspects(): DataDownloadResponse|JSONResponse {
+		if (!$this->a->can('view') || !$this->a->can('export')) return $this->deny();
+		if (!class_exists(\ZipArchive::class)) return $this->err('L’export Excel nécessite l’extension PHP ZIP.',503);
+		$filters = $this->listFilter();
+		$filters['shared'] = $this->a->role()==='commercial';
+		$rows = $this->s->search($this->scope(),$filters,20001,0);
+		if (count($rows)>20000) return $this->err('Plus de 20 000 dossiers correspondent. Affinez les filtres avant d’exporter.',413);
+		$phone = $this->a->can('export_phone') && !$this->a->can('mask');
+		$sheet = [array_merge(['Client'],$phone?['Téléphone']:[],['Wilaya','Produit demandé','Type d’emploi','Salaire',
+			'Statut','Source','Commercial','Traité par','Inscrit le','Dernier appel','Dernière modification','Rappel prévu'],
+			$phone?['Commentaire']:[])];
+		$labels = Statuses::labels();
+		$sources = ['formulaire'=>'Formulaire réseaux sociaux','appel'=>'Appel téléphonique','import'=>'Import Excel','manuel'=>'Saisie manuelle','whatsapp'=>'WhatsApp'];
+		$tz = new \DateTimeZone(Prefs::all()['tz']);
+		$date = static fn($value)=>$value?(new \DateTimeImmutable('@'.(int)$value))->setTimezone($tz)->format('d/m/Y H:i'):'';
+		$names = [];
+		$user = function (?string $uid) use (&$names): string {
+			return $uid ? ($names[$uid] ??= ($this->um->getDisplayName($uid) ?: $uid)) : '';
+		};
+		foreach (array_chunk($rows,500) as $chunk) {
+			foreach ($this->s->withActivity($chunk) as $row) {
+				$sheet[] = array_merge([trim($row['lastname'].' '.$row['firstname'])],$phone?[$row['phone']]:[],
+					[$row['c5'],$row['c2'],$row['c3'],$row['c4'],$labels[$row['status']]??$row['status'],
+					 $sources[$row['source']]??$row['source'],$user($row['assigned_to']),$user($row['handled_by']),
+					 $date($row['created_at']),$date($row['last_call_at']),$date($row['modified_at']),$date($row['callback_at'])],
+					$phone?[$row['remarque']]:[]);
+			}
+		}
+		$data = $this->xlsx(['Dossiers clients'=>$sheet]);
+		$this->s->audit($this->a->uid(),'export_prospects',null,count($rows).' dossier(s) · '.($phone?'avec téléphone':'sans téléphone'));
+		$response = new DataDownloadResponse($data,'callcrm_dossiers.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+		$response->addHeader('Cache-Control','private, no-store');
+		return $response;
+	}
+
 	/** Rien n'est exposé tant que l'administrateur n'a pas activé l'option : aucun bouton SMS n'apparaît. */
 	private function smsRuntime(): array {
 		try { $rt = \OCP\Server::get(\OCA\CallCrm\Service\Sms::class)->runtime(); } catch (\Throwable $e) { return ['enabled' => false]; }
@@ -966,7 +1002,7 @@ class ApiController extends Controller {
 		$tmp = $this->tm->getTemporaryFile('.xlsx');
 		$z = new \ZipArchive();
 		$z->open($tmp, \ZipArchive::OVERWRITE);
-		$x = fn($s) => htmlspecialchars(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', (string)$s), ENT_XML1 | ENT_COMPAT, 'UTF-8');
+		$x = fn($s) => htmlspecialchars(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', (string)$s), ENT_XML1 | ENT_COMPAT | ENT_SUBSTITUTE, 'UTF-8');
 		$hd = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 		$ct = ''; $wb = ''; $rel = ''; $i = 1;
 		foreach ($sheets as $name => $rows) {

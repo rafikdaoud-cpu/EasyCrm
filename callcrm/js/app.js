@@ -1018,7 +1018,31 @@ async function list(k) {
   function refreshSel() { selCnt.textContent = sel.size + ' sélectionné(s)'; selBtn.disabled = !sel.size; stBtn.disabled = !sel.size; selAll.checked = !!rowsNow.length && rowsNow.every(x => sel.has(x.id)); }
   const pst = 'justify-content:space-between;align-items:center;margin:8px 0';
   const pager = h('div', {class:'bar', style:pst}), pagerB = h('div', {class:'bar', style:pst});
-  let lastQuery = null;
+  let lastQuery = null, exportQuery = null;
+  const exportStatus=h('span',{class:'muted',role:'status'});
+  const exportButton=me.can.export?h('button',{type:'button',disabled:true,onclick:async()=>{
+    if(!exportQuery)return;
+    exportButton.disabled=true;exportStatus.textContent='Préparation de l’export…';
+    try{
+      const response=await fetch(API+'/prospects/export?'+exportQuery,{headers:{requesttoken:tok()}});
+      if(!response.ok){
+        const error=await response.json().catch(()=>({}));
+        throw new Error(error.error||'Export indisponible ('+response.status+').');
+      }
+      const blob=await response.blob();
+      if(window.CRMApp?.saveFile){
+        const reader=new FileReader();
+        reader.onload=()=>window.CRMApp.saveFile('callcrm_dossiers.xlsx',String(reader.result).split(',')[1]);
+        reader.readAsDataURL(blob);
+      }else{
+        const url=URL.createObjectURL(blob),link=h('a',{href:url,download:'callcrm_dossiers.xlsx'});
+        document.body.append(link);link.click();link.remove();
+        setTimeout(()=>URL.revokeObjectURL(url),1000);
+      }
+      exportStatus.textContent='Export Excel prêt.';
+    }catch(error){exportStatus.textContent=error.message;}
+    finally{exportButton.disabled=!exportQuery;}
+  }},'Exporter Excel'):null;
   const bulkSms = () => { if (!lastQuery) return; const query = {...lastQuery}; let expected = -1;
     smsDialog({title:'SMS aux clients de la sélection', intro:'Le même message est envoyé à tous les clients qui correspondent aux filtres affichés (toutes les pages). Les variables {prenom}, {nom} et {commercial} sont remplacées pour chacun.',
       preview: async (info, go) => { go.disabled = true; info.textContent = 'Calcul de la sélection…';
@@ -1035,6 +1059,8 @@ async function list(k) {
     const request=++sequence;
     if (keep !== true) { page = 1; sel.clear(); }
     lastQuery = null;
+    exportQuery = null;
+    if(exportButton)exportButton.disabled=true;
     filt = {...filt, q:q.value, status: K.all ? s.value : filt.status, callbackStatus: K.rappels ? s.value : filt.callbackStatus, attrib: attrib ? attrib.value : '', user:a ? a.values().join('|') : '', group:g ? g.values().join('|') : '', cat:category.values().join('|'), src:origin.values().join('|'), has:content.values().join('|')};
     Object.assign(filt,{wilaya:wilaya.values().join('|'),emploi:emploi.values().join('|'),follow:follow.value,productState:productState.value});
     if(!K.rappels||recalls.value||!['scheduled','none'].includes(filt.recall))filt.recall=recalls.value;
@@ -1053,6 +1079,8 @@ async function list(k) {
       const pages = pageSize ? Math.max(1, Math.ceil(r.total / pageSize)) : 1;
       if (page > pages) { page = pages; return load(true); }
       lastQuery = Object.fromEntries([...p].filter(([key]) => !['paged','limit','offset','sort','dir'].includes(key)));
+      exportQuery = new URLSearchParams({...lastQuery,sort:p.get('sort'),dir:p.get('dir')});
+      if(exportButton)exportButton.disabled=false;
       rowsNow = r.rows; ficheList = {ids: r.rows.map(x => String(x.id)), offset: (page - 1) * (pageSize || 0), total: r.total};
       box.replaceChildren(...(r.rows.length ? r.rows.map(x => row(x, me.can.assign ? refreshSel : null)) : [h('div', {class:'empty'}, h('strong', {}, 'Rien à traiter ici'), h('div', {class:'muted'}, 'Aucun prospect ne correspond à ce filtre.'))]));
       refreshSel();
@@ -1078,7 +1106,7 @@ async function list(k) {
   }},'Réinitialiser les filtres'));
   bar.classList.add('crm-filters');
   const head = h('div', {class:'crm-page-head'}, h('div', {}, h('h2', {}, K.t), h('p', {class:'muted'}, K.asc ? 'Du plus ancien au plus récent.' : 'Cliquez sur un client pour ouvrir sa fiche.')),
-    (me.can.create || me.sms?.bulk) ? h('div', {class:'crm-page-actions'}, me.sms?.bulk ? h('button', {onclick: bulkSms}, '✉ SMS à la sélection') : '', me.can.create ? h('button', {class:'primary', onclick: () => addForm()}, '+ Nouveau client') : '') : '');
+    (me.can.create || me.sms?.bulk || exportButton) ? h('div', {class:'crm-page-actions'}, exportButton||'',exportButton?exportStatus:'', me.sms?.bulk ? h('button', {onclick: bulkSms}, '✉ SMS à la sélection') : '', me.can.create ? h('button', {class:'primary', onclick: () => addForm()}, '+ Nouveau client') : '') : '');
   head0 = rowHead(!!me.can.assign, sortCol);
   const listCard = h('div', {class:'card crm-list'}, head0, box, pagerB);
   const gridTools = listGridColumns(listCard);

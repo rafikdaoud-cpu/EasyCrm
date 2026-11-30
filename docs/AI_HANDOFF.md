@@ -628,3 +628,9 @@ La commande Recherche client se trouve sous le titre Call CRM et place le curseu
 Tous les onglets donnent accès à la recherche, aux wilayas, aux types d’emploi, aux produits, aux sources, au contenu et aux périodes d’inscription, de traitement et de rappel. Les filtres d’attribution, d’équipe et de commercial suivent les droits du compte. Le bouton Réinitialiser les filtres est disponible partout.
 
 Les nouveaux critères distinguent les rappels en retard, à venir, programmés ou absents, les dossiers avec ou sans appel traité et les dossiers avec un produit renseigné ou manquant. À rappeler propose seulement des échéances compatibles avec cet onglet. Les onglets de statut combinent leur statut avec les critères sélectionnés. La recherche peut interroger les notes et commentaires pour les profils dont les données ne sont pas masquées. Les critères sont utilisés par la liste, le comptage, la pagination et la sélection d’un SMS groupé. Aucune migration ni mise à jour de wa-nextcloud.
+
+## Call CRM 0.58.53 · Export Excel des dossiers clients
+
+Chaque onglet Dossiers clients propose Exporter Excel aux comptes qui possèdent les droits de consultation et d’export. Le classeur reprend le statut de l’onglet, les filtres et le tri sur toutes les pages. Le serveur applique le périmètre de la liste, y compris les dossiers partagés du commercial. La colonne Téléphone et le commentaire libre sont réservés aux comptes autorisés à exporter les numéros et sans masquage. Les dates suivent le fuseau configuré dans le CRM.
+
+L’export est consigné dans l’audit. Au-delà de 20 000 résultats dans un export, il faut affiner les filtres. L’extension PHP ZIP est nécessaire. Aucune migration ni mise à jour de wa-nextcloud.

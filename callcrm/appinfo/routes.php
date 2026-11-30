@@ -90,6 +90,7 @@ return ['routes' => [
 	['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],
 	['name' => 'api#me', 'url' => '/api/me', 'verb' => 'GET'],
 	['name' => 'api#prospects', 'url' => '/api/prospects', 'verb' => 'GET'],
+	['name' => 'api#exportProspects', 'url' => '/api/prospects/export', 'verb' => 'GET'],
 	['name' => 'api#show', 'url' => '/api/prospects/{id}', 'verb' => 'GET'],
 	['name' => 'api#call', 'url' => '/api/prospects/{id}/call', 'verb' => 'POST'],
 	['name' => 'api#assign', 'url' => '/api/prospects/{id}/assign', 'verb' => 'POST'],

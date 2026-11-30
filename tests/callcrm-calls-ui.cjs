@@ -500,9 +500,10 @@ test('client workspace opens on Suivi and preserves editing, classification and 
 
 test('dossier tabs combine filters with their status and reset them',async()=>{
   const dom=new JSDOM('<main></main>'),w=dom.window,root=w.document.querySelector('main');
-  const queries=[];
+  const queries=[],exportQueries=[];
   const ctx=vm.createContext({document:w.document,Node:w.Node,Event:w.Event,URLSearchParams,
-    me:{can:{all:true},sms:{bulk:true},commerciaux:[],groups:[],options:{c2:['Motos'],c3:['Salarié'],c5:['Alger']}},
+    API:'/api',tok:()=>'',fetch:async path=>{exportQueries.push(new URL(path,'https://example.test'));return {ok:false,status:413,json:async()=>({error:'Affinez les filtres.'})};},
+    me:{can:{all:true,export:true},sms:{bulk:true},commerciaux:[],groups:[],options:{c2:['Motos'],c3:['Salarié'],c5:['Alger']}},
     KINDS:{tous:{all:true,t:'Tous'},st_interesse:{status:'interesse',t:'Intéressé'},rappels:{rappels:1,t:'À rappeler'}},SOURCES:{import:'Import Excel'},ST:{rappel:'À rappeler'},STD:{rappel:{callback:true}},
     filt:{},sel:new Set(),sortBy:{k:'',d:'desc'},pageSize:10,ficheList:{},window:w,
     skel:()=>'',rowHead:()=>w.document.createElement('header'),dossierTabs:()=>'',listGridColumns:()=>'',
@@ -525,6 +526,14 @@ test('dossier tabs combine filters with their status and reset them',async()=>{
   assert.equal(queries.at(-1).get('wilaya'),'Alger');
   assert.equal(queries.at(-1).get('follow'),'done');
   assert.equal(queries.at(-1).get('product_state'),'yes');
+  [...root.querySelectorAll('button')].find(b=>b.textContent==='Exporter Excel').click();
+  await tick();
+  assert.equal(exportQueries[0].pathname,'/api/prospects/export');
+  assert.equal(exportQueries[0].searchParams.get('status'),'interesse');
+  assert.equal(exportQueries[0].searchParams.get('wilaya'),'Alger');
+  assert.equal(exportQueries[0].searchParams.get('dir'),'desc');
+  assert.equal(exportQueries[0].searchParams.has('limit'),false);
+  assert.match(root.textContent,/Affinez les filtres/);
   await vm.runInContext("list('rappels')",ctx);
   assert.equal(queries.at(-1).get('rappels'),'1');
   assert.equal(queries.at(-1).get('recall'),'late');
