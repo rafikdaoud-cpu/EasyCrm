@@ -586,3 +586,7 @@ Suivi est ouvert par défaut. Il présente le dernier appel classé, la dernièr
 Produits affiche les produits du dossier et ouvre la recherche des mensualités à la demande. Documents regroupe les pièces jointes et les demandes de dépôt. Le suivi d’un lien indique les pièces reçues, manquantes ou facultatives avec les contrôles d’accès existants. Le formulaire de création du lien utilise toujours les réglages d’administration.
 
 La suite Nextcloud couvre la navigation de la fiche, la saisie pendant l’appel, le classement et l’accès aux lecteurs ainsi que le statut des documents demandés. Cette présentation est spécifique à Call CRM. Aucune migration ni mise à jour de wa-nextcloud.
+
+## Call CRM 0.58.44 · Largeur de l’onglet Produits
+
+Dans la fiche client, l’onglet Produits occupe toute la largeur disponible. Le panneau Informations client réapparaît au retour au suivi sans perdre la saisie en cours. Les tableaux restent dans leur colonne et défilent horizontalement si nécessaire, avec un accès au clavier. Aucune migration ni mise à jour de wa-nextcloud.

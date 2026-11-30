@@ -468,10 +468,11 @@ test('client workspace opens on Suivi and preserves editing, classification and 
   const name=root.querySelector('[data-k=lastname]');name.value='Saisie en cours';
   tabs[2].click();assert.match(panels[2].textContent,/Pièces reçues/);
   tabs[1].click();assert.equal(panels[1].textContent,'Catalogue');
+  assert.equal(root.querySelector('.crm-client-products-panel:not([hidden])'),panels[1]);
   assert.equal(name.value,'Saisie en cours');
   assert.equal(root.querySelector('audio').getAttribute('src'),'/api/yeastar/recordings/22/audio');
   assert.ok(root.querySelector('.crm-btn-sms:not([hidden])'));
-  tabs[0].click();
+  tabs[0].click();assert.equal(panels[1].hidden,true);
   [...root.querySelectorAll('button')].find(b=>b.textContent==='Voir tous les enregistrements').click();
   assert.equal(root.querySelectorAll('.crm-client-tab-panel details[open]').length,1);
   [...root.querySelectorAll('button')].find(b=>b.textContent==='Planifier un rappel').click();

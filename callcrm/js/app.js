@@ -1366,7 +1366,7 @@ async function detail(id) {
   const panels=[followPanel];
   const labels=['Suivi'];
   if(waCanSend()&&!me.can.mask){
-    labels.push('Produits');panels.push(h('div',{class:'crm-client-tab-panel'},prospectProductsCard(id,me.can.call||me.can.assign)));
+    labels.push('Produits');panels.push(h('div',{class:'crm-client-tab-panel crm-client-products-panel'},prospectProductsCard(id,me.can.call||me.can.assign)));
   }
   labels.push('Documents');panels.push(h('div',{class:'crm-client-tab-panel'},collectCard(p),documentsCard(p.id)));
   const tabButtons=labels.map((label,i)=>h('button',{type:'button',role:'tab',id:'client-tab-'+i,
@@ -3018,7 +3018,7 @@ function productsCard({onAdd,searchRequired=false,manage=false}={}){
 
   const search=h('input',{type:'search',placeholder:'Rechercher un modèle, une référence ou une marque…','aria-label':'Rechercher un produit'});
   const family=h('select',{'aria-label':'Famille de produit'},h('option',{value:''},'Toutes les familles'));
-  const content=h('div',{class:'crm-table-wrap'}), status=h('p',{class:'muted',role:'status'});
+  const content=h('div',{class:'crm-table-wrap',role:'region','aria-label':'Résultats de la recherche de produits'}), status=h('p',{class:'muted',role:'status'});
   const publicationMessage=h('p',{class:'muted',role:'status'});
   const pagination=h('div',{class:'bar'});
   const columns=[['reference','Référence'],['designation','Produit'],['brand','Marque'],['family','Famille'],
@@ -3029,7 +3029,7 @@ function productsCard({onAdd,searchRequired=false,manage=false}={}){
     const request=++sequence;
     if(searchRequired && !search.value.trim() && !family.value){
       status.textContent='Recherchez un produit par nom, référence ou marque.';
-      content.replaceChildren();pagination.replaceChildren();return;
+      content.replaceChildren();content.removeAttribute('tabindex');pagination.replaceChildren();return;
     }
     status.textContent='Chargement…';pagination.replaceChildren();
     try{
@@ -3040,6 +3040,7 @@ function productsCard({onAdd,searchRequired=false,manage=false}={}){
       family.value=selected;
       status.textContent=data.total ? (offset+1)+'–'+(offset+data.rows.length)+' sur '+data.total+' produit(s)' :
         'Aucun produit. Vérifiez les filtres ou la publication du catalogue.';
+      if(data.rows.length)content.tabIndex=0;else content.removeAttribute('tabindex');
       content.replaceChildren(data.rows.length?h('table',{class:'t'},
         h('thead',{},h('tr',{},columns.map(([,label])=>h('th',{scope:'col'},label)),manage?h('th',{scope:'col'},'Publié'):onAdd?h('th',{scope:'col'},'Action'):'')),
         h('tbody',{},data.rows.map(row=>{
@@ -3072,7 +3073,7 @@ function productsCard({onAdd,searchRequired=false,manage=false}={}){
       if(data.total>50)pagination.replaceChildren(
         h('button',{type:'button',disabled:offset===0,onclick:()=>{offset=Math.max(0,offset-50);load();}},'Précédent'),
         h('button',{type:'button',disabled:offset+data.rows.length>=data.total,onclick:()=>{offset+=50;load();}},'Suivant'));
-    }catch(error){if(request===sequence){status.textContent=error.message;content.replaceChildren();}}
+    }catch(error){if(request===sequence){status.textContent=error.message;content.replaceChildren();content.removeAttribute('tabindex');}}
   }
   const reset=()=>{clearTimeout(timer);offset=0;load();};
   search.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(reset,250);});
@@ -3087,8 +3088,9 @@ function productsCard({onAdd,searchRequired=false,manage=false}={}){
 
 function prospectProductsCard(pid,canAdd){
   const items=h('tbody'),message=h('p',{class:'muted',role:'status'});
-  const table=h('table',{class:'t',hidden:true},h('thead',{},h('tr',{},
+  const table=h('table',{class:'t'},h('thead',{},h('tr',{},
     ['Produit','Marque','Famille','Mensualités','Ajouté par'].map(label=>h('th',{scope:'col'},label)))),items);
+  const tableRegion=h('div',{class:'crm-table-wrap',hidden:true,tabindex:0,role:'region','aria-label':'Produits ajoutés à la fiche'},table);
   const more=h('button',{type:'button',hidden:true,onclick:()=>load(true)},'Afficher les précédents');
   let cursor='',sequence=0;
   async function load(append=false){
@@ -3100,7 +3102,7 @@ function prospectProductsCard(pid,canAdd){
       items.append(...data.rows.map(event=>h('tr',{},
         h('td',{},event.body.designation),h('td',{},event.body.brand||'—'),h('td',{},event.body.family||'—'),
         h('td',{},productPayments(event.body)),h('td',{},event.author+' · '+fmt(event.created_at)))));
-      table.hidden=!items.children.length;
+      tableRegion.hidden=!items.children.length;
       cursor=data.cursor;more.hidden=!data.has_more;
       message.textContent=items.children.length?'':'Aucun produit ajouté à cette fiche.';
     }catch(error){if(current===sequence)message.textContent=error.message;}
@@ -3115,7 +3117,7 @@ function prospectProductsCard(pid,canAdd){
     productsCard({onAdd:canAdd?add:null,searchRequired:true}));
   search.addEventListener('toggle',()=>{if(search.open)search.querySelector('input[type=search]').focus();});
   return h('section',{class:'card','data-client-products':true},h('h3',{},'Produits de la fiche'),
-    h('div',{class:'crm-table-wrap'},table),message,more,search);
+    tableRegion,message,more,search);
 }
 
 const productImportHeaders=['Fournisseur','Marque','Famille de Produit','Référence Article','Désignation Article',

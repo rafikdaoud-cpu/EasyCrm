@@ -1029,7 +1029,12 @@ body[data-themes*="dark"] #callcrm .crm-q-score[data-level="bad"],body[data-them
 #callcrm .crm-client-tabs{display:flex;gap:12px;padding:0 12px;border-bottom:1px solid var(--ui-line);overflow-x:auto}
 #callcrm .crm-client-tabs [role=tab]{background:transparent;border:0;border-radius:0;border-bottom:3px solid transparent;color:var(--ui-muted);font-weight:600;white-space:nowrap;padding:8px 12px}
 #callcrm .crm-client-tabs [role=tab][aria-selected=true]{color:var(--ui-accent);border-bottom-color:var(--ui-accent)}
-#callcrm .crm-client-tab-panel{display:grid;gap:14px;min-width:0}
+#callcrm .crm-client-tab-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+#callcrm .crm-page .cols[data-pid]:has(.crm-client-products-panel:not([hidden])){grid-template-columns:minmax(0,1fr)}
+#callcrm .cols[data-pid]:has(.crm-client-products-panel:not([hidden]))>.crm-col-side{display:none}
+#callcrm .crm-client-products-panel .crm-table-wrap{max-width:100%;overflow-x:auto}
+#callcrm .crm-client-products-panel .crm-table-wrap :is(th,td){white-space:nowrap}
+#callcrm .crm-client-products-panel .crm-table-wrap :is(th,td):nth-child(2){white-space:normal;min-width:12rem}
 #callcrm .crm-client-tab-panel[hidden],#callcrm .crm-client-sticky [hidden],#callcrm .crm-info-edit[hidden],#callcrm .crm-info-view[hidden]{display:none!important}
 #callcrm .crm-client-tab-panel>.card{margin:0}
 #callcrm .crm-client-latest-audio:empty{display:none}
