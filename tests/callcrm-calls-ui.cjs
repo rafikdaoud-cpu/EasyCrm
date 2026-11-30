@@ -498,12 +498,12 @@ test('client workspace opens on Suivi and preserves editing, classification and 
   dom.window.close();
 });
 
-test('Tous combines dossier filters and resets them',async()=>{
+test('dossier tabs combine filters with their status and reset them',async()=>{
   const dom=new JSDOM('<main></main>'),w=dom.window,root=w.document.querySelector('main');
   const queries=[];
   const ctx=vm.createContext({document:w.document,Node:w.Node,Event:w.Event,URLSearchParams,
     me:{can:{all:true},sms:{bulk:true},commerciaux:[],groups:[],options:{c2:['Motos'],c3:['Salarié'],c5:['Alger']}},
-    KINDS:{tous:{all:true,t:'Tous'}},SOURCES:{import:'Import Excel'},ST:{rappel:'À rappeler'},STD:{rappel:{callback:true}},
+    KINDS:{tous:{all:true,t:'Tous'},st_interesse:{status:'interesse',t:'Intéressé'},rappels:{rappels:1,t:'À rappeler'}},SOURCES:{import:'Import Excel'},ST:{rappel:'À rappeler'},STD:{rappel:{callback:true}},
     filt:{},sel:new Set(),sortBy:{k:'',d:'desc'},pageSize:10,ficheList:{},window:w,
     skel:()=>'',rowHead:()=>w.document.createElement('header'),dossierTabs:()=>'',listGridColumns:()=>'',
     show:(...nodes)=>root.replaceChildren(...nodes),smsDialog:()=>{},
@@ -512,15 +512,25 @@ test('Tous combines dossier filters and resets them',async()=>{
   await vm.runInContext("list('tous')",ctx);
   root.querySelector('[aria-label=Wilayas] input').click();
   root.querySelector('[aria-label="Types d’emploi"] input').click();
-  root.querySelector('.crm-filter input').click();
+  const change=(label,value)=>{const el=root.querySelector('[aria-label="'+label+'"]');el.value=value;el.dispatchEvent(new w.Event('change'));};
+  change('Échéance du rappel','late');change('Traitement','done');change('Produit renseigné','yes');
   const start=root.querySelector('input[type=date]');start.value='2026-11-24';start.dispatchEvent(new w.Event('change'));
   await tick();
   assert.equal(queries.at(-1).get('wilaya'),'Alger');
   assert.equal(queries.at(-1).get('emploi'),'Salarié');
-  assert.equal(queries.at(-1).get('rappels'),'1');
+  assert.equal(queries.at(-1).get('recall'),'late');
   assert.ok(Number(queries.at(-1).get('reg_from'))>0);
+  await vm.runInContext("list('st_interesse')",ctx);
+  assert.equal(queries.at(-1).get('status'),'interesse');
+  assert.equal(queries.at(-1).get('wilaya'),'Alger');
+  assert.equal(queries.at(-1).get('follow'),'done');
+  assert.equal(queries.at(-1).get('product_state'),'yes');
+  await vm.runInContext("list('rappels')",ctx);
+  assert.equal(queries.at(-1).get('rappels'),'1');
+  assert.equal(queries.at(-1).get('recall'),'late');
+  assert.equal(root.querySelector('[aria-label="Échéance du rappel"] option[value=none]'),null);
   [...root.querySelectorAll('button')].find(b=>b.textContent==='Réinitialiser les filtres').click();
   await tick();
-  for(const key of ['wilaya','emploi','rappels','reg_from'])assert.equal(queries.at(-1).get(key),'');
+  for(const key of ['wilaya','emploi','recall','follow','product_state','reg_from'])assert.equal(queries.at(-1).get(key),'');
   dom.window.close();
 });

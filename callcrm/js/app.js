@@ -959,10 +959,20 @@ async function list(k) {
   bar.append(origin.el);
   const content = multi('Contenu', [{v:'pj', t:'Avec pièces jointes'}, {v:'wa', t:'Avec messages WhatsApp'}], (filt.has || '').split('|'));
   bar.append(content.el);
-  const wilaya = K.all ? multi('Wilayas',(me.options.c5||[]).map(v=>({v,t:v})),(filt.wilaya||'').split('|')) : null;
-  const emploi = K.all ? multi('Types d’emploi',(me.options.c3||[]).map(v=>({v,t:v})),(filt.emploi||'').split('|')) : null;
-  const recalls = K.all ? h('input',{type:'checkbox',checked:filt.onlyRecalls}) : null;
-  if(K.all)bar.append(wilaya.el,emploi.el,h('label',{class:'crm-filter'},recalls,'Rappels programmés seulement'));
+  const wilaya = multi('Wilayas',(me.options.c5||[]).map(v=>({v,t:v})),(filt.wilaya||'').split('|'));
+  const emploi = multi('Types d’emploi',(me.options.c3||[]).map(v=>({v,t:v})),(filt.emploi||'').split('|'));
+  const filterSelect=(label,options,value)=>h('select',{'aria-label':label},options.map(([key,text])=>
+    h('option',{value:key,selected:key===value},text)));
+  const recalls=filterSelect('Échéance du rappel',[
+    ['',K.rappels?'Toutes les échéances':'Avec ou sans rappel'],
+    ...(K.rappels?[]:[['scheduled','Rappels programmés'],['none','Sans rappel']]),
+    ['late','Rappels en retard'],['future','Rappels à venir']
+  ],filt.recall);
+  const follow=filterSelect('Traitement',[['','Tous les traitements'],['done','Déjà traités'],['pending','Jamais traités']],filt.follow);
+  const productState=filterSelect('Produit renseigné',[
+    ['','Avec ou sans produit'],['yes','Produit renseigné'],['no','Produit manquant']
+  ],filt.productState);
+  bar.append(wilaya.el,emploi.el,recalls,follow,productState);
   let page = 1, sequence = 0;
   const SORTS = [['', 'Tri par défaut'], ['nom', 'Nom'], ['date', 'Date d’enregistrement'], ['modif', 'Dernière modification'], ['statut', 'Statut'], ['wilaya', 'Wilaya'], ['categorie', 'Catégorie'], ['source', 'Source'], ['appel', 'Dernier appel'], ['rappel', 'Date de rappel']];
   const so = h('select', {title:'Trier par'}, SORTS.map(([v, l]) => h('option', {value:v, selected: sortBy.k === v}, l)));
@@ -972,11 +982,18 @@ async function list(k) {
   let head0 = null;
   so.addEventListener('change', () => { sortBy.k = so.value; syncSort(); load(); });
   bar.append(so, sd);
-  const [rf,rt,pf,pt] = ['registeredFrom','registeredTo','processedFrom','processedTo'].map(key=>h('input',{type:'date',value:K.all?filt[key]:null}));
-  const dbar = h('div', {class:'bar'}, h('label', {}, 'Inscrit du ', rf), h('label', {}, 'au ', rt), h('label', {}, 'Traité du ', pf), h('label', {}, 'au ', pt),
-    h('button', {onclick: () => { [rf, rt, pf, pt].forEach(x => x.value = ''); load(); }}, 'Effacer les dates'));
-  const moreFilters = h('details', {class:'crm-more-filters',open:K.all}, h('summary', {}, 'Dates d’inscription et de traitement'), dbar);
-  const dts = (v, add) => v ? Math.floor(new Date(v + 'T00:00:00').getTime() / 1000) + add : '';
+  const dateKeys=['registeredFrom','registeredTo','processedFrom','processedTo','recallFrom','recallTo'];
+  const dates=dateKeys.map(key=>h('input',{type:'date',value:filt[key]}));
+  const dateRanges=['Inscription','Traitement','Rappel'].map((label,i)=>
+    h('div',{class:'bar'},h('label',{},label+' du ',dates[i*2]),h('label',{},'au ',dates[i*2+1])));
+  const moreFilters=h('details',{class:'crm-more-filters',open:dates.some(input=>input.value)},
+    h('summary',{},'Dates d’inscription, de traitement et de rappel'),dateRanges);
+  const dts=(value,end=false)=>{
+    if(!value)return '';
+    const day=new Date(value+'T00:00:00');
+    if(end)day.setDate(day.getDate()+1);
+    return Math.floor(day.getTime()/1000);
+  };
   const selAll = h('input', {type:'checkbox', title:'Tout cocher (page)', onchange: e => { rowsNow.forEach(x => e.target.checked ? sel.add(x.id) : sel.delete(x.id)); box.querySelectorAll('.rsel').forEach(c => { c.checked = e.target.checked; }); refreshSel(); }});
   const selCnt = h('span', {class:'muted'}), selMsg = h('span', {class:'muted'});
   const selTo = h('select', {}, h('option', {value:''}, 'Transférer vers…'), h('option', {value:'__none'}, 'Non assigné'), me.commerciaux.map(u => h('option', {value:u.uid}, u.name)));
@@ -1019,10 +1036,16 @@ async function list(k) {
     if (keep !== true) { page = 1; sel.clear(); }
     lastQuery = null;
     filt = {...filt, q:q.value, status: K.all ? s.value : filt.status, callbackStatus: K.rappels ? s.value : filt.callbackStatus, attrib: attrib ? attrib.value : '', user:a ? a.values().join('|') : '', group:g ? g.values().join('|') : '', cat:category.values().join('|'), src:origin.values().join('|'), has:content.values().join('|')};
-    if(K.all)Object.assign(filt,{wilaya:wilaya.values().join('|'),emploi:emploi.values().join('|'),onlyRecalls:recalls.checked,
-      registeredFrom:rf.value,registeredTo:rt.value,processedFrom:pf.value,processedTo:pt.value});
-    const p = new URLSearchParams({q:filt.q, status: K.status || (K.rappels ? filt.callbackStatus : K.all ? filt.status : ''), attrib:filt.attrib, user:filt.user, group:filt.group, cat:filt.cat, src:filt.src, has:filt.has, rappels: K.rappels || recalls?.checked ? 1 : '', wilaya:K.all?filt.wilaya:'', emploi:K.all?filt.emploi:'', asc: K.asc ? 1 : '',
-      reg_from: dts(rf.value, 0), reg_to: dts(rt.value, 86400), proc_from: dts(pf.value, 0), proc_to: dts(pt.value, 86400),
+    Object.assign(filt,{wilaya:wilaya.values().join('|'),emploi:emploi.values().join('|'),follow:follow.value,productState:productState.value});
+    if(!K.rappels||recalls.value||!['scheduled','none'].includes(filt.recall))filt.recall=recalls.value;
+    dateKeys.forEach((key,i)=>{filt[key]=dates[i].value;});
+    const p = new URLSearchParams({q:filt.q, status: K.status || (K.rappels ? filt.callbackStatus : K.all ? filt.status : ''),
+      attrib:filt.attrib,user:filt.user,group:filt.group,cat:filt.cat,src:filt.src,has:filt.has,
+      rappels:K.rappels?1:'',recall:recalls.value,follow:follow.value,product_state:productState.value,
+      wilaya:filt.wilaya,emploi:filt.emploi,asc:K.asc?1:'',
+      reg_from:dts(dates[0].value),reg_to:dts(dates[1].value,true),
+      proc_from:dts(dates[2].value),proc_to:dts(dates[3].value,true),
+      cb_from:dts(dates[4].value),cb_to:dts(dates[5].value,true),
       sort:sortBy.k, dir:sortBy.d, paged:1, limit:pageSize, offset:(page - 1) * pageSize});
     try {
       const r = await api('/prospects?' + p);
@@ -1044,11 +1067,13 @@ async function list(k) {
       pager.replaceChildren(...mk()); pagerB.replaceChildren(...mk());
     } catch (e) { if(request===sequence&&box.isConnected)box.replaceChildren(h('p', {class:'err'}, e.message)); }
   };
-  [q, s, attrib, a?.el, g?.el, category.el, origin.el, content.el, wilaya?.el, emploi?.el, recalls, rf, rt, pf, pt].forEach(e => e && e.addEventListener('change', () => load()));
-  if(K.all)bar.append(h('button',{type:'button',onclick:()=>{
-    for(const field of [q,s,attrib,rf,rt,pf,pt])if(field)field.value='';
-    for(const menu of [a,g,category,origin,content,wilaya,emploi])menu?.clear();
-    recalls.checked=false;
+  const selects=[q,s,attrib,recalls,follow,productState,...dates].filter(Boolean);
+  const menus=[a,g,category,origin,content,wilaya,emploi].filter(Boolean);
+  [...selects,...menus.map(menu=>menu.el)].forEach(field=>field.addEventListener('change',()=>load()));
+  bar.append(h('button',{type:'button',onclick:()=>{
+    for(const field of selects)field.value='';
+    for(const menu of menus)menu.clear();
+    filt.recall='';
     load();
   }},'Réinitialiser les filtres'));
   bar.classList.add('crm-filters');

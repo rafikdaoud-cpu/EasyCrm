@@ -64,18 +64,30 @@ class Store {
 		if (in_array('wa', (array)($f['has'] ?? []), true)) $has[] = 'EXISTS (SELECT 1 FROM *PREFIX*callcrm_wa_conv wc WHERE wc.prospect_id = p.id AND wc.last_in_at IS NOT NULL)';
 		if ($has) { $qb->andWhere('(' . implode(' OR ', $has) . ')'); }
 		if (isset($f['users']) && is_array($f['users'])) { $qb->andWhere($qb->expr()->in('assigned_to', $qb->createNamedParameter($f['users'] ?: ['-'], IQueryBuilder::PARAM_STR_ARRAY))); }
-		if (!empty($f['rappels'])) {
-			$qb->andWhere($qb->expr()->isNotNull('callback_at'));
+		if (!empty($f['rappels']) || ($f['recall'] ?? '') === 'scheduled') {
+			$qb->andWhere($qb->expr()->gt('callback_at',$qb->createNamedParameter(0,IQueryBuilder::PARAM_INT)));
 			$qb->andWhere($qb->expr()->in('status', $qb->createNamedParameter(\OCA\CallCrm\Service\Statuses::callbackKeys() ?: ['-'], IQueryBuilder::PARAM_STR_ARRAY)));
 		}
-		foreach (['reg' => 'created_at', 'proc' => 'last_call_at'] as $k => $col) {
+		$recall = $f['recall'] ?? '';
+		if ($recall === 'none') $qb->andWhere($qb->expr()->orX($qb->expr()->isNull('callback_at'),$qb->expr()->eq('callback_at',$qb->createNamedParameter(0))));
+		if ($recall === 'late') {
+			$qb->andWhere($qb->expr()->gt('callback_at',$qb->createNamedParameter(0)));
+			$qb->andWhere($qb->expr()->lt('callback_at',$qb->createNamedParameter(time())));
+		}
+		if ($recall === 'future') $qb->andWhere($qb->expr()->gte('callback_at',$qb->createNamedParameter(time())));
+		foreach (['follow'=>['last_call_at','done','pending',0],'product_state'=>['c2','yes','no','']] as $key=>[$column,$present,$missing,$empty]) {
+			$mode = $f[$key] ?? '';
+			if ($mode === $present) $qb->andWhere($qb->expr()->neq($column,$qb->createNamedParameter($empty)));
+			if ($mode === $missing) $qb->andWhere($qb->expr()->orX($qb->expr()->isNull($column),$qb->expr()->eq($column,$qb->createNamedParameter($empty))));
+		}
+		foreach (['reg' => 'created_at', 'proc' => 'last_call_at', 'cb' => 'callback_at'] as $k => $col) {
 			if (!empty($f[$k . '_from'])) { $qb->andWhere($qb->expr()->gte($col, $qb->createNamedParameter((int)$f[$k . '_from'], IQueryBuilder::PARAM_INT))); }
 			if (!empty($f[$k . '_to'])) { $qb->andWhere($qb->expr()->lt($col, $qb->createNamedParameter((int)$f[$k . '_to'], IQueryBuilder::PARAM_INT))); }
 		}
 		if (!empty($f['q'])) {
 			$l = '%' . $this->db->escapeLikeParameter($f['q']) . '%';
 			$or = $qb->expr()->orX();
-			foreach (empty($f['nophone']) ? ['lastname', 'firstname', 'email', 'phone'] : ['lastname', 'firstname', 'email'] as $c) { $or->add($qb->expr()->iLike($c, $qb->createNamedParameter($l))); }
+			foreach (empty($f['nophone']) ? ['lastname', 'firstname', 'email', 'phone', 'remarque', 'last_note'] : ['lastname', 'firstname', 'email'] as $c) { $or->add($qb->expr()->iLike($c, $qb->createNamedParameter($l))); }
 			$qb->andWhere($or);
 		}
 	}

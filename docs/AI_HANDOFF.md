@@ -622,3 +622,9 @@ Le formulaire reste ouvert à l’arrivée sur une fiche. Réduire replie les ch
 ## Call CRM 0.58.51 · Recherche client dans le menu gauche
 
 La commande Recherche client se trouve sous le titre Call CRM et place le curseur dans la recherche globale. Ctrl+K et Cmd+K continuent d’ouvrir cette recherche. Le panneau principal remonte sous le menu supérieur Nextcloud. Les commerciaux gardent une barre compacte pour les commandes de présence et l’objectif quotidien. Aucune migration ni mise à jour de wa-nextcloud.
+
+## Call CRM 0.58.52 · Filtres dans tous les onglets Dossiers clients
+
+Tous les onglets donnent accès à la recherche, aux wilayas, aux types d’emploi, aux produits, aux sources, au contenu et aux périodes d’inscription, de traitement et de rappel. Les filtres d’attribution, d’équipe et de commercial suivent les droits du compte. Le bouton Réinitialiser les filtres est disponible partout.
+
+Les nouveaux critères distinguent les rappels en retard, à venir, programmés ou absents, les dossiers avec ou sans appel traité et les dossiers avec un produit renseigné ou manquant. À rappeler propose seulement des échéances compatibles avec cet onglet. Les onglets de statut combinent leur statut avec les critères sélectionnés. La recherche peut interroger les notes et commentaires pour les profils dont les données ne sont pas masquées. Les critères sont utilisés par la liste, le comptage, la pagination et la sélection d’un SMS groupé. Aucune migration ni mise à jour de wa-nextcloud.

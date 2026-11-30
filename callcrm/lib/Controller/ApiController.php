@@ -288,6 +288,11 @@ class ApiController extends Controller {
 		$f['emploi'] = array_values(array_intersect(explode('|', (string)$this->request->getParam('emploi', '')), Lookup::EMPLOIS));
 		$f['src'] = array_values(array_intersect(array_filter(explode('|', (string)$this->request->getParam('src', ''))), \OCA\CallCrm\Service\ClientActivity::SOURCES));
 		$f['has'] = array_values(array_intersect(explode('|', (string)$this->request->getParam('has', '')), ['pj', 'wa']));
+		foreach (['recall'=>['scheduled','none','late','future'],'follow'=>['done','pending'],'product_state'=>['yes','no']] as $key=>$options) {
+			$value = (string)$this->request->getParam($key,'');
+			$f[$key] = in_array($value,$options,true) ? $value : '';
+		}
+		foreach (['cb_from','cb_to'] as $key) $f[$key] = (int)$this->request->getParam($key,0);
 		$f['sort'] = (string)$this->request->getParam('sort', ''); $f['dir'] = (string)$this->request->getParam('dir', '');
 		if ($this->a->can('mask')) { $f['nophone'] = true; }
 		return $f;
