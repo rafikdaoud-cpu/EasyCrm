@@ -44,9 +44,42 @@ $public=$documents->publicRow($r);check(!isset($public['original_file'],$public[
 require $root.'/lib/Controller/DocumentController.php';
 class Download {public array $headers=[];public function __construct(public $bytes,public $name,public $mime){}public function addHeader($k,$v){$this->headers[$k]=$v;}}
 class_alias(Download::class,'OCP\\AppFramework\\Http\\DataDownloadResponse');
+class InlineDocument {public function __construct(public $bytes,public $status,public $headers){}}
+class_alias(InlineDocument::class,'OCP\AppFramework\Http\DataDisplayResponse');
+class DocumentStream {public function __construct(public $stream,public $status,public $headers){}}
+class_alias(DocumentStream::class,'OCP\AppFramework\Http\StreamResponse');
 $docController=function($uid)use($session,$groups,$request,$store,$documents,$ns,$mail){$session->uid=$uid;$a='OCA\\'.$ns.'\\Service\\Access';$c='OCA\\'.$ns.'\\Controller\\DocumentController';return new $c($request,new $a($session,$groups),$store,$documents,new $mail($documents));};
 $request->params=[];check($docController('bob')->list(1)->status===404,'another commercial cannot list attachments');check($docController('bob')->download($id)->status===404,'another commercial cannot download original');
 check($docController('alice')->download($id) instanceof Download,'assigned commercial may download original');$request->params=['format'=>'pdf'];$download=$docController('alice')->download($id);check($download instanceof Download&&str_starts_with($download->bytes,'%PDF-'),'assigned commercial may download generated PDF');
+if ($folder==='callcrm') {
+ $request->params=['preview'=>'1'];
+ $preview=$docController('alice')->download($id);
+ check($preview instanceof InlineDocument&&$preview->bytes===$jpeg&&$preview->headers['Content-Type']==='image/jpeg'&&$preview->headers['Cache-Control']==='private, no-store','assigned commercial can preview the original image without caching');
+ check($docController('bob')->download($id)->status===404,'another commercial cannot preview attachment');
+ $request->params=['preview'=>'1','format'=>'pdf'];
+ $preview=$docController('alice')->download($id);
+ check($preview instanceof InlineDocument&&$preview->headers['Content-Type']==='application/pdf'&&$preview->bytes===$bytes,'converted PDF opens inline');
+ $request->params=['preview'=>'1'];
+ $db->pdo->exec("UPDATE {$app}_documents SET mime='image/svg+xml' WHERE id=$id");
+ check($docController('alice')->download($id)->status===415,'active or unsupported types cannot be served inline');
+ $db->pdo->exec("UPDATE {$app}_documents SET mime='image/jpeg' WHERE id=$id");
+}
+if ($folder==='callcrm' && class_exists(ZipArchive::class)) {
+ $archiveFixtures=[];
+ for($i=0;$i<21;$i++)$archiveFixtures[]=$documents->receive(1,'manual','archive:'.$i,'Photo.jpg',$jpeg);
+ check($docController('bob')->downloadAll(1)->status===404,'another commercial cannot download ZIP');
+ check($docController('bob')->downloadAll(2)->status===404,'empty dossier returns no archive');
+ $archive=$docController('alice')->downloadAll(1);
+ check($archive instanceof DocumentStream&&$archive->headers['Content-Type']==='application/zip','ZIP served as an attachment');
+ $testZip=tempnam(sys_get_temp_dir(),'crm-zip-test-');
+ try{
+  file_put_contents($testZip,stream_get_contents($archive->stream));fclose($archive->stream);
+  $zip=new ZipArchive();
+  check($zip->open($testZip)===true&&$zip->numFiles===23,'ZIP includes documents beyond the first page with distinct names');
+  check($zip->getFromName($id.'-Photo.jpg')===$jpeg&&$zip->getFromName($id2.'-client.pdf')===$bytes,'ZIP preserves image and PDF originals');
+  $zip->close();
+ }finally{unlink($testZip);foreach($archiveFixtures as $fixture)$documents->remove($fixture);}
+}
 $request->params=[];check($docController('alice')->settings()->status===403,'commercial cannot read mailbox settings');check($docController('super')->configure()->status===403,'supervisor cannot change mailbox credentials');check($docController('alice')->inbox()->status===403,'unmatched queue restricted to management');
 $request->params=['prospect_id'=>2];check($docController('alice')->attach($id,2)->status===403,'commercial cannot move attachment to another client');
 $store->reassign([1],'bob','admin');$request->params=[];check($docController('alice')->download($id)->status===404&&$docController('bob')->download($id) instanceof Download,'download access follows client reassignment');

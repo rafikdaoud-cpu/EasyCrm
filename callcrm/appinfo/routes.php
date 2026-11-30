@@ -62,6 +62,7 @@ return ['routes' => [
 	['name'=>'yeastar#settings','url'=>'/api/yeastar/settings','verb'=>'GET'],
 	['name'=>'yeastar#configure','url'=>'/api/yeastar/settings','verb'=>'POST'],
 	['name'=>'document#list','url'=>'/api/prospects/{id}/documents','verb'=>'GET'],
+	['name'=>'document#downloadAll','url'=>'/api/prospects/{id}/documents/zip','verb'=>'GET'],
 	['name'=>'document#upload','url'=>'/api/prospects/{id}/documents','verb'=>'POST'],
 	['name'=>'document#inbox','url'=>'/api/documents/inbox','verb'=>'GET'],
 	['name'=>'document#settings','url'=>'/api/documents/settings','verb'=>'GET'],

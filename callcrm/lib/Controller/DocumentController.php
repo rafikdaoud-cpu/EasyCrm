@@ -1,7 +1,7 @@
 <?php
 namespace OCA\CallCrm\Controller;
 use OCA\CallCrm\AppInfo\Application;use OCA\CallCrm\Service\Access;use OCA\CallCrm\Service\Store;use OCA\CallCrm\Service\Documents;use OCA\CallCrm\Service\DocumentMailbox;
-use OCP\AppFramework\Controller;use OCP\AppFramework\Http\JSONResponse;use OCP\AppFramework\Http\DataDownloadResponse;use OCP\AppFramework\Http\Attribute\NoAdminRequired;use OCP\AppFramework\Http\Attribute\NoCSRFRequired;use OCP\IRequest;
+use OCP\AppFramework\Controller;use OCP\AppFramework\Http\JSONResponse;use OCP\AppFramework\Http\DataDownloadResponse;use OCP\AppFramework\Http\DataDisplayResponse;use OCP\AppFramework\Http\StreamResponse;use OCP\AppFramework\Http\Attribute\NoAdminRequired;use OCP\AppFramework\Http\Attribute\NoCSRFRequired;use OCP\IRequest;
 class DocumentController extends Controller {
  public function __construct(IRequest $request,private Access $access,private Store $store,private Documents $documents,private DocumentMailbox $mailbox){parent::__construct(Application::APP_ID,$request);}
  private function error(string $message,int $status=400):JSONResponse{return new JSONResponse(['error'=>$message],$status);}
@@ -29,5 +29,46 @@ class DocumentController extends Controller {
  public function upload(int $id):JSONResponse{if(!$this->visible($id))return $this->error('Client introuvable',404);if(!$this->manager()&&!$this->access->can('call'))return $this->error('Accès refusé',403);$f=$this->request->getUploadedFile('file');if(!$f||($f['error']??1)!==UPLOAD_ERR_OK||empty($f['tmp_name'])||!is_uploaded_file($f['tmp_name'])||($f['size']??0)>Documents::MAX_SIZE)return $this->error('Fichier refusé (25 Mo maximum).');try{$bytes=file_get_contents($f['tmp_name']);$key=$this->access->uid().':'.$id.':'.hash('sha256',$bytes);$doc=$this->documents->receive($id,'manual',$key,(string)$f['name'],$bytes,$this->access->uid());return new JSONResponse(['ok'=>true,'id'=>$doc]);}catch(\InvalidArgumentException $e){return $this->error($e->getMessage());}}
  #[NoAdminRequired]
  #[NoCSRFRequired]
- public function download(int $id):DataDownloadResponse|JSONResponse{$row=$this->documents->find($id);if(!$row||!$this->canDocument($row))return $this->error('Pièce introuvable',404);$pdf=$this->request->getParam('format','original')==='pdf';try{$bytes=$this->documents->stream($row,$pdf);}catch(\Throwable $e){return $this->error('Fichier indisponible',404);}$name=$pdf?pathinfo($row['name'],PATHINFO_FILENAME).'.pdf':$row['name'];$response=new DataDownloadResponse($bytes,$name,$pdf?'application/pdf':'application/octet-stream');$response->addHeader('X-Content-Type-Options','nosniff');return $response;}
+ public function downloadAll(int $id):StreamResponse|JSONResponse {
+  if(!$this->visible($id))return $this->error('Dossier introuvable',404);
+  try{
+   $file=$this->documents->originalArchive($id);
+  }catch(\OutOfBoundsException $error){
+   return $this->error($error->getMessage(),404);
+  }catch(\Throwable $error){
+   return $this->error('Impossible de préparer le ZIP des pièces jointes.',500);
+  }
+  // Recheck access after preparing the archive in case the dossier was reassigned.
+  if(!$this->visible($id)){fclose($file);return $this->error('Dossier introuvable',404);}
+  return new StreamResponse($file,200,[
+   'Content-Type'=>'application/zip',
+   'Content-Disposition'=>'attachment; filename="pieces-jointes-dossier-'.$id.'.zip"',
+   'Content-Length'=>(string)fstat($file)['size'],
+   'Cache-Control'=>'private, no-store',
+   'X-Content-Type-Options'=>'nosniff',
+  ]);
+ }
+
+ #[NoAdminRequired]
+ #[NoCSRFRequired]
+ public function download(int $id):DataDownloadResponse|DataDisplayResponse|JSONResponse {
+  $row=$this->documents->find($id);
+  if(!$row||!$this->canDocument($row))return $this->error('Pièce introuvable',404);
+  $pdf=$this->request->getParam('format','original')==='pdf';
+  $preview=$this->request->getParam('preview')==='1';
+  $mime=$pdf?'application/pdf':(string)$row['mime'];
+  if($preview&&!in_array($mime,['application/pdf','image/jpeg','image/png','image/gif','image/webp'],true)){
+   return $this->error('Ce format ne peut pas être prévisualisé.',415);
+  }
+  try{$bytes=$this->documents->stream($row,$pdf);}catch(\Throwable $e){return $this->error('Fichier indisponible',404);}
+  if($preview){
+   return new DataDisplayResponse($bytes,200,[
+    'Content-Type'=>$mime,'Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff',
+   ]);
+  }
+  $name=$pdf?pathinfo($row['name'],PATHINFO_FILENAME).'.pdf':$row['name'];
+  $response=new DataDownloadResponse($bytes,$name,$pdf?'application/pdf':'application/octet-stream');
+  $response->addHeader('X-Content-Type-Options','nosniff');
+  return $response;
+ }
 }

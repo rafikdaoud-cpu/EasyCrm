@@ -594,3 +594,9 @@ Dans la fiche client, l’onglet Produits occupe toute la largeur disponible. Le
 ## Call CRM 0.58.45 · Filtres dans Dossiers clients → Tous
 
 Tous réunit la recherche, le statut, l’attribution, les commerciaux et groupes, les produits, les sources, le contenu et les dates d’inscription et de traitement. Cet onglet ajoute Wilayas, Types d’emploi et Rappels programmés seulement. Les dates sont ouvertes par défaut et le bouton Réinitialiser les filtres efface les critères en un clic. Les filtres se combinent côté serveur et s’appliquent au comptage, à la pagination et à l’envoi SMS ciblé. Les droits et le périmètre d’équipe restent appliqués. Aucune migration ni mise à jour de wa-nextcloud.
+
+## Call CRM 0.58.46 · Aperçu et ZIP des pièces jointes
+
+Dans Documents → Pièces jointes du client, Aperçu ouvre un PDF ou une image JPEG, PNG, GIF ou WebP dans un onglet navigateur. Quand l’original ne peut pas s’afficher et qu’un PDF converti existe, le bouton ouvre ce PDF. Le même bouton est disponible dans Pièces reçues pour les profils autorisés.
+
+Télécharger toutes les pièces (ZIP) regroupe les originaux disponibles de la fiche, y compris après la première page. Chaque nom est préfixé par l’identifiant de la pièce pour éviter les collisions. Les médias encore en attente de récupération sont inclus quand leur original devient disponible. L’archive est préparée dans le répertoire temporaire, diffusée en flux et requiert l’extension PHP ZIP. Les droits de consultation de la fiche s’appliquent aux deux actions. Aucune migration ni mise à jour de wa-nextcloud.

@@ -1046,3 +1046,5 @@ body[data-themes*="dark"] #callcrm .crm-q-score[data-level="bad"],body[data-them
  #callcrm .crm-client-columns:has(.crm-info-edit:not([hidden])) .crm-col-side{grid-row:1}
  #callcrm .crm-client-info{scroll-margin-top:145px}
 }
+
+#callcrm .crm-documents-zip[hidden]{display:none}

@@ -45,6 +45,49 @@ class Documents {
  public function remove(int $id):void{$r=$this->find($id);if(!$r)return;foreach(['original_file','pdf_file']as $k){$t=$r[$k]??'';if(is_string($t)&&preg_match('/^[a-f0-9]{32}$/D',$t)){try{$this->folder()->getFile($t)->delete();}catch(\Throwable $e){}}}$q=$this->db->getQueryBuilder();$q->delete('callcrm_documents')->where($q->expr()->eq('id',$q->createNamedParameter($id)))->executeStatement();}
  public function retry(int $id):void{$r=$this->find($id);if(!$r||in_array($r['state'],['processing','ready'],true))throw new \InvalidArgumentException('Cette pièce ne peut pas être relancée maintenant.');$this->update($id,['state'=>$r['original_file']?'queued':'waiting_original','error'=>'','lease_until'=>0]);}
  public function stream(array $r,bool $pdf){$token=$r[$pdf?'pdf_file':'original_file']??'';if(!is_string($token)||!preg_match('/^[a-f0-9]{32}$/D',$token))throw new \OutOfBoundsException('Fichier indisponible.');return $this->folder()->getFile($token)->getContent();}
+ /** Builds a ZIP of originals without retaining the whole archive in PHP memory. */
+ public function originalArchive(int $pid) {
+  if(!class_exists(\ZipArchive::class))throw new \RuntimeException('Le téléchargement groupé nécessite l’extension PHP ZIP.');
+  $q=$this->db->getQueryBuilder();
+  $rows=$q->select('id','name','original_file')->from('callcrm_documents')
+   ->where($q->expr()->eq('prospect_id',$q->createNamedParameter($pid)))
+   ->andWhere($q->expr()->isNotNull('original_file'))
+   ->andWhere($q->expr()->neq('original_file',$q->createNamedParameter('')))
+   ->orderBy('id','ASC')->executeQuery()->fetchAll();
+  if(!$rows)throw new \OutOfBoundsException('Aucune pièce jointe disponible.');
+  $dir=rtrim($this->temp->getTemporaryFolder('callcrm-pj-'),'/');
+  $path=$dir.'/pieces.zip';
+  $zip=new \ZipArchive();
+  $files=[];
+  $open=false;
+  try{
+   $open=$zip->open($path,\ZipArchive::CREATE|\ZipArchive::EXCL)===true;
+   if(!$open)throw new \RuntimeException('Impossible de créer le ZIP des pièces jointes.');
+   foreach($rows as $row){
+    $id=(int)$row['id'];
+    $file=$dir.'/'.$id;
+    $files[]=$file;
+    $bytes=$this->stream($row,false);
+    if(file_put_contents($file,$bytes)!==strlen($bytes)||!$zip->addFile($file,$id.'-'.self::safeName($row['name']))){
+     throw new \RuntimeException('Impossible d’ajouter une pièce au ZIP.');
+    }
+    unset($bytes);
+   }
+   $closed=$zip->close();
+   $open=false;
+   if(!$closed)throw new \RuntimeException('Impossible de terminer le ZIP des pièces jointes.');
+   $stream=fopen($path,'rb');
+   if(!$stream)throw new \RuntimeException('Le ZIP des pièces jointes est indisponible.');
+   return $stream;
+  }finally{
+   if($open)$zip->unchangeAll();
+   if($open)$zip->close();
+   foreach($files as $file)if(is_file($file))unlink($file);
+   if(is_file($path))unlink($path);
+   rmdir($dir);
+  }
+ }
+
  /** Import source media into the document register, even before a client is identified. */
  public function scanWhatsApp():void{
   $q=$this->db->getQueryBuilder();$q->select('m.id','m.file_path','m.file_name','m.conv_id','c.prospect_id','c.phone')->from('callcrm_wa_msg','m')->innerJoin('m','callcrm_wa_conv','c',$q->expr()->eq('c.id','m.conv_id'))
