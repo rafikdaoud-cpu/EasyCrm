@@ -60,6 +60,10 @@ class Access {
 		'all' => ['admin', 'superviseur', 'lecture'], 'audit' => ['admin', 'superviseur'],
 		'export' => ['admin', 'superviseur', 'commercial', 'lecture'], 'export_phone' => ['admin', 'superviseur'], 'mask' => [],
 		'quality' => ['admin', 'superviseur'],
+		'quality_mine' => ['admin', 'commercial'],
+		'quality_scope' => ['admin', 'superviseur'],
+		'quality_internal' => ['admin', 'superviseur'],
+		'quality_export' => ['admin', 'superviseur'],
 		'scripts' => ['admin'], 'quality_grid' => ['admin'],
 	];
 	public function __construct(private IUserSession $us, private IGroupManager $gm) {}
@@ -104,6 +108,10 @@ class Access {
 		'mask' => ['Masquer téléphones et e-mails', 'Restriction : le profil voit les fiches sans coordonnées.'],
 		'quality' => ['Évaluer la qualité des appels', 'Onglet Qualité : écouter les enregistrements de tous les commerciaux et les noter avec la grille.'],
 		'scripts' => ['Gérer les guides d’appel', 'Ajouter, modifier et supprimer les guides d’appel (étapes, objections) et les remettre à la première rédaction.'],
+		'quality_mine' => ['Lire ses évaluations qualité', 'Ouvrir Mes évaluations et répondre à ses propres évaluations.'],
+		'quality_scope' => ['Consulter les évaluations qualité', 'Consulter le rapport et les évaluations du périmètre autorisé.'],
+		'quality_internal' => ['Lire les commentaires internes qualité', 'Lire et, avec le droit d’évaluer, écrire les commentaires internes dans le périmètre autorisé.'],
+		'quality_export' => ['Exporter les évaluations qualité', 'Exporter le rapport Excel avec le droit de consulter les évaluations.'],
 		'quality_grid' => ['Gérer la grille qualité', 'Ajouter, modifier et supprimer les critères de la grille d’évaluation des appels.'],
 	];
 
@@ -113,7 +121,9 @@ class Access {
 		// Un profil créé hérite des droits de son modèle tant qu'aucun réglage ne le précise.
 		foreach (self::customProfiles() as $p) { foreach ($map as $k => $roles) { if (in_array($p['base'], $roles, true)) { $map[$k][] = $p['id']; } } }
 		// Profil « Qualiticien » (ou tout profil dont l'identifiant contient « qualit ») : évaluation qualité par défaut.
-		foreach (self::customProfiles() as $p) { if (str_contains($p['id'], 'qualit')) { $map['quality'][] = $p['id']; } }
+		foreach (self::customProfiles() as $p) { if (str_contains($p['id'], 'qualit')) {
+			foreach (['quality','quality_scope','quality_internal','quality_export'] as $right) $map[$right][] = $p['id'];
+		} }
 		try { $raw = json_decode((string)\OCP\Server::get(\OCP\IConfig::class)->getAppValue('callcrm', 'role_rights', ''), true); } catch (\Throwable $e) { $raw = null; }
 		if (is_array($raw)) {
 			$editable = array_keys(self::editableProfiles());

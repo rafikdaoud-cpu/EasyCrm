@@ -65,6 +65,7 @@ class Quality {
 			->leftJoin('r', 'callcrm_quality', 'q', $q->expr()->eq('q.recording_id', 'r.id'))
 			->where($q->expr()->eq('r.state', $q->createNamedParameter('ready')))
 			->andWhere($q->expr()->neq('r.user_id', $q->createNamedParameter('')));
+		TeamScope::actors($q,'r.user_id');
 		if (($f['agent'] ?? '') !== '') $q->andWhere($q->expr()->eq('r.user_id', $q->createNamedParameter($f['agent'])));
 		if (($f['direction'] ?? '') !== '') $q->andWhere($q->expr()->eq('r.direction', $q->createNamedParameter($f['direction'])));
 		if (($f['from'] ?? '') !== '') $q->andWhere($q->expr()->gte('r.started_at', $q->createNamedParameter($f['from'] . ' 00:00:00')));
@@ -83,6 +84,7 @@ class Quality {
 		$agents = $this->db->executeQuery("SELECT DISTINCT user_id FROM *PREFIX*callcrm_pbx_recordings WHERE state = 'ready' AND user_id <> '' AND started_at >= ?", [$since])->fetchAll(\PDO::FETCH_COLUMN);
 		$ids = [];
 		foreach ($agents as $agent) {
+			if (!TeamScope::canTarget((string)$agent)) continue;
 			$ids = array_merge($ids, $this->db->executeQuery("SELECT r.id FROM *PREFIX*callcrm_pbx_recordings r LEFT JOIN *PREFIX*callcrm_quality q ON q.recording_id = r.id
 				WHERE r.state = 'ready' AND r.user_id = ? AND r.started_at >= ? AND r.talk_duration >= 30 AND q.id IS NULL ORDER BY RAND() LIMIT " . $n, [$agent, $since])->fetchAll(\PDO::FETCH_COLUMN));
 		}
@@ -118,7 +120,7 @@ class Quality {
 	}
 
 	/** Note un appel : $values = [index du critère => points ou 0/1 pour un critère éliminatoire]. Renvoie l'évaluation. */
-	public function evaluate(int $rid, string $evaluator, array $values, string $comment): array {
+	public function evaluate(int $rid, string $evaluator, array $values, string $comment, ?string $internal = null): array {
 		$rec = $this->recording($rid);
 		if (!$rec || $rec['state'] !== 'ready' || (string)$rec['user_id'] === '') throw new \InvalidArgumentException('Enregistrement introuvable ou sans commercial.');
 		$scores = []; $total = 0; $max = 0; $elim = false;
@@ -133,6 +135,7 @@ class Quality {
 		$row = ['agent_uid' => (string)$rec['user_id'], 'evaluator_uid' => $evaluator, 'scores' => json_encode($scores, JSON_UNESCAPED_UNICODE),
 			'score' => $score, 'eliminated' => $elim ? 1 : 0, 'comment' => mb_substr(trim($comment), 0, 4000), 'updated_at' => $now, 'read_at' => 0,
 			'ack' => 0, 'ack_comment' => '', 'ack_at' => 0];
+		if ($internal !== null) $row['internal_comment'] = mb_substr(trim($internal),0,4000);
 		$q = $this->db->getQueryBuilder();
 		if ($old) {
 			$q->update('callcrm_quality');
@@ -185,13 +188,31 @@ class Quality {
 	 * Tableau de bord : par commercial (nombre, moyenne, éliminatoires, contestations), par critère (taux de points obtenus,
 	 * ou fréquence pour un critère éliminatoire, du plus raté au mieux réussi) et moyenne par semaine. Une note éliminée compte 0.
 	 */
-	public function stats(int $from, int $to, string $agent = ''): array {
+	public function report(int $from, int $until, array $filters, bool $internal): array {
 		$q = $this->db->getQueryBuilder();
-		$q->select('agent_uid', 'score', 'eliminated', 'scores', 'ack', 'updated_at')->from('callcrm_quality')
-			->where($q->expr()->gte('updated_at', $q->createNamedParameter($from, IQueryBuilder::PARAM_INT)))
-			->andWhere($q->expr()->lte('updated_at', $q->createNamedParameter($to, IQueryBuilder::PARAM_INT)));
-		if ($agent !== '') $q->andWhere($q->expr()->eq('agent_uid', $q->createNamedParameter($agent)));
-		return self::aggregate($q->executeQuery()->fetchAll());
+		$q->select('id','recording_id','agent_uid','evaluator_uid','score','eliminated','scores','ack','updated_at','comment')
+			->from('callcrm_quality')
+			->where($q->expr()->gte('updated_at',$q->createNamedParameter($from,IQueryBuilder::PARAM_INT)))
+			->andWhere($q->expr()->lt('updated_at',$q->createNamedParameter($until,IQueryBuilder::PARAM_INT)));
+		if ($internal) $q->addSelect('internal_comment');
+		TeamScope::actors($q,'agent_uid');
+		foreach (['agent'=>'agent_uid','evaluator'=>'evaluator_uid'] as $key=>$column) {
+			if ($filters[$key]!=='') $q->andWhere($q->expr()->eq($column,$q->createNamedParameter($filters[$key])));
+		}
+		if ($filters['members'] !== null) {
+			if (!$filters['members']) return [];
+			$q->andWhere($q->expr()->in('agent_uid',$q->createNamedParameter($filters['members'],IQueryBuilder::PARAM_STR_ARRAY)));
+		}
+		$rows = $q->orderBy('updated_at','DESC')->addOrderBy('id','DESC')->setMaxResults(10001)->executeQuery()->fetchAll();
+		if (count($rows)>10000) throw new \InvalidArgumentException('Plus de 10 000 évaluations. Réduisez la période.');
+		return $rows;
+	}
+
+	public function reportUsers(): array {
+		$q = $this->db->getQueryBuilder();
+		$q->selectDistinct('agent_uid','evaluator_uid')->from('callcrm_quality');
+		TeamScope::actors($q,'agent_uid');
+		return $q->executeQuery()->fetchAll();
 	}
 
 	public static function aggregate(array $rows): array {

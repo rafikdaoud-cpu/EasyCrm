@@ -512,3 +512,13 @@ Tests : `tests/callcrm-wall-ui.cjs` (rendu des chiffres, calcul du taux, classem
 - Le SVI n'est touché que si `prompt` est renseigné (messages déposés à la main : l'API n'a pas de route pour les messages personnalisés).
 - `YeastarRouting` : les SVI CRM_<poste> ne reprennent que le 1er message (accueil), répété une fois.
 - Écrans du plateau (0.58.1–0.58.5) : compteurs limités au jour, pauses comptées même poste fermé, écran plein cadre.
+
+## Call CRM 0.58.34 · Rapport qualité et commentaires internes
+
+L’onglet Qualité sépare le commentaire destiné au commercial et le commentaire interne. La migration 1030 ajoute une colonne nullable. Les commentaires antérieurs restent dans le champ destiné au commercial. Une réévaluation sans droit sur le commentaire interne conserve le texte déjà saisi.
+
+Administration → Droits propose quatre autorisations distinctes par profil. « Lire ses évaluations qualité » donne accès uniquement aux siennes. « Consulter les évaluations qualité » donne accès au rapport et, pour un évaluateur, au détail des évaluations existantes. « Lire les commentaires internes qualité » autorise l’accès au texte interne dans le périmètre et sa modification aux évaluateurs. « Exporter les évaluations qualité » exige également le droit de consultation. Les nouveaux droits de consultation, de commentaire interne et d’export sont accordés par défaut aux administrateurs, superviseurs et profils Qualiticien. Les commerciaux lisent leurs évaluations par défaut. Le serveur filtre les commentaires internes dans le détail et l’export. Les notifications d’évaluation ne contiennent plus la note.
+
+Le rapport conserve les indicateurs existants et ajoute les filtres par date d’évaluation, équipe actuelle du commercial, commercial et qualiticien. Le détail est triable et paginé par 50. L’export Excel reprend la sélection et le tri sur toutes les pages, avec synthèse, critères et évaluations. Les extractions sont journalisées. Une sélection de plus de 10 000 évaluations doit être réduite.
+
+Recette locale Nextcloud 32 et SQLite : migration, conservation de la note interne à la réévaluation, droit de lecture personnelle, filtrage par périmètre, tri, pagination et export complet avec et sans commentaire interne. Deux tests d’interface concernant le formulaire de création après appel entrant échouent aussi sur la version de référence 0.58.33.

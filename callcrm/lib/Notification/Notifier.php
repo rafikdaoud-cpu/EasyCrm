@@ -19,7 +19,7 @@ class Notifier implements INotifier {
 		$name = trim((string)($p['name'] ?? '')) ?: 'Un client';
 		$count = (int)($p['count'] ?? 0);
 		if ($n->getSubject() === 'quality_eval') {
-			$n->setParsedSubject('Nouvelle évaluation qualité de votre appel : ' . (!empty($p['eliminated']) ? '0/100 (critère éliminatoire)' : (int)($p['score'] ?? 0) . '/100') . '.');
+			$n->setParsedSubject('Nouvelle évaluation qualité de votre appel.');
 			$n->setParsedMessage('Ouvrez « Mes évaluations » pour lire le commentaire et réécouter l’appel.');
 			$n->setLink($this->url->linkToRouteAbsolute('callcrm.page.index') . '#evaluation=' . (int)$n->getObjectId());
 			$n->setIcon($this->url->getAbsoluteURL($this->url->imagePath('core', 'actions/checkmark.svg')));
