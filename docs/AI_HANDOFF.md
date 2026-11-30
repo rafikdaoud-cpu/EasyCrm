@@ -550,3 +550,9 @@ Le contrôle de publication accepte la réponse intégrée Prix qui renvoie au s
 La fiche client comporte une recherche de produits et un bouton d’ajout. L’ajout conserve une copie des mensualités affichées, avec auteur et date, dans la chronologie. Le serveur vérifie le produit dans le listing publié et les droits sur la fiche. Un produit ajoutable à un dossier est enregistré une seule fois pour les mêmes mensualités. Les montants d’une fiche restent consultables après remplacement du listing.
 
 Les boutons WhatsApp de la fiche et les autres raccourcis de contact ouvrent la conversation dans Call CRM. Si aucune conversation n’existe, Call CRM ouvre le formulaire d’envoi en utilisant le numéro d’entreprise et les modèles approuvés. Les raccourcis vers WhatsApp personnel ont été retirés de ces parcours.
+
+## Call CRM 0.58.39 · Marque et famille des produits
+
+Le tableau des produits déjà ajoutés à une fiche et l’aperçu d’import Excel affichent les colonnes Marque et Famille comme le catalogue et la recherche de la fiche. La chronologie affiche aussi ces informations quand la copie enregistrée les contient. La barre de recherche mentionne la marque.
+
+L’import lit les colonnes Marque et Famille même dans la feuille Motos si le classeur les fournit. Sans famille, les motos gardent la famille Motos. Le classeur source actuel ne donne aucune colonne Marque pour les motos, leurs marques restent donc vides. Le modèle Excel des mensualités contient déjà les deux colonnes. Aucun changement de schéma ni du service wa-nextcloud.

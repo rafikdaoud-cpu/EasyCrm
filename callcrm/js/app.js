@@ -188,7 +188,7 @@ function chronology(pid){
   if(e.kind==='call')body=[h('strong',{},ST[b.result]||b.result),b.reason?h('p',{},'Motif : '+b.reason):'',b.note?h('p',{},b.note):'',b.callback_at?h('small',{},'Rappel : '+fmt(b.callback_at)):'',e.recording?h('div',{class:'crm-event-audio'},h('audio',{controls:true,preload:'none',src:API+'/yeastar/recordings/'+e.recording.id+'/audio','aria-label':'Écouter l’appel'}),h('small',{class:'muted'},'Enregistrement · '+e.recording.talk+' s de conversation')):''];
   else if(e.kind==='assign')body=[b.from+' → '+b.to];
   else if(e.kind==='sim')body=[h('strong',{},Math.round(b.total||0).toLocaleString('fr-FR')+' DA'),h('p',{},[b.in?.model,b.in?.w&&b.in?.l?b.in.w+' × '+b.in.l+' m':''].filter(Boolean).join(' · '))];
-  else if(e.kind==='product')body=[h('strong',{},b.designation||b.reference||'Produit'),h('p',{},productPayments(b))];
+  else if(e.kind==='product')body=[h('strong',{},b.designation||b.reference||'Produit'),productDetails(b),h('p',{},productPayments(b))];
   else if(e.kind==='appointment')body=[h('strong',{},b.title),h('p',{},fmt(b.starts_at)+' · '+({open:'Prévu',done:'Terminé',cancelled:'Annulé'}[b.state]||'')),b.notes||''];
   else if(e.kind==='documents')body=[b.action==='received'?'Le client a terminé l’envoi : '+b.count+' document(s)'+(b.folder?' · '+b.folder:''):b.action==='started'?'Le client a commencé à envoyer ses documents (livrés au fur et à mesure)':'Lien envoyé au client : '+b.count+' document(s) demandé(s)'+(b.expires_at?', valable jusqu’au '+fmt(b.expires_at):'')];
   else if(e.kind==='sms')body=[h('p',{class:'crm-sms-text'},b.text||''),h('small',{class:b.ok?'muted':'err'},(b.ok?'Envoyé':'Échec : '+(b.error||'refusé'))+(b.segments?' · '+b.segments+' SMS':'')+(b.batch?' · envoi groupé':''))];
@@ -2896,9 +2896,14 @@ function productPayments(row){
     .map(month=>month+' mois · '+money.format(Number(row['m'+month]))+' DA').join(' | ');
 }
 
+function productDetails(row){
+  const details=[row.brand,row.family].filter(Boolean).join(' · ');
+  return details?h('p',{class:'muted'},details):'';
+}
+
 function productsCard({onAdd,searchRequired=false}={}){
 
-  const search=h('input',{type:'search',placeholder:'Rechercher un modèle ou une référence…','aria-label':'Rechercher un produit'});
+  const search=h('input',{type:'search',placeholder:'Rechercher un modèle, une référence ou une marque…','aria-label':'Rechercher un produit'});
   const family=h('select',{'aria-label':'Famille de produit'},h('option',{value:''},'Toutes les familles'));
   const content=h('div',{class:'crm-table-wrap'}), status=h('p',{class:'muted',role:'status'});
   const pagination=h('div',{class:'bar'});
@@ -2909,7 +2914,7 @@ function productsCard({onAdd,searchRequired=false}={}){
   async function load(){
     const request=++sequence;
     if(searchRequired && !search.value.trim() && !family.value){
-      status.textContent='Tapez un nom ou une référence pour afficher les mensualités.';
+      status.textContent='Recherchez un produit par nom, référence ou marque.';
       content.replaceChildren();pagination.replaceChildren();return;
     }
     status.textContent='Chargement…';pagination.replaceChildren();
@@ -2950,7 +2955,9 @@ function productsCard({onAdd,searchRequired=false}={}){
 }
 
 function prospectProductsCard(pid,canAdd){
-  const items=h('ul'),message=h('p',{class:'muted',role:'status'});
+  const items=h('tbody'),message=h('p',{class:'muted',role:'status'});
+  const table=h('table',{class:'t',hidden:true},h('thead',{},h('tr',{},
+    ['Produit','Marque','Famille','Mensualités','Ajouté par'].map(label=>h('th',{scope:'col'},label)))),items);
   const more=h('button',{type:'button',hidden:true,onclick:()=>load(true)},'Afficher les précédents');
   let cursor='',sequence=0;
   async function load(append=false){
@@ -2959,8 +2966,10 @@ function prospectProductsCard(pid,canAdd){
       const data=await api('/prospects/'+pid+'/timeline?'+new URLSearchParams({kind:'product',cursor:append?cursor:''}));
       if(current!==sequence)return;
       if(!append)items.replaceChildren();
-      items.append(...data.rows.map(event=>h('li',{},h('strong',{},event.body.designation),
-        h('p',{},productPayments(event.body)),h('small',{class:'muted'},event.author+' · '+fmt(event.created_at)))));
+      items.append(...data.rows.map(event=>h('tr',{},
+        h('td',{},event.body.designation),h('td',{},event.body.brand||'—'),h('td',{},event.body.family||'—'),
+        h('td',{},productPayments(event.body)),h('td',{},event.author+' · '+fmt(event.created_at)))));
+      table.hidden=!items.children.length;
       cursor=data.cursor;more.hidden=!data.has_more;
       message.textContent=items.children.length?'':'Aucun produit ajouté à cette fiche.';
     }catch(error){if(current===sequence)message.textContent=error.message;}
@@ -2972,7 +2981,7 @@ function prospectProductsCard(pid,canAdd){
   };
   load();
   return h('section',{class:'card','data-client-products':true},h('h3',{},'Produits de la fiche'),
-    items,message,more,productsCard({onAdd:canAdd?add:null,searchRequired:true}));
+    h('div',{class:'crm-table-wrap'},table),message,more,productsCard({onAdd:canAdd?add:null,searchRequired:true}));
 }
 
 const productImportHeaders=['Fournisseur','Marque','Famille de Produit','Référence Article','Désignation Article',
@@ -2996,6 +3005,8 @@ function readProductListing(book,xlsx){
     const moto=fields.includes('designation stock');
     const model=fields.indexOf(moto?'designation stock':'designation article');
     const reference=fields.indexOf(moto?'ref. chassis (stock)':'reference article');
+    const brand=fields.indexOf('marque');
+    const family=fields.findIndex(label=>label==='famille de produit'||label==='famille');
     const monthColumns=months.map(n=>fields.findIndex(label=>label===String(n)||label===n+' mois'));
     if(monthColumns.some(index=>index<0))throw new Error(name+' · Les cinq colonnes de mensualités sont obligatoires.');
     for(const [line,row] of rows.slice(headerIndex+1).entries()){
@@ -3010,15 +3021,18 @@ function readProductListing(book,xlsx){
       const designation=moto?cell(row,model).replace(/^motocycle(?:\s+mod[èe]le)?\s+/i,''):cell(row,model);
       const ref=moto?designation:cell(row,reference);
       if(!ref||!designation)throw new Error(name+' · Référence ou désignation absente, ligne '+(headerIndex+line+2)+'.');
-      const item={supplier:'',brand:moto?'':cell(row,fields.indexOf('marque')),
-        family:moto?'Motos':cell(row,fields.indexOf('famille de produit')),reference:ref,designation};
+      const item={supplier:'',brand:cell(row,brand),
+        family:cell(row,family)||(moto?'Motos':''),reference:ref,designation};
       months.forEach((month,index)=>{item['m'+month]=values[index];});
       if(moto){
         const key=normal(designation);
         if(motorcycles.has(key)){
-          if(months.some(month=>motorcycles.get(key)['m'+month]!==item['m'+month])){
+          const existing=motorcycles.get(key);
+          if(months.some(month=>existing['m'+month]!==item['m'+month])){
             throw new Error('Mensualités différentes pour le modèle moto '+designation+'. Vérifiez le fichier.');
           }
+          existing.brand ||= item.brand;
+          if(!existing.family || existing.family==='Motos')existing.family=item.family;
           continue;
         }
         motorcycles.set(key,item);
@@ -3060,9 +3074,9 @@ function productsSettingsCard(){
       if(!xlsx)throw new Error('Lecteur Excel indisponible.');
       if(input.size>1048576)throw new Error('Le classeur doit faire 1 Mo maximum.');
       draft=readProductListing(xlsx.read(await input.arrayBuffer(),{type:'array'}),xlsx);
-      const columns=['reference','designation','m12','m24','m36','m48','m60'];
+      const columns=['reference','designation','brand','family','m12','m24','m36','m48','m60'];
       preview.append(h('table',{class:'t'},
-        h('thead',{},h('tr',{},['Référence','Produit','12 mois','24 mois','36 mois','48 mois','60 mois'].map(label=>h('th',{scope:'col'},label)))),
+        h('thead',{},h('tr',{},['Référence','Produit','Marque','Famille','12 mois','24 mois','36 mois','48 mois','60 mois'].map(label=>h('th',{scope:'col'},label)))),
         h('tbody',{},draft.slice(0,10).map(row=>h('tr',{},columns.map(key=>h('td',{},row[key]||'—')))))));
       const motos=draft.filter(row=>row.family==='Motos').length;
       message.textContent=draft.length+' ligne(s) prêtes à publier, dont '+motos+' modèles ou variantes de motos. Aperçu des 10 premières lignes.';
