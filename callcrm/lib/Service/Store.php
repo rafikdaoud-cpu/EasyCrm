@@ -42,6 +42,7 @@ class Store {
 	private function where(IQueryBuilder $qb, ?string $uid, array $f): void {
 		if ($uid !== null && !empty($f['shared'])) { self::includeSharedClients($qb, $uid); }
 		elseif ($uid !== null) { $qb->andWhere($qb->expr()->eq('assigned_to', $qb->createNamedParameter($uid))); }
+		$qb->andWhere(!empty($f['archived'])?$qb->expr()->isNotNull('p.archived_at'):$qb->expr()->isNull('p.archived_at'));
 		TeamScope::prospects($qb);
 		if (!empty($f['status'])) { $qb->andWhere($qb->expr()->eq('status', $qb->createNamedParameter($f['status']))); }
 		if (!empty($f['assigned'])) { $qb->andWhere($qb->expr()->eq('assigned_to', $qb->createNamedParameter($f['assigned']))); }
@@ -152,6 +153,33 @@ class Store {
 	private function clientEvent(int $id, string $actor, string $kind, array $body): void {
 		$this->insert('callcrm_client_events',['prospect_id'=>$id,'user_id'=>$actor,'kind'=>$kind,'body'=>json_encode($body,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),'created_at'=>time()]);
 	}
+	/** Archive ou réactive une sélection, sous le périmètre courant et avec son historique. */
+	public function setArchived(array $ids, bool $archived, string $actor, ?string $scope): int {
+		$this->db->beginTransaction();
+		try {
+			$count = 0;
+			$at = $archived ? time() : null;
+			foreach ($ids as $id) {
+				$q = $this->db->getQueryBuilder();
+				$q->update('callcrm_prospects')->set('archived_at',$q->createNamedParameter($at))
+					->where($q->expr()->eq('id',$q->createNamedParameter($id,IQueryBuilder::PARAM_INT)))
+					->andWhere($archived?$q->expr()->isNull('archived_at'):$q->expr()->isNotNull('archived_at'));
+				if ($scope !== null) $q->andWhere($q->expr()->eq('assigned_to',$q->createNamedParameter($scope)));
+				TeamScope::prospects($q);
+				if ($q->executeStatement()>0) {
+					$count++;
+					$this->clientEvent($id,$actor,'archive',['archived'=>$archived]);
+				}
+			}
+			if ($count) $this->audit($actor,$archived?'archive':'restore',null,$count.' dossier(s)');
+			$this->db->commit();
+			return $count;
+		} catch (\Throwable $e) {
+			$this->db->rollBack();
+			throw $e;
+		}
+	}
+
 	public function addClientNote(int $id, string $actor, string $note): void {
 		$this->clientEvent($id, $actor, 'note', ['note'=>$note, 'added'=>true]);
 	}
@@ -344,7 +372,7 @@ class Store {
 	public function orphans(array $valid, bool $onlyNew): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('id', 'c2', 'status')->from('callcrm_prospects')
-			->where($qb->expr()->isNotNull('assigned_to'))
+			->where($qb->expr()->isNull('archived_at'))->andWhere($qb->expr()->isNotNull('assigned_to'))
 			->andWhere($qb->expr()->notIn('assigned_to', $qb->createNamedParameter($valid, IQueryBuilder::PARAM_STR_ARRAY)));
 		if ($onlyNew) { $qb->andWhere($qb->expr()->eq('status', $qb->createNamedParameter('nouveau'))); }
 		return $qb->orderBy('id', 'ASC')->executeQuery()->fetchAll();
@@ -354,6 +382,7 @@ class Store {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('id')->from('callcrm_prospects');
 		if ($from === '') { $qb->where($qb->expr()->isNull('assigned_to')); } else { $qb->where($qb->expr()->eq('assigned_to', $qb->createNamedParameter($from))); }
+		$qb->andWhere($qb->expr()->isNull('archived_at'));
 		if ($status !== '') { $qb->andWhere($qb->expr()->eq('status', $qb->createNamedParameter($status))); }
 		$qb->orderBy('id', 'ASC');
 		if ($limit > 0) { $qb->setMaxResults($limit); }
@@ -382,6 +411,7 @@ class Store {
 	public function idsByStatus(array $statuses, string $assigned, int $limit = 0): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('id')->from('callcrm_prospects')->where($qb->expr()->neq('id', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)));
+		$qb->andWhere($qb->expr()->isNull('archived_at'));
 		if ($statuses) { $qb->andWhere($qb->expr()->in('status', $qb->createNamedParameter($statuses, IQueryBuilder::PARAM_STR_ARRAY))); }
 		if ($assigned === '') { $qb->andWhere($qb->expr()->isNull('assigned_to')); }
 		elseif ($assigned !== '__all') { $qb->andWhere($qb->expr()->eq('assigned_to', $qb->createNamedParameter($assigned))); }
@@ -471,7 +501,7 @@ class Store {
 		if (!$keys) { return 0; }
 		$qb = $this->db->getQueryBuilder();
 		$qb->select($qb->func()->count('*', 'n'))->from('callcrm_prospects')
-			->where($qb->expr()->isNotNull('callback_at'))->andWhere($qb->expr()->lt('callback_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT)))
+			->where($qb->expr()->isNull('archived_at'))->andWhere($qb->expr()->isNotNull('callback_at'))->andWhere($qb->expr()->lt('callback_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->in('status', $qb->createNamedParameter($keys, IQueryBuilder::PARAM_STR_ARRAY)));
 		if ($uid !== null) { $qb->andWhere($qb->expr()->eq('assigned_to', $qb->createNamedParameter($uid))); }
 		TeamScope::prospects($qb);
@@ -499,7 +529,7 @@ class Store {
 	}
 	public function unassigned(): array {
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('id', 'c2')->from('callcrm_prospects')->where($qb->expr()->isNull('assigned_to'))->andWhere($qb->expr()->eq('status', $qb->createNamedParameter('nouveau')))->orderBy('id', 'ASC');
+		$qb->select('id', 'c2')->from('callcrm_prospects')->where($qb->expr()->isNull('archived_at'))->andWhere($qb->expr()->isNull('assigned_to'))->andWhere($qb->expr()->eq('status', $qb->createNamedParameter('nouveau')))->orderBy('id', 'ASC');
 		return $qb->executeQuery()->fetchAll();
 	}
 	public function statusCounts(?string $uid, array $f = []): array {

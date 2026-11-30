@@ -89,6 +89,7 @@ return ['routes' => [
 	['name' => 'announcement#dismiss', 'url' => '/api/announcements/{id}/dismiss', 'verb' => 'POST'],
 	['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],
 	['name' => 'api#me', 'url' => '/api/me', 'verb' => 'GET'],
+	['name' => 'api#archiveProspects', 'url' => '/api/prospects/archive', 'verb' => 'POST'],
 	['name' => 'api#prospects', 'url' => '/api/prospects', 'verb' => 'GET'],
 	['name' => 'api#exportProspects', 'url' => '/api/prospects/export', 'verb' => 'GET'],
 	['name' => 'api#show', 'url' => '/api/prospects/{id}', 'verb' => 'GET'],

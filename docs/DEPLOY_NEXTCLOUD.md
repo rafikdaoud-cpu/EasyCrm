@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.58.54** ajoute l’archivage individuel ou groupé et l’onglet Archivés pour les administrateurs et superviseurs. La migration additive 1031 s’applique via `occ upgrade`. Aucune mise à jour de wa-nextcloud.
+
 **Call CRM 0.58.53** ajoute Exporter Excel dans chaque onglet de Dossiers clients. Le classeur reprend les filtres et le tri. L’export nécessite PHP ZIP et ne modifie pas la base.
 
 **Call CRM 0.58.52** étend les filtres à tous les onglets de Dossiers clients et ajoute l’échéance de rappel, le traitement et le produit manquant. Aucune migration ni mise à jour de wa-nextcloud.

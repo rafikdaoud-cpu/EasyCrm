@@ -634,3 +634,11 @@ Les nouveaux critères distinguent les rappels en retard, à venir, programmés 
 Chaque onglet Dossiers clients propose Exporter Excel aux comptes qui possèdent les droits de consultation et d’export. Le classeur reprend le statut de l’onglet, les filtres et le tri sur toutes les pages. Le serveur applique le périmètre de la liste, y compris les dossiers partagés du commercial. La colonne Téléphone et le commentaire libre sont réservés aux comptes autorisés à exporter les numéros et sans masquage. Les dates suivent le fuseau configuré dans le CRM.
 
 L’export est consigné dans l’audit. Au-delà de 20 000 résultats dans un export, il faut affiner les filtres. L’extension PHP ZIP est nécessaire. Aucune migration ni mise à jour de wa-nextcloud.
+
+## Call CRM 0.58.54 · Archivage des dossiers clients
+
+Administrateurs et superviseurs peuvent archiver ou réactiver un dossier depuis sa fiche ou plusieurs dossiers par les cases de sélection. L’onglet Archivés permet de retrouver les dossiers, de les filtrer et de les exporter. L’API applique les droits et le périmètre d’équipe, valide chaque identifiant et ignore les dossiers déjà dans l’état demandé. La sélection groupée accepte jusqu’à 2 000 fiches.
+
+L’archivage retire les fiches des listes actives, de la recherche globale, de l’agenda, des rappels et de la répartition automatique. Il conserve leur statut, leur affectation, les rendez-vous, les documents et l’historique. La réactivation remet la fiche dans ses listes habituelles. Les accès historiques gardent leurs droits existants. Chaque opération apparaît dans la chronologie et le journal d’audit consigne la taille du lot.
+
+La migration additive 1031 ajoute archived_at. Déployer via crm-deploy afin d’exécuter occ upgrade. Aucune mise à jour du service wa-nextcloud.

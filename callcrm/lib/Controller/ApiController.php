@@ -45,6 +45,27 @@ class ApiController extends Controller {
 		return $rows;
 	}
 	private function scope(): ?string { return $this->a->can('all') ? null : $this->a->uid(); }
+	private function canArchive(): bool {
+		return $this->a->can('view') && in_array($this->a->role(),['admin','superviseur'],true);
+	}
+
+	#[NoAdminRequired]
+	public function archiveProspects(): JSONResponse {
+		if (!$this->canArchive()) return $this->deny();
+		$raw = $this->request->getParam('ids');
+		$archive = $this->request->getParam('archived');
+		if (!is_array($raw) || !$raw || count($raw)>2000 || !is_bool($archive)) {
+			return $this->err('Sélectionnez de 1 à 2 000 dossiers et une action valide.');
+		}
+		$ids = [];
+		foreach ($raw as $value) {
+			$id = (is_int($value)||is_string($value)) ? filter_var($value,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]) : false;
+			if ($id===false) return $this->err('Identifiant de dossier invalide.');
+			$ids[$id] = $id;
+		}
+		$updated = $this->s->setArchived(array_values($ids),$archive,$this->a->uid(),$this->scope());
+		return new JSONResponse(['changed'=>$updated,'ignored'=>count($ids)-$updated]);
+	}
 	private function getLabels(): array { return ['Sexe', 'Catégorie produit', 'Type d’emploi', 'Salaire', 'Wilaya']; }
 	/** Retrouve la valeur de liste correspondante (sans tenir compte de la casse ni des accents), sinon chaîne vide */
 	private function canon(string $v, array $opts): string {
@@ -243,11 +264,13 @@ class ApiController extends Controller {
 		if (!$this->a->can('view')) { return $this->deny(); }
 		$can = [];
 		foreach (['call', 'assign', 'create', 'import', 'invite', 'teams', 'fields', 'labels', 'delete', 'all', 'audit', 'export', 'export_phone', 'mask', 'quality', 'quality_mine', 'quality_scope', 'quality_internal', 'quality_export', 'scripts', 'quality_grid'] as $k) { $can[$k] = $this->a->can($k); }
+		$can['archive'] = $this->canArchive();
 		return new JSONResponse(['statuses' => Statuses::all(), 'fields' => Fields::all(), 'role' => $this->a->role(), 'uid' => $this->a->uid(), 'name' => $this->um->get($this->a->uid())?->getDisplayName() ?: $this->a->uid(), 'labels' => $this->getLabels(), 'options' => self::OPT + ['c5' => array_keys(Lookup::WILAYAS)], 'teams' => $this->visibleTeams(), 'groups' => array_values(array_filter(array_map(fn($g, $n) => ['id' => $g, 'name' => $n, 'cats' => array_keys(array_filter(Access::cats(), fn($x) => $x === $g))], array_keys(Access::teams()), array_values(Access::teams())), fn($x) => isset($this->visibleTeams()[$x['id']]))), 'scope_teams' => TeamScope::users() !== null, 'supervisors' => $this->a->can('teams') ? $this->supervisors() : [], 'rights' => $this->a->can('teams') ? $this->rightsMatrix() : null, 'profiles' => $this->a->can('teams') ? $this->profilesList() : null, 'custom_teams' => $this->a->can('teams') ? array_keys(Access::customTeams()) : [], 'commerciaux' => $this->commerciaux(), 'max_callbacks' => $this->maxCallbacks(), 'prefs' => Prefs::all(), 'can' => $can, 'sms' => $this->smsRuntime()]);
 	}
 
 	#[NoAdminRequired]
 	public function prospects(): JSONResponse {
+		if ($this->request->getParam('archived')==='1' && !$this->canArchive()) return $this->deny();
 		if (!$this->a->can('view')) { return $this->deny(); }
 		$f = $this->listFilter();
 		$f['shared'] = $this->a->role() === 'commercial';
@@ -266,6 +289,7 @@ class ApiController extends Controller {
 
 	#[NoAdminRequired]
 	public function exportProspects(): DataDownloadResponse|JSONResponse {
+		if ($this->request->getParam('archived')==='1' && !$this->canArchive()) return $this->deny();
 		if (!$this->a->can('view') || !$this->a->can('export')) return $this->deny();
 		if (!class_exists(\ZipArchive::class)) return $this->err('L’export Excel nécessite l’extension PHP ZIP.',503);
 		$filters = $this->listFilter();
@@ -275,7 +299,7 @@ class ApiController extends Controller {
 		$phone = $this->a->can('export_phone') && !$this->a->can('mask');
 		$sheet = [array_merge(['Client'],$phone?['Téléphone']:[],['Wilaya','Produit demandé','Type d’emploi','Salaire',
 			'Statut','Source','Commercial','Traité par','Inscrit le','Dernier appel','Dernière modification','Rappel prévu'],
-			$phone?['Commentaire']:[])];
+			$filters['archived']?['Archivé le']:[],$phone?['Commentaire']:[])];
 		$labels = Statuses::labels();
 		$sources = ['formulaire'=>'Formulaire réseaux sociaux','appel'=>'Appel téléphonique','import'=>'Import Excel','manuel'=>'Saisie manuelle','whatsapp'=>'WhatsApp'];
 		$tz = new \DateTimeZone(Prefs::all()['tz']);
@@ -290,7 +314,7 @@ class ApiController extends Controller {
 					[$row['c5'],$row['c2'],$row['c3'],$row['c4'],$labels[$row['status']]??$row['status'],
 					 $sources[$row['source']]??$row['source'],$user($row['assigned_to']),$user($row['handled_by']),
 					 $date($row['created_at']),$date($row['last_call_at']),$date($row['modified_at']),$date($row['callback_at'])],
-					$phone?[$row['remarque']]:[]);
+					$filters['archived']?[$date($row['archived_at'])]:[],$phone?[$row['remarque']]:[]);
 			}
 		}
 		$data = $this->xlsx(['Dossiers clients'=>$sheet]);
@@ -316,6 +340,7 @@ class ApiController extends Controller {
 			'reg_from' => (int)$this->request->getParam('reg_from', 0), 'reg_to' => (int)$this->request->getParam('reg_to', 0), 'proc_from' => (int)$this->request->getParam('proc_from', 0), 'proc_to' => (int)$this->request->getParam('proc_to', 0)];
 		// Same union-of-groups / intersection-with-users rules as the reports.
 		$selected = $this->filters();
+		$f['archived'] = $this->canArchive() && $this->request->getParam('archived')==='1';
 		$f['users'] = $selected['users'];
 		$attrib = (string)$this->request->getParam('attrib', '');
 		$f['attrib'] = $this->a->can('all') && in_array($attrib, ['yes', 'no', 'released'], true) ? $attrib : '';
@@ -343,7 +368,9 @@ class ApiController extends Controller {
 		$sms = \OCP\Server::get(\OCA\CallCrm\Service\Sms::class);
 		$rt = $sms->runtime();
 		if (!$rt['enabled'] || !in_array($this->a->role(), ['admin', 'superviseur'], true)) { return $this->deny(); }
-		$f = $this->listFilter(); unset($f['sort'], $f['dir']);
+		$f = $this->listFilter();
+		if ($f['archived']) return $this->err('Réactivez les dossiers archivés avant d’envoyer un SMS groupé.');
+		unset($f['sort'], $f['dir']);
 		$total = $this->s->count($this->scope(), $f);
 		if ($total > $rt['max_bulk']) { return new JSONResponse(['error' => 'Sélection trop grande : ' . $total . ' clients pour ' . $rt['max_bulk'] . ' au maximum par envoi. Affinez les filtres.'], 400); }
 		$template = str_replace("\r", '', (string)$this->request->getParam('text', ''));

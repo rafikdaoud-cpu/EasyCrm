@@ -20,7 +20,7 @@ namespace {
   public function __construct($prefix){$this->prefix=$prefix;$this->pdo=new PDO('sqlite::memory:');$this->pdo->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);$this->pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE,PDO::FETCH_ASSOC);
    $this->pdo->exec("CREATE TABLE {$prefix}_shared_clients(prospect_id INTEGER, grantee TEXT, PRIMARY KEY(prospect_id,grantee))");
    $this->pdo->exec("CREATE TABLE {$prefix}_pbx_recordings(id INTEGER PRIMARY KEY,prospect_id INTEGER,created_at INTEGER DEFAULT 0,talk_duration INTEGER DEFAULT 0,direction TEXT DEFAULT 'inbound',state TEXT DEFAULT 'queued')");
-   $this->pdo->exec("CREATE TABLE {$prefix}_prospects(id INTEGER PRIMARY KEY,lastname TEXT,firstname TEXT,phone TEXT,email TEXT,c5 TEXT,status TEXT,assigned_to TEXT,callback_at INTEGER,last_note TEXT,remarque TEXT,last_call_at INTEGER,reset_at INTEGER);CREATE TABLE {$prefix}_calls(id INTEGER PRIMARY KEY,prospect_id INTEGER,user_id TEXT,result TEXT,reason TEXT,note TEXT,callback_at INTEGER,created_at INTEGER);CREATE TABLE {$prefix}_client_events(id INTEGER PRIMARY KEY,prospect_id INTEGER,user_id TEXT,kind TEXT,body TEXT,created_at INTEGER);CREATE TABLE {$prefix}_appointments(id INTEGER PRIMARY KEY,prospect_id INTEGER,starts_at INTEGER,title TEXT,notes TEXT,state TEXT,revision INTEGER,created_by TEXT,updated_at INTEGER);CREATE TABLE {$prefix}_audit(id INTEGER PRIMARY KEY,prospect_id INTEGER,user_id TEXT,action TEXT,detail TEXT,created_at INTEGER)");
+   $this->pdo->exec("CREATE TABLE {$prefix}_prospects(id INTEGER PRIMARY KEY,archived_at INTEGER,lastname TEXT,firstname TEXT,phone TEXT,email TEXT,c5 TEXT,status TEXT,assigned_to TEXT,callback_at INTEGER,last_note TEXT,remarque TEXT,last_call_at INTEGER,reset_at INTEGER);CREATE TABLE {$prefix}_calls(id INTEGER PRIMARY KEY,prospect_id INTEGER,user_id TEXT,result TEXT,reason TEXT,note TEXT,callback_at INTEGER,created_at INTEGER);CREATE TABLE {$prefix}_client_events(id INTEGER PRIMARY KEY,prospect_id INTEGER,user_id TEXT,kind TEXT,body TEXT,created_at INTEGER);CREATE TABLE {$prefix}_appointments(id INTEGER PRIMARY KEY,prospect_id INTEGER,starts_at INTEGER,title TEXT,notes TEXT,state TEXT,revision INTEGER,created_by TEXT,updated_at INTEGER);CREATE TABLE {$prefix}_audit(id INTEGER PRIMARY KEY,prospect_id INTEGER,user_id TEXT,action TEXT,detail TEXT,created_at INTEGER)");
   }
   public function getQueryBuilder(){return new Query($this);}public function escapeLikeParameter($s){return strtr($s,['%'=>'\\%','_'=>'\\_']);}public function beginTransaction(){$this->pdo->beginTransaction();}public function commit(){$this->pdo->commit();}public function rollBack(){$this->pdo->rollBack();}
  }
@@ -139,6 +139,24 @@ namespace {
   check($event['author']==='Nom bob' && $event['body']['changes']['firstname']===['from'=>$before['firstname'],'to'=>'Nouvelle valeur'],'field edit records actor and both values');
   try {$store->update(1,['firstname'=>'Stale edit'],'alice',$before);throw new LogicException('Expected conflict');}
   catch (DomainException $e) {check($store->get(1)['firstname']==='Nouvelle valeur','stale edit preserves the more recent value');}
+  $request->params=['ids'=>[1,2],'archived'=>true];
+  check($api->archiveProspects()->status===403,'commercial cannot archive a selection');
+  $session->uid='super';
+  (new ReflectionProperty($apiClass,'a'))->setValue($api,new $accessClass($session,$groups));
+  \OCA\CallCrm\Service\TeamScope::force(['alice']);
+  $batch=$api->archiveProspects();
+  check($batch->data===['changed'=>1,'ignored'=>1] && $store->get(2)['archived_at']===null,
+   'supervisor archives only the dossiers in their scope');
+  check($store->get(1)['status']===$before['status'] && $store->get(1)['assigned_to']==='alice','archive preserves status and assignment');
+  check($store->count('alice',['archived'=>true])===1 && $activity->globalSearch('alice','Nadia')['rows']===[],
+   'archived dossier is listed separately and excluded from active search');
+  check($api->archiveProspects()->data['changed']===0,'retry does not duplicate archival');
+  $request->params=['ids'=>[1],'archived'=>false];
+  check($api->archiveProspects()->data['changed']===1 && $store->get(1)['archived_at']===null,'supervisor restores the dossier');
+  $archiveEvents=$activity->timeline(1,'archive')['rows'];
+  check(count($archiveEvents)===2 && $archiveEvents[0]['body']['archived']===false && $archiveEvents[1]['body']['archived']===true,
+   'archive and restore are recorded in chronology');
+  \OCA\CallCrm\Service\TeamScope::force(null);
  }
  echo "$folder: $count activity checks passed\n";
 }

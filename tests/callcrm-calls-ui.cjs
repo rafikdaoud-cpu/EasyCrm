@@ -500,15 +500,19 @@ test('client workspace opens on Suivi and preserves editing, classification and 
 
 test('dossier tabs combine filters with their status and reset them',async()=>{
   const dom=new JSDOM('<main></main>'),w=dom.window,root=w.document.querySelector('main');
-  const queries=[],exportQueries=[];
+  const queries=[],exportQueries=[],archiveRequests=[];
   const ctx=vm.createContext({document:w.document,Node:w.Node,Event:w.Event,URLSearchParams,
     API:'/api',tok:()=>'',fetch:async path=>{exportQueries.push(new URL(path,'https://example.test'));return {ok:false,status:413,json:async()=>({error:'Affinez les filtres.'})};},
-    me:{can:{all:true,export:true},sms:{bulk:true},commerciaux:[],groups:[],options:{c2:['Motos'],c3:['Salarié'],c5:['Alger']}},
-    KINDS:{tous:{all:true,t:'Tous'},st_interesse:{status:'interesse',t:'Intéressé'},rappels:{rappels:1,t:'À rappeler'}},SOURCES:{import:'Import Excel'},ST:{rappel:'À rappeler'},STD:{rappel:{callback:true}},
+    me:{can:{all:true,export:true,archive:true},sms:{bulk:true},commerciaux:[],groups:[],options:{c2:['Motos'],c3:['Salarié'],c5:['Alger']}},
+    KINDS:{archives:{all:true,archived:true,t:'Archivés'},tous:{all:true,t:'Tous'},st_interesse:{status:'interesse',t:'Intéressé'},rappels:{rappels:1,t:'À rappeler'}},SOURCES:{import:'Import Excel'},ST:{rappel:'À rappeler'},STD:{rappel:{callback:true}},
     filt:{},sel:new Set(),sortBy:{k:'',d:'desc'},pageSize:10,ficheList:{},window:w,
     skel:()=>'',rowHead:()=>w.document.createElement('header'),dossierTabs:()=>'',listGridColumns:()=>'',
     show:(...nodes)=>root.replaceChildren(...nodes),smsDialog:()=>{},
-    api:async path=>{queries.push(new URLSearchParams(path.split('?')[1]));return {rows:[],total:0};}});
+    confirm:()=>true,row:()=>w.document.createElement('div'),
+    api:async (path,options)=>{
+      if(path==='/prospects/archive'){archiveRequests.push(JSON.parse(JSON.stringify(options.body)));return {changed:2,ignored:0};}
+      queries.push(new URLSearchParams(path.split('?')[1]));return {rows:[{id:1},{id:2}],total:2};
+    }});
   vm.runInContext(part('const h =','/** Origine du prospect')+part('function multi(','function statusChart(')+part('async function list(','/** Liste des dossiers (grille)'),ctx);
   await vm.runInContext("list('tous')",ctx);
   root.querySelector('[aria-label=Wilayas] input').click();
@@ -541,5 +545,15 @@ test('dossier tabs combine filters with their status and reset them',async()=>{
   [...root.querySelectorAll('button')].find(b=>b.textContent==='Réinitialiser les filtres').click();
   await tick();
   for(const key of ['wilaya','emploi','recall','follow','product_state','reg_from'])assert.equal(queries.at(-1).get(key),'');
+  root.querySelector('input[title="Tout cocher (page)"]').click();
+  [...root.querySelectorAll('button')].find(b=>b.textContent==='Archiver la sélection').click();
+  await tick();
+  assert.deepEqual(archiveRequests[0],{ids:[1,2],archived:true});
+  await vm.runInContext("list('archives')",ctx);
+  assert.equal(queries.at(-1).get('archived'),'1');
+  root.querySelector('input[title="Tout cocher (page)"]').click();
+  [...root.querySelectorAll('button')].find(b=>b.textContent==='Réactiver la sélection').click();
+  await tick();
+  assert.deepEqual(archiveRequests[1],{ids:[1,2],archived:false});
   dom.window.close();
 });

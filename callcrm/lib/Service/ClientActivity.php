@@ -21,6 +21,7 @@ class ClientActivity {
   return $d->getTimestamp();
  }
  private function scoped($q, ?string $scope, string $assigned='', string $search=''): void {
+  $q->andWhere($q->expr()->isNull('p.archived_at'));
   if ($scope!==null) $q->andWhere($q->expr()->eq('p.assigned_to',$q->createNamedParameter($scope)));
   else TeamScope::prospects($q,'p.assigned_to');
   if ($scope===null && $assigned!=='') $q->andWhere($q->expr()->eq('p.assigned_to',$q->createNamedParameter($assigned)));
@@ -127,7 +128,7 @@ class ClientActivity {
  }
  /** Stable cursor across the three sources, including equal-second events. */
  public function timeline(int $pid, string $filter, string $cursor='', int $limit=30): array {
-  if (!in_array($filter,['all','call','note','sim','assign','appointment','sms','edit','share','product'],true)) throw new \InvalidArgumentException('Filtre de chronologie invalide.');
+  if (!in_array($filter,['all','call','note','sim','assign','appointment','sms','edit','share','product','archive'],true)) throw new \InvalidArgumentException('Filtre de chronologie invalide.');
   $limit=max(1,min(100,$limit));$boundary=null;
   if ($cursor!=='') { $boundary=json_decode(base64_decode($cursor,true) ?: '',true);if (!is_array($boundary) || count($boundary)!==3 || !is_int($boundary[0]) || !is_int($boundary[1]) || !is_int($boundary[2])) throw new \InvalidArgumentException('Page de chronologie invalide.'); }
   $events=[];
@@ -181,7 +182,7 @@ class ClientActivity {
   foreach(['lastname','firstname','phone','remarque','last_note','email'] as $col)$or->add($q->expr()->iLike('p.'.$col,$q->createNamedParameter($term)));
   if($scope===null){$uids=[];foreach($this->users->search($search,30,0) as $u)$uids[]=$u->getUID();if($uids)$or->add($q->expr()->in('p.assigned_to',$q->createNamedParameter($uids,IQueryBuilder::PARAM_STR_ARRAY)));}
   $q->where($or);
-  if ($scope!==null && $shared) Store::includeSharedClients($q,$scope);
+  if ($scope!==null && $shared) { $q->andWhere($q->expr()->isNull('p.archived_at')); Store::includeSharedClients($q,$scope); }
   else $this->scoped($q,$scope);$offset=max(0,min(10000,$offset));$q->orderBy('p.id','DESC')->setMaxResults(21)->setFirstResult($offset);$rows=$q->executeQuery()->fetchAll();
   foreach($rows as &$r){$r['owner']=$this->userName($r['assigned_to']);unset($r['remarque']);}unset($r);
   return ['rows'=>array_slice($rows,0,20),'has_more'=>count($rows)>20,'next_offset'=>$offset+20];
