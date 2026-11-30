@@ -76,6 +76,7 @@ ok($db->pdo->query("SELECT count(*) FROM {$app}_client_events WHERE kind='docume
 $r2=$crm('alice')->create(1);$token2=$tokenOf($r2->data['url']);
 ok($collect->open($token)===null&&$collect->open($token2),'new link replaces the previous open link');
 $request->params=[];$list=$crm('alice')->list(1)->data;ok($list[0]['state']==='open'&&$list[1]['state']==='revoked'&&!isset($list[0]['token'])&&!isset($list[0]['token_hash']),'client card lists links without tokens');
+ok($list[0]['documents'][0]===['label'=>'CNI recto','required'=>true,'uploaded'=>false],'client card lists each requested document and its receipt status');
 ok($crm('bob')->list(1)->status===404,'another commercial cannot see the links');
 $token=$token2;$link=$collect->open($token);
 

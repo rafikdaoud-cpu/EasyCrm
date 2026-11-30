@@ -208,8 +208,10 @@ function chronology(pid){
   const input=noteForm.querySelector('textarea'),button=noteForm.querySelector('button'),feedback=noteForm.querySelector('[role=status]');
   button.disabled=true;
   try {
-   await api('/prospects/'+pid+'/notes',{method:'POST',body:{note:input.value}});
+   const inputNote=input.value.trim();
+   await api('/prospects/'+pid+'/notes',{method:'POST',body:{note:inputNote}});
    input.value='';feedback.textContent='Note ajoutée.';
+   box.dispatchEvent(new CustomEvent('crm-note-added',{detail:inputNote}));
    if(kind==='all'||kind==='note') await load();
   } catch(error){feedback.textContent=error.message;}
   finally{button.disabled=false;}
@@ -229,6 +231,22 @@ function appointmentEditor(pid,appointment=null,after=()=>{}){
  const buttons=h('div',{class:'bar'},h('button',{class:'primary',onclick:()=>submit('open')},'Enregistrer le rendez-vous'),appointment?h('button',{onclick:()=>submit('done')},'Terminé'):'',appointment?h('button',{onclick:()=>submit('cancelled')},'Annuler le rendez-vous'):'');
  const overlay=h('div',{class:'crm-dialog-bg'},h('section',{class:'crm-dialog',role:'dialog','aria-modal':'true','aria-label':'Rendez-vous client'},h('div',{class:'bar'},h('h2',{},appointment?'Modifier le rendez-vous':'Nouveau rendez-vous'),h('button',{'aria-label':'Fermer',onclick:close},'×')),h('label',{},'Date et heure · '+zone,date),h('label',{},'Objet',title),h('label',{},'Consignes',notes),msg,buttons));root.append(overlay);date.focus();
 }
+function clientNextAppointment(pid){
+ const content=h('div'),canEdit=me.can.assign||me.can.call;
+ const load=async()=>{
+  try{
+   const {rows}=await api('/prospects/'+pid+'/appointments');
+   const upcoming=rows.find(row=>Number(row.starts_at)>=Date.now()/1000);
+   content.replaceChildren(upcoming?h('div',{class:'bar'},h('strong',{},upcoming.title),
+     h('span',{},fmt(Number(upcoming.starts_at))),
+     canEdit?h('button',{type:'button',onclick:()=>appointmentEditor(pid,upcoming,load)},'Modifier'):''):
+     h('p',{class:'muted'},'Aucun rendez-vous à venir.'));
+  }catch(error){content.textContent=error.message;}
+ };
+ load();
+ return h('section',{class:'card'},h('h3',{},'Prochain rendez-vous'),content,
+  canEdit?h('button',{type:'button',onclick:()=>appointmentEditor(pid,null,load)},'Créer un rendez-vous'):'');
+}
 function clientWorkspace(p,info,form,note,reason,cb,getResult,saveCall){
  let baseline=JSON.stringify(collect(info));const saved=e=>{baseline=JSON.stringify(e.detail||collect(info));};
  watchEdits('client','Informations du client modifiées',()=>info.isConnected&&JSON.stringify(collect(info))!==baseline);
@@ -237,8 +255,8 @@ function clientWorkspace(p,info,form,note,reason,cb,getResult,saveCall){
  watchEdits('call','Résultat d’appel non enregistré',()=>form.isConnected&&!!getResult());
  info.addEventListener('crm-saved',saved);
  const wrap=h('details',{class:'card crm-client-info'},h('summary',{},'Informations du client'));info.classList.remove('card');info.replaceWith(wrap);wrap.append(info);if(window.innerWidth>760)wrap.open=true;
- const columns=root.querySelector('.cols');if(columns){columns.classList.add('crm-client-columns');columns.children[1].append(collectCard(p),documentsCard(p.id));}
- const footer=h('div',{class:'crm-client-footer'},p.phone&&me.can.call?h('a',{class:'footer-call',href:'tel:'+p.phone},'☎ Appeler'):'',waCanContact(p)?h('button',{type:'button',class:'footer-wa',onclick:()=>openCrmWhatsApp(p)},'WhatsApp'):'',p.phone&&me.sms?.enabled?h('button',{class:'footer-sms',onclick:()=>clientSms(p)},'✉ SMS'):'',me.can.call?h('button',{class:'footer-guide',onclick:()=>outboundGuide(p)},'📋 Guide'):'',me.can.call?h('button',{class:'primary',onclick:()=>{if(getResult())saveCall();else{wrap.open=true;info.querySelector('button')?.click();}}},'Enregistrer'):'');root.querySelector('.crm-page')?.append(footer);
+ const columns=root.querySelector('.cols');if(columns)columns.classList.add('crm-client-columns');
+ const footer=h('div',{class:'crm-client-footer'},p.phone&&me.can.call?h('a',{class:'footer-call',href:'tel:'+p.phone,'data-pid':p.id},'☎ Appeler'):'',waCanContact(p)?h('button',{type:'button',class:'footer-wa',onclick:()=>openCrmWhatsApp(p)},'WhatsApp'):'',p.phone&&me.sms?.enabled?h('button',{class:'footer-sms',onclick:()=>clientSms(p)},'✉ SMS'):'',me.can.call?h('button',{class:'footer-guide',onclick:()=>outboundGuide(p)},'📋 Guide'):'',me.can.call?h('button',{class:'primary',onclick:()=>{if(getResult())saveCall();else{wrap.open=true;info.querySelector('button')?.click();}}},'Enregistrer'):'');root.querySelector('.crm-page')?.append(footer);
 }
 function agenda(){
  let period='today',offset=0,sequence=0;const box=h('div'),rows=h('div'),counts=h('div',{class:'team-kpis'}),msg=h('p',{class:'muted'}),search=h('input',{type:'search',placeholder:'Rechercher un client…','aria-label':'Rechercher un client'}),type=h('select',{'aria-label':'Type'},h('option',{value:'all'},'Tous les types'),h('option',{value:'callback'},'Rappels'),h('option',{value:'appointment'},'Rendez-vous'));
@@ -351,6 +369,7 @@ function collectCard(p){
  const STATE={open:'En cours (documents reçus au fur et à mesure)',expired:'Expiré',revoked:'Annulé / remplacé',submitted:'Documents reçus',submitting:'Envoi en cours'};
  async function load(){try{const r=await api('/prospects/'+p.id+'/collect');if(!box.isConnected)return;rows.replaceChildren(...r.map(l=>h('div',{class:'crm-collect-link','data-state':l.state},
   h('div',{class:'bar'},h('strong',{},STATE[l.state]||l.state),h('small',{},l.uploaded+' / '+l.requested+' document(s)')),
+  l.documents?.length?h('ul',{class:'crm-collect-checklist'},l.documents.map(doc=>h('li',{},doc.label+' · '+(doc.uploaded?'Reçue':doc.required?'Manquante':'Facultative')))):'',
   h('small',{},'Créé le '+fmt(l.created_at)+(l.state==='open'?' · expire le '+fmt(l.expires_at):'')+(l.submitted_at?' · reçu le '+fmt(l.submitted_at):'')),
   l.uploaded&&l.folder_path?h('p',{},'Dossier Nextcloud de '+(l.owner||'')+' : ',h('a',{href:OC.generateUrl('/apps/files/?dir='+encodeURIComponent(l.folder_path)),target:'_blank',rel:'noopener noreferrer'},l.folder_path)):'',
   l.state==='open'&&canSend?h('button',{onclick:async()=>{if(!confirm('Annuler ce lien ? Le client ne pourra plus l’utiliser.'))return;try{await api('/collect/'+l.id+'/revoke',{method:'POST'});load();}catch(e){msg.textContent=e.message;}}},'Annuler le lien'):'')));
@@ -506,7 +525,7 @@ async function refreshYeastarRuntime(){try{yeastarRuntime=await api('/yeastar/ru
 const pbxState=s=>({REQUESTED:'Appel demandé',RING:'Sonnerie',ALERT:'Appel en cours',ANSWER:'Décroché',ANSWERED:'Décroché',HOLD:'En attente',BYE:'Terminé'}[s]||s);
 root.addEventListener('click',async e=>{
  const a=e.target.closest?.('a[href^="tel:"]');if(!a||!root.contains(a))return;
- const fiche=a.closest('.cols[data-pid]');if(fiche)callBusy={pid:fiche.dataset.pid,until:Date.now()+20*60000};
+ const fiche=a.closest('[data-pid]');if(fiche)callBusy={pid:fiche.dataset.pid,until:Date.now()+20*60000};
  // Resolve configuration on every intentional call; do not silently fall back after an API failure.
  e.preventDefault();
  try{const config=await api('/yeastar/runtime');yeastarRuntime=config;
@@ -1171,6 +1190,7 @@ async function detail(id) {
     return '';
   };
   const pick = r => {
+    selectTab(0);
     sel = r;
     document.querySelectorAll('#callcrm .res button').forEach(b => b.classList.toggle('on', b.dataset.r === r));
     const needCb = !!(STD[r] && STD[r].callback);
@@ -1183,7 +1203,8 @@ async function detail(id) {
       needCb ? h('p', {}, 'Date et heure de rappel :') : '',
       needCb ? h('div', {class:'shortcuts'}, h('button', {onclick: () => inMin(60)}, 'Dans 1 h'), h('button', {onclick: () => inMin(120)}, 'Dans 2 h'), h('button', {onclick: () => inMin(240)}, 'Dans 4 h'), h('button', {onclick: tomorrow}, 'Demain')) : '',
       needCb ? cb : '', needCb && cbHint ? h('div', {class:'muted'}, cbHint) : '',
-      h('div', {class:'crm-outcome-actions'}, h('button', {class:'primary', onclick: save}, 'Enregistrer et client suivant →')), msg);
+      h('div', {class:'crm-outcome-actions'}, h('button', {class:'primary', onclick:()=>save(false)}, 'Enregistrer'),
+        h('button', {onclick:()=>save(true)}, 'Enregistrer et client suivant →')), msg);
     form.style.display = '';
   };
   const next = async () => {
@@ -1196,7 +1217,10 @@ async function detail(id) {
     } catch (e) {}
     list('nouveaux');
   };
-  const save = async () => {
+  let savingOutcome=false;
+  const save = async (advance=true) => {
+    if(savingOutcome)return;
+    savingOutcome=true;
     msg.textContent = '';
     try {
       const needCb = !!(STD[sel] && STD[sel].callback);
@@ -1213,8 +1237,10 @@ async function detail(id) {
         return;
       }
       sel=null;dirtyChecks.delete('call');callDone();
-      await next();
+      form.style.display='none';
+      if(advance)await next();else await detail(id);
     } catch (e) { msg.textContent = e.offline ? 'Connexion indisponible.' : e.message; }
+    finally{savingOutcome=false;}
   };
   const ro = !me.can.call;
   const imsg = h('div', {class:'err'});
@@ -1228,7 +1254,13 @@ async function detail(id) {
   };
   paintView();
   const edit = h('div', {class:'crm-info-edit'});
-  const toggle = h('button', {type:'button', class:'crm-info-toggle', onclick: () => { edit.hidden = !edit.hidden; view.hidden = !edit.hidden; toggle.textContent = edit.hidden ? '✎ Modifier' : 'Fermer'; }}, '✎ Modifier');
+  const toggle = h('button', {type:'button', class:'crm-info-toggle','aria-expanded':'false',
+    onclick: () => setEditing(edit.hidden)}, '✎ Modifier');
+  function setEditing(open) {
+    edit.hidden = !open; view.hidden = open;
+    toggle.textContent = open ? 'Fermer' : '✎ Modifier';
+    toggle.setAttribute('aria-expanded', String(open));
+  }
   const info = h('div', {class:'card'}, h('div', {class:'crm-card-head'}, h('h3', {}, 'Informations client'), ro ? '' : toggle), view, edit);
   let savedFields;
   edit.append(fieldsGrid(p, ro),
@@ -1255,37 +1287,116 @@ async function detail(id) {
       h('button', {class:'crm-icon-btn', 'aria-label':'Dossier suivant', disabled: pos >= ficheList.ids.length - 1, onclick: () => stepTo(1)}, '›')) : '');
   const initials = (nm(p).match(/[\p{L}\p{N}]+/gu) || ['?']).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   const late = p.callback_at && Number(p.callback_at) < Date.now() / 1000;
-  const meta = [p.phone ? h('span', {}, '☎ ' + p.phone) : h('span', {class:'muted'}, 'Aucun numéro'), p.c5 ? h('span', {}, p.c5) : '', p.c2 ? h('span', {}, shown(p.c2)) : '', srcBadge(p),
-    h('span', {}, 'Inscrit le ' + fmtD(p.created_at)), h('span', {}, 'Traité le ' + (Number(p.last_call_at) ? fmt(Number(p.last_call_at)) : '—')),
+  const titleName=h('h2',{},nm(p));
+  const phoneText=h('span',{},p.phone?'☎ '+p.phone:'Aucun numéro');
+  const meta = [phoneText,
     p.callback_at ? h('span', {class: late ? 'crm-late' : 'crm-callback'}, (late ? 'Rappel en retard · ' : 'Rappel ') + fmt(Number(p.callback_at))) : ''];
-  const hero = h('section', {class:'card crm-hero'},
+  const dial = h('a',{class:'crm-btn crm-btn-primary call',href:p.phone?'tel:'+p.phone:null,
+    hidden:!p.phone||!me.can.call,onclick:()=>openClientEditor()},'☎ Appeler');
+  const sms = h('button',{type:'button',class:'crm-btn-ghost crm-btn-sms',hidden:!p.phone||!me.sms?.enabled,
+    onclick:()=>clientSms(p)},'✉ SMS');
+  const whatsapp = h('button',{type:'button',class:'crm-btn crm-btn-wa',hidden:!waCanContact(p),
+    onclick:()=>openCrmWhatsApp(p)},'WhatsApp');
+  const hero = h('section', {class:'card crm-hero','data-pid':String(id)},
     h('div', {class:'crm-avatar', 'aria-hidden':'true'}, initials),
-    h('div', {class:'crm-hero-main'}, h('div', {class:'crm-hero-title'}, h('h2', {}, nm(p)), badge(p.status)), h('div', {class:'crm-meta'}, ...meta)),
-    h('div', {class:'crm-hero-actions'},
-      h('button', {type:'button', class:'sim-open crm-btn-ghost', onclick: () => openSim(p)}, '🧮 Simulateur'),
-      waCanSend() ? h('button',{type:'button',class:'crm-btn-ghost',onclick:()=>document.querySelector('[data-client-products] input')?.focus()},'Produits') : '',
-      p.phone && me.sms?.enabled ? h('button', {type:'button', class:'crm-btn-ghost crm-btn-sms', onclick: () => clientSms(p)}, '✉ SMS') : '',
-      waCanContact(p) ? h('button',{type:'button',class:'crm-btn crm-btn-wa',onclick:()=>openCrmWhatsApp(p)},'WhatsApp') : '',
-      p.phone && me.can.call ? h('a', {class:'crm-btn crm-btn-primary call', href:'tel:' + p.phone}, '☎ Appeler') : ''));
+    h('div', {class:'crm-hero-main'}, h('div', {class:'crm-hero-title'}, titleName, badge(p.status)), h('div', {class:'crm-meta'}, ...meta,srcBadge(p))),
+    h('div', {class:'crm-hero-actions'}, dial, sms, whatsapp,
+      h('button', {type:'button', class:'sim-open crm-btn-ghost', onclick: () => openSim(p)}, '🧮 Simulateur')));
+  function openClientEditor(){
+    if(ro)return;
+    selectTab(0);
+    info.closest('details').open=true;
+    setEditing(true);
+    if(window.innerWidth<=760)info.closest('details').scrollIntoView({block:'nearest'});
+  }
+  info.addEventListener('crm-saved',()=>{
+    titleName.textContent=nm(p);
+    phoneText.textContent=p.phone?'☎ '+p.phone:'Aucun numéro';
+    dial.hidden=!p.phone||!me.can.call;
+    if(p.phone)dial.href='tel:'+p.phone;else dial.removeAttribute('href');
+    sms.hidden=!p.phone||!me.sms?.enabled;
+    whatsapp.hidden=!waCanContact(p);
+  });
   const outcome = me.can.call ? h('section', {class:'card crm-outcome'},
       h('div', {class:'crm-card-head'}, h('h3', {}, 'Résultat de l’appel'), h('span', {class:'muted crm-kbd-hint'}, 'Touches 1 à ' + Math.min(RES.length, 9))),
       h('div', {class:'res'}, RES.map((r, i) => h('button', {'data-r': r, style:'--sc:' + (STC[r] || '#888') + ';--si:' + inkOn(STC[r] || '#888'), onclick: () => pick(r)}, i < 9 ? h('kbd', {}, String(i + 1)) : '', ST[r]))),
       form)
     : h('p', {class:'muted'}, 'Consultation seule.');
   ficheKeys = me.can.call ? {pid: String(id), res: RES, pick} : null;
-  show(sessionBar(id), crumb, hero,
-    h('div', {class:'cols', 'data-pid': String(id)},
-      h('div', {class:'crm-col-main'},
-        outcome,
-        attemptsBox(d.calls.filter(c => Number(c.created_at) >= Number(p.reset_at || 0))),
-        waCanSend()&&!me.can.mask ? prospectProductsCard(id,me.can.call||me.can.assign) : '',
-        waOf(p) ? waOnProspect(id,p) : '',
-        d.recordings && d.recordings.length ? h('section', {class:'card'}, h('h3', {}, 'Enregistrements'), d.recordings.map(recRow)) : '',
-        chronology(id),
-        me.can.assign||me.can.call ? yeastarRecordingsCard(id) : ''),
-      h('div', {class:'crm-col-side'}, asg ? h('label', {class:'card crm-assign'}, h('span', {class:'muted'}, 'Commercial'), asg) : '', info,
-        me.can.delete ? h('button', {class:'crm-danger-link', onclick: async () => { if (confirm('Supprimer ce prospect ? Ses pièces jointes seront conservées dans Pièces reçues.')) { await api('/prospects/' + id + '/delete', {method:'POST'}); go('tous'); } }}, 'Supprimer ce client') : '')));
+  const timeline=chronology(id);
+  const hasYeastar=me.can.assign||me.can.call;
+  const legacyAudio=d.recordings?.length?h('section',{class:'card'},h('h3',{},'Autres enregistrements'),d.recordings.map(recRow)):'';
+  const recordings=hasYeastar?yeastarRecordingsCard(id):h('details',{class:'card'},h('summary',{},'Enregistrements des appels'));
+  if(legacyAudio)recordings.append(legacyAudio);
+  const appointment=clientNextAppointment(id);
+  const callbackResult=RES.includes('rappel')&&STD.rappel?.callback?'rappel':RES.find(key=>STD[key]?.callback);
+  const latest=d.calls[0];
+  const lastNote=h('p',{hidden:!(p.last_note||latest?.note)},p.last_note||latest?.note||'');
+  const showLastNote=value=>{lastNote.textContent=value;lastNote.hidden=!value;};
+  let noteAdded=false;
+  timeline.addEventListener('crm-note-added',e=>{noteAdded=true;showLastNote(e.detail);});
+  api('/prospects/'+id+'/timeline?kind=note').then(({rows})=>{
+    const event=rows[0];
+    if(!noteAdded&&event&&Number(event.created_at)>=Number(latest?.created_at||0))showLastNote(event.body?.note||'');
+  }).catch(()=>{});
+  const audio=h('div',{class:'crm-client-latest-audio'});
+  if(d.recordings?.length)audio.append(recRow(d.recordings[0]));
+  if(hasYeastar)api('/prospects/'+id+'/yeastar-recordings').then(result=>{
+    const ready=result.rows.find(row=>row.state==='ready');
+    if(!ready||!audio.isConnected)return;
+    audio.replaceChildren(h('small',{class:'muted'},'Dernier audio disponible · '+(ready.started_at||fmt(Number(ready.created_at)))+
+      (ready.user_name?' · '+ready.user_name:'')),
+      h('audio',{controls:true,preload:'none',src:API+'/yeastar/recordings/'+ready.id+'/audio','aria-label':'Écouter le dernier enregistrement disponible'}));
+  }).catch(()=>{});
+  const followup=h('section',{class:'card crm-client-followup'},
+    h('h3',{},'Dernier appel classé'),
+    latest?h('div',{class:'bar'},badge(latest.result),h('small',{class:'muted'},fmt(Number(latest.created_at)))):h('p',{class:'muted'},'Aucun appel classé.'),
+    lastNote,
+    audio,
+    h('div',{class:'bar'},
+      me.can.call?h('button',{type:'button',onclick:()=>{timeline.open=true;timeline.querySelector('textarea')?.focus();}},'Ajouter une note'):'',
+      callbackResult&&me.can.call?h('button',{type:'button',onclick:()=>{pick(callbackResult);cb.focus();}},'Planifier un rappel'):'',
+      hasYeastar||legacyAudio?h('button',{type:'button',onclick:()=>{
+        recordings.open=true;
+        recordings.querySelector('summary').focus();
+      }},'Voir tous les enregistrements'):''));
+  const followPanel=h('div',{class:'crm-client-tab-panel'},followup,outcome,appointment,
+    attemptsBox(d.calls.filter(c=>Number(c.created_at)>=Number(p.reset_at||0))),
+    waOf(p)?waOnProspect(id,p):'',timeline,hasYeastar||legacyAudio?recordings:'');
+  const panels=[followPanel];
+  const labels=['Suivi'];
+  if(waCanSend()&&!me.can.mask){
+    labels.push('Produits');panels.push(h('div',{class:'crm-client-tab-panel'},prospectProductsCard(id,me.can.call||me.can.assign)));
+  }
+  labels.push('Documents');panels.push(h('div',{class:'crm-client-tab-panel'},collectCard(p),documentsCard(p.id)));
+  const tabButtons=labels.map((label,i)=>h('button',{type:'button',role:'tab',id:'client-tab-'+i,
+    'aria-controls':'client-panel-'+i,onclick:()=>selectTab(i),onkeydown:e=>{
+      const index={ArrowLeft:(i+labels.length-1)%labels.length,ArrowRight:(i+1)%labels.length,Home:0,End:labels.length-1}[e.key];
+      if(index===undefined)return;
+      e.preventDefault();selectTab(index);tabButtons[index].focus();
+    }},label));
+  function selectTab(index){
+    panels.forEach((panel,i)=>{
+      panel.hidden=i!==index;
+      tabButtons[i].tabIndex=i===index?0:-1;
+      tabButtons[i].setAttribute('aria-selected',String(i===index));
+    });
+  }
+  panels.forEach((panel,i)=>{
+    panel.id='client-panel-'+i;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','client-tab-'+i);
+  });
+  selectTab(0);
+  const tabs=h('div',{class:'crm-client-tabs',role:'tablist','aria-label':'Sections de la fiche'},tabButtons);
+  show(sessionBar(id),crumb,h('div',{class:'crm-client-sticky'},hero,tabs),
+    h('div',{class:'cols','data-pid':String(id)},h('div',{class:'crm-col-main'},panels),
+      h('div',{class:'crm-col-side'},asg?h('label',{class:'card crm-assign'},h('span',{class:'muted'},'Commercial'),asg):'',info,
+        me.can.delete?h('button',{class:'crm-danger-link',onclick:async()=>{
+          if(confirm('Supprimer ce prospect ? Ses pièces jointes seront conservées dans Pièces reçues.')){
+            await api('/prospects/'+id+'/delete',{method:'POST'});go('tous');
+          }
+        }},'Supprimer ce client'):'')));
   clientWorkspace(p,info,form,note,reason,cb,()=>sel,save);
+  if(callBusy.pid===String(id)&&Date.now()<callBusy.until)openClientEditor();
 }
 
 /* ───────── Appels manqués, session d'appels, objectifs (0.36) ───────── */
@@ -3000,8 +3111,11 @@ function prospectProductsCard(pid,canAdd){
     root.querySelector('.cols[data-pid="'+pid+'"] .crm-chronology')?.dispatchEvent(new Event('crm-product-added'));
   };
   load();
+  const search=h('details',{class:'crm-client-product-search'},h('summary',{},canAdd?'Ajouter un produit':'Rechercher un produit'),
+    productsCard({onAdd:canAdd?add:null,searchRequired:true}));
+  search.addEventListener('toggle',()=>{if(search.open)search.querySelector('input[type=search]').focus();});
   return h('section',{class:'card','data-client-products':true},h('h3',{},'Produits de la fiche'),
-    h('div',{class:'crm-table-wrap'},table),message,more,productsCard({onAdd:canAdd?add:null,searchRequired:true}));
+    h('div',{class:'crm-table-wrap'},table),message,more,search);
 }
 
 const productImportHeaders=['Fournisseur','Marque','Famille de Produit','Référence Article','Désignation Article',

@@ -130,10 +130,17 @@ class Collect {
   $q=$this->q();$q->select('*')->from('callcrm_collect_links')->where($q->expr()->eq('prospect_id',$q->createNamedParameter($pid)))->orderBy('id','DESC')->setMaxResults(20);
   return $q->executeQuery()->fetchAll();
  }
- public function summary(array $link,?int $now=null):array{
+ public function summary(array $link,?int $now=null,bool $includeDocuments=false):array{
   $docs=$this->docs($link);$files=$this->files((int)$link['id']);$state=$link['state'];
   if($state==='open'&&(int)$link['expires_at']<=($now??time()))$state='expired';
-  return ['id'=>(int)$link['id'],'state'=>$state,'created_at'=>(int)$link['created_at'],'expires_at'=>(int)$link['expires_at'],'submitted_at'=>(int)$link['submitted_at'],'created_by'=>$link['created_by'],'owner'=>$link['owner'],'folder_path'=>$link['folder_path'],'requested'=>count($docs),'uploaded'=>count($files)];
+  $summary=['id'=>(int)$link['id'],'state'=>$state,'created_at'=>(int)$link['created_at'],'expires_at'=>(int)$link['expires_at'],'submitted_at'=>(int)$link['submitted_at'],'created_by'=>$link['created_by'],'owner'=>$link['owner'],'folder_path'=>$link['folder_path'],'requested'=>count($docs),'uploaded'=>count($files)];
+  if($includeDocuments){
+   $summary['documents']=[];
+   foreach($docs as $index=>$doc){
+    $summary['documents'][]=['label'=>$doc['label'],'required'=>(bool)$doc['required'],'uploaded'=>isset($files[$index])];
+   }
+  }
+  return $summary;
  }
 
  // ---------- Dépôts du client : livraison immédiate ----------

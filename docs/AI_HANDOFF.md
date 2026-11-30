@@ -576,3 +576,13 @@ Le bilan d’import compte les fiches complétées parmi les doublons. Call CRM 
 La Chronologie du client est repliée à chaque ouverture de la fiche. Son en-tête permet de développer ou de réduire le bloc. Les événements sont chargés à l’ouverture du bloc.
 
 Dans Call CRM, le Journal technique Yeastar est retiré de la fiche. Les événements techniques restent enregistrés et les audios restent accessibles avec les droits existants. Aucune migration ni mise à jour de wa-nextcloud.
+
+## Call CRM 0.58.43 · Fiche client à onglets
+
+La fiche validée en maquette est intégrée dans Call CRM. Le bandeau fixe affiche le statut, le rappel, les coordonnées et les actions Appeler, SMS, WhatsApp et Simulateur selon les droits et la configuration. Le formulaire repose sur les champs personnalisés existants, s’ouvre à l’appel et conserve la saisie lors du changement d’onglet.
+
+Suivi est ouvert par défaut. Il présente le dernier appel classé, la dernière note, le prochain rendez-vous, un accès rapide au dernier audio disponible et la liste des enregistrements. Les boutons de classement utilisent les statuts configurés et les règles de saisie existantes. L’utilisateur peut enregistrer sur la fiche ou passer au client suivant. Le raccourci de rappel utilise un statut configuré avec rappel. La chronologie reste repliée par défaut.
+
+Produits affiche les produits du dossier et ouvre la recherche des mensualités à la demande. Documents regroupe les pièces jointes et les demandes de dépôt. Le suivi d’un lien indique les pièces reçues, manquantes ou facultatives avec les contrôles d’accès existants. Le formulaire de création du lien utilise toujours les réglages d’administration.
+
+La suite Nextcloud couvre la navigation de la fiche, la saisie pendant l’appel, le classement et l’accès aux lecteurs ainsi que le statut des documents demandés. Cette présentation est spécifique à Call CRM. Aucune migration ni mise à jour de wa-nextcloud.

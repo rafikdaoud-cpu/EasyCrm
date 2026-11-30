@@ -18,7 +18,7 @@ class CollectController extends Controller {
   try{return new JSONResponse($this->collect->configure($this->request->getParam('documents'),$this->request->getParam('days'),$this->request->getParam('message')));}catch(\InvalidArgumentException $e){return $this->error($e->getMessage());}
  }
  #[NoAdminRequired]
- public function list(int $id):JSONResponse{if(!$this->prospect($id))return $this->error('Client introuvable',404);return new JSONResponse(array_map(fn($l)=>$this->collect->summary($l),$this->collect->forProspect($id)));}
+ public function list(int $id):JSONResponse{if(!$this->prospect($id))return $this->error('Client introuvable',404);return new JSONResponse(array_map(fn($l)=>$this->collect->summary($l,includeDocuments:true),$this->collect->forProspect($id)));}
  #[NoAdminRequired]
  public function create(int $id):JSONResponse{
   $p=$this->prospect($id);if(!$p)return $this->error('Client introuvable',404);if(!$this->canSend())return $this->error('Accès refusé',403);
