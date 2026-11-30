@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.58.41 / EasyCrm 1.9.2** complètent le produit demandé sur une fiche existante lors de l’import de prospects, si le champ est vide et la valeur importée reconnue. Aucune migration ni mise à jour de wa-nextcloud.
+
 **Call CRM 0.58.40** ajoute le réglage Publié par produit dans Administration → Produits · Publication et import. Seuls les administrateurs peuvent le modifier. Les produits déjà importés sont publiés par défaut et aucun réimport ni changement du service WhatsApp n’est nécessaire pour utiliser le réglage.
 
 **Call CRM 0.58.39** affiche Marque et Famille dans les produits enregistrés sur la fiche et dans l’aperçu d’import. Le catalogue déjà publié reste utilisable. Si un nouveau classeur renseigne les marques des motos, republier le listing pour les afficher dans le catalogue. Aucune migration depuis 0.58.38.

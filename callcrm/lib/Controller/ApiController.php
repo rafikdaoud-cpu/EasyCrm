@@ -878,7 +878,7 @@ class ApiController extends Controller {
 		$d = ';';
 		foreach ([',', "\t"] as $c) { if (substr_count($first, $c) > substr_count($first, $d)) { $d = $c; } }
 		$fix = fn($v) => mb_check_encoding((string)$v, 'UTF-8') ? trim(str_replace("\xEF\xBB\xBF", '', (string)$v)) : trim(mb_convert_encoding((string)$v, 'UTF-8', 'Windows-1252'));
-		$n = 0; $skip = 0; $dup = 0; $bad = 0; $na = 0; $unk = 0; $two = 0; $i = 0; $rr = []; $samples = []; $now = time();
+		$n = 0; $skip = 0; $dup = 0; $updatedProducts = 0; $bad = 0; $na = 0; $unk = 0; $two = 0; $i = 0; $rr = []; $samples = []; $now = time();
 		while (($row = fgetcsv($h, 0, $d)) !== false && $n < 20000) {
 			$row = array_map($fix, $row);
 			if ($i++ === 0) { continue; } // en-tête ignoré
@@ -887,8 +887,16 @@ class ApiController extends Controller {
 			// Case téléphone avec deux numéros (« 0776459672 /0560898201 ») : le 1er en Téléphone 1, le 2e en Numéro WhatsApp.
 			[$phone, $second] = $this->splitPhones($row[1]);
 			if ($phone === null) { $bad++; if (count($samples) < 10) { $samples[] = 'ligne ' . $i . ' : ' . $row[1]; } continue; }
-			if ($this->s->phoneExists($phone)) { $dup++; continue; }
-			$wil = Lookup::wilaya($row[2]); $cat = Lookup::categorie($row[3]); $job = Lookup::emploi($row[4]);
+			$cat = Lookup::categorie($row[3]);
+			if ($existing = $this->s->prospectByPhone($phone)) {
+				$dup++;
+				$scope = $this->scope();
+				if ((($scope === null && TeamScope::canSee($existing['assigned_to'])) || $existing['assigned_to'] === $scope) && $this->canEditClient($existing)) {
+					if ($this->s->fillImportedProduct($existing, $cat, $this->a->uid())) $updatedProducts++;
+				}
+				continue;
+			}
+			$wil = Lookup::wilaya($row[2]); $job = Lookup::emploi($row[4]);
 			$rem = $row[6]; $why = [];
 			if ($row[2] !== '' && $wil === '') { $why[] = 'Wilaya : ' . $row[2]; }
 			if ($row[3] !== '' && $cat === '') { $why[] = 'Catégorie : ' . $row[3]; }
@@ -909,8 +917,8 @@ class ApiController extends Controller {
 			$n++;
 		}
 		fclose($h);
-		$this->s->audit($this->a->uid(), 'import', null, $n . ' importé(s), ' . $dup . ' doublon(s), ' . ($mode === 'none' ? 'non affectés (Nouveau)' : 'répartis entre : ' . implode(', ', $team) . ' (' . $mode . ')'));
-		return new JSONResponse(['imported' => $n, 'duplicates' => $dup, 'skipped' => $skip, 'invalid' => $bad, 'samples' => $samples, 'unassigned' => $na, 'unrecognized' => $unk, 'two_numbers' => $two]);
+		$this->s->audit($this->a->uid(), 'import', null, $n . ' importé(s), ' . $dup . ' doublon(s), ' . $updatedProducts . ' produit(s) demandé(s) complété(s), ' . ($mode === 'none' ? 'non affectés (Nouveau)' : 'répartis entre : ' . implode(', ', $team) . ' (' . $mode . ')'));
+		return new JSONResponse(['imported' => $n, 'duplicates' => $dup, 'updated_products' => $updatedProducts, 'skipped' => $skip, 'invalid' => $bad, 'samples' => $samples, 'unassigned' => $na, 'unrecognized' => $unk, 'two_numbers' => $two]);
 	}
 
 	#[NoAdminRequired]

@@ -356,7 +356,7 @@ class ApiController extends Controller {
 		$d = ';';
 		foreach ([',', "\t"] as $c) { if (substr_count($first, $c) > substr_count($first, $d)) { $d = $c; } }
 		$fix = fn($v) => mb_check_encoding((string)$v, 'UTF-8') ? trim(str_replace("\xEF\xBB\xBF", '', (string)$v)) : trim(mb_convert_encoding((string)$v, 'UTF-8', 'Windows-1252'));
-		$n = 0; $skip = 0; $dup = 0; $bad = 0; $na = 0; $unk = 0; $i = 0; $rr = []; $samples = []; $now = time();
+		$n = 0; $skip = 0; $dup = 0; $updatedProducts = 0; $bad = 0; $na = 0; $unk = 0; $i = 0; $rr = []; $samples = []; $now = time();
 		while (($row = fgetcsv($h, 0, $d)) !== false && $n < 20000) {
 			$row = array_map($fix, $row);
 			if ($i++ === 0) { continue; } // en-tête ignoré
@@ -364,8 +364,16 @@ class ApiController extends Controller {
 			if ($row[0] === '') { $skip++; continue; }
 			$phone = $this->normPhone($row[1]);
 			if ($phone === null) { $bad++; if (count($samples) < 10) { $samples[] = 'ligne ' . $i . ' : ' . $row[1]; } continue; }
-			if ($this->s->phoneExists($phone)) { $dup++; continue; }
-			$wil = Fields::norm($row[2], $fc['c5']); $cat = Fields::norm($row[3], $fc['c2']); $job = Fields::norm($row[4], $fc['c3']);
+			$cat = Fields::norm($row[3], $fc['c2']);
+			if ($existing = $this->s->prospectByPhone($phone)) {
+				$dup++;
+				$scope = $this->scope();
+				if (($scope === null || $existing['assigned_to'] === $scope)) {
+					if ($this->s->fillImportedProduct($existing, $cat, $this->a->uid())) $updatedProducts++;
+				}
+				continue;
+			}
+			$wil = Fields::norm($row[2], $fc['c5']); $job = Fields::norm($row[4], $fc['c3']);
 			$rem = $row[6]; $why = [];
 			if ($row[2] !== '' && $wil === '') { $why[] = $fc['c5']['label'] . ' : ' . $row[2]; }
 			if ($row[3] !== '' && $cat === '') { $why[] = $fc['c2']['label'] . ' : ' . $row[3]; }
@@ -381,8 +389,8 @@ class ApiController extends Controller {
 			$n++;
 		}
 		fclose($h);
-		$this->s->audit($this->a->uid(), 'import', null, $n . ' importé(s), ' . $dup . ' doublon(s), répartis entre : ' . implode(', ', $team) . ' (' . $mode . ')');
-		return new JSONResponse(['imported' => $n, 'duplicates' => $dup, 'skipped' => $skip, 'invalid' => $bad, 'samples' => $samples, 'unassigned' => $na, 'unrecognized' => $unk]);
+		$this->s->audit($this->a->uid(), 'import', null, $n . ' importé(s), ' . $dup . ' doublon(s), ' . $updatedProducts . ' produit(s) demandé(s) complété(s), répartis entre : ' . implode(', ', $team) . ' (' . $mode . ')');
+		return new JSONResponse(['imported' => $n, 'duplicates' => $dup, 'updated_products' => $updatedProducts, 'skipped' => $skip, 'invalid' => $bad, 'samples' => $samples, 'unassigned' => $na, 'unrecognized' => $unk]);
 	}
 
 	#[NoAdminRequired]

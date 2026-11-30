@@ -564,3 +564,9 @@ Administration → Produits · Publication et import → Gérer les produits pro
 Un produit masqué disparaît du catalogue, de la recherche dans la fiche et du listing de mensualités transmis au chatbot. Les ajouts antérieurs restent dans l’historique du dossier. Le réglage est conservé après un import si la référence et la désignation restent les mêmes, même si les mensualités changent. Le catalogue WhatsApp historique, configuré séparément, conserve ses propres entrées.
 
 Suite Nextcloud, contrôle des droits et du réimport sur Nextcloud local, et scénario de la case à cocher vérifiés. Aucune migration ni mise à jour de wa-nextcloud.
+
+## Call CRM 0.58.41 / EasyCrm 1.9.2 · Compléter le produit demandé à l’import
+
+Pour un numéro déjà présent, l’import Excel ou CSV complète le champ produit demandé si la fiche est dans le périmètre de l’utilisateur, le champ est vide et la valeur du fichier est reconnue par les règles de l’édition. L’affectation, le statut et les autres champs sont conservés. Les doublons internes à Excel peuvent compléter le produit vide de la première ligne retenue sans remplacer ses autres valeurs.
+
+Le bilan d’import compte les fiches complétées parmi les doublons. Call CRM consigne la modification dans la chronologie du dossier. EasyCrm consigne chaque modification dans le journal d’audit. L’écriture conditionnelle protège les valeurs renseignées pendant l’import. Aucune migration ni mise à jour du connecteur WhatsApp.

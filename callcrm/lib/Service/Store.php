@@ -240,6 +240,30 @@ class Store {
 		$qb->select('*')->from('callcrm_recordings')->where($qb->expr()->isNull('prospect_id'))->orderBy('recorded_at', 'DESC')->setMaxResults($limit);
 		return $qb->executeQuery()->fetchAll();
 	}
+	/** Complète une fiche importée si le numéro, l’affectation et le champ vide correspondent encore. */
+	public function fillImportedProduct(array $prospect, string $category, string $actor): bool {
+		if ($category === '' || trim((string)($prospect['c2'] ?? '')) !== '') return false;
+		$id = (int)$prospect['id'];
+		$this->db->beginTransaction();
+		try {
+			$q = $this->db->getQueryBuilder();
+			$q->update('callcrm_prospects')->set('c2', $q->createNamedParameter($category))
+				->where($q->expr()->eq('id', $q->createNamedParameter($id)))
+				->andWhere($q->expr()->eq('phone', $q->createNamedParameter($prospect['phone'])));
+			foreach (['c2', 'assigned_to'] as $field) {
+				$value = $prospect[$field] ?? null;
+				$q->andWhere($value === null ? $q->expr()->isNull($field) : $q->expr()->eq($field, $q->createNamedParameter($value)));
+			}
+			$updated = $q->executeStatement() > 0;
+			if ($updated) $this->changedClient($id, $actor, $prospect, ['c2' => $category]);
+			$this->db->commit();
+			return $updated;
+		} catch (\Throwable $e) {
+			$this->db->rollBack();
+			throw $e;
+		}
+	}
+
 	public function phoneExists(string $p): bool {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('id')->from('callcrm_prospects')->where($qb->expr()->eq('phone', $qb->createNamedParameter($p)))->setMaxResults(1);

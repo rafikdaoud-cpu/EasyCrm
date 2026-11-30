@@ -2175,13 +2175,18 @@ async function excelToCsv(f) {
   const cmap = cust.map(f => start === 0 ? -1 : first.findIndex(c => flat(c) === flat(f.label)));
   const idx = std.map((re, i) => { if (start === 0) return i; const j = first.findIndex((c, k) => !cmap.includes(k) && re.test(flat(c))); return j; });
   const map = idx.every(j => j >= 0) || idx[0] >= 0 && idx[1] >= 0 ? idx.map((j, i) => j >= 0 ? j : -1) : std.map((_, i) => i);
-  const seen = new Set(); const out = []; let empty = 0, dup = 0;
+  const seen = new Map(); const out = []; let empty = 0, dup = 0;
   for (let i = start; i < rows.length; i++) {
     const r = rows[i]; if (!r.some(c => c !== '')) { empty++; continue; }
     const rec = map.map(j => j >= 0 ? (r[j] || '') : '').concat(cmap.map(j => j >= 0 ? (r[j] || '') : ''));
     const key = digits(rec[1]);
-    if (key && seen.has(key)) { dup++; continue; }
-    if (key) seen.add(key);
+    const previous = key ? seen.get(key) : null;
+    if (previous) {
+      if (!previous[3]) previous[3] = rec[3];
+      dup++;
+      continue;
+    }
+    if (key) seen.set(key, rec);
     out.push(rec);
   }
   const q = v => '"' + String(v).replace(/"/g, '""') + '"';
@@ -3317,6 +3322,7 @@ function admin() {
           } else { fd.append('file', f0); }
           const r = await api('/import', {method:'POST', body:fd});
           m2.replaceChildren(pre + `${r.imported} importés, ${r.duplicates} déjà dans la base (doublons), ${r.skipped} sans nom, ${r.invalid} numéros invalides`
+            + (r.updated_products ? `, ${r.updated_products} fiche(s) existante(s) avec produit demandé complété` : '')
             + (r.unrecognized ? `, ${r.unrecognized} avec valeur non reconnue (voir commentaire)` : '') + (r.two_numbers ? `, ${r.two_numbers} avec deux numéros (le 2e mis en Numéro WhatsApp)` : '') + (r.unassigned ? (asg.value === 'none' ? `, tous en « Nouveau », non affectés : répartissez-les avec « Répartir les prospects non assignés ».` : `, ${r.unassigned} sans commercial (groupe vide ou catégorie vide).`) : '.'),
             ...r.samples.map(x => h('div', {class:'err'}, x)));
         } catch (e) { m2.textContent = e.message; }
