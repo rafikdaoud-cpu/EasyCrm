@@ -610,3 +610,7 @@ Produits et Documents utilisent toute la largeur. Sur ordinateur, Suivi organise
 ## Call CRM 0.58.48 · Fond gris des informations client
 
 Le bandeau horizontal Informations client a un fond gris clair en thème clair et gris anthracite en thème sombre. La couleur s’applique aussi pendant l’édition.
+
+## Call CRM 0.58.49 · Édition directe de la fiche client
+
+Les utilisateurs qui disposent du droit de modifier la fiche voient les champs éditables dès l’ouverture. Le bouton Enregistrer les informations est dans l’en-tête du bandeau. Sur écran large, les dix premiers champs visibles hors commentaire occupent deux lignes, puis le commentaire prend la troisième ligne en pleine largeur. Les champs supplémentaires restent éditables en dessous. Sur écran étroit, la grille utilise moins de colonnes. L’ordre des champs configurés demeure à l’intérieur de chaque groupe. La protection des modifications non enregistrées et la vue pour les comptes en consultation sont conservées.

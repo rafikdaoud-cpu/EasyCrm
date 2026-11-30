@@ -158,12 +158,18 @@ function fieldEl(f, val, disabled) {
   return h('input', {...a, type: f.type === 'tel' || f.type === 'whatsapp' ? 'tel' : f.type === 'date' ? 'date' : f.type === 'email' ? 'email' : 'text', inputmode: f.type === 'number' ? 'decimal' : f.type === 'whatsapp' ? 'tel' : undefined,
     placeholder: f.type === 'whatsapp' ? '0550 12 34 56 ou +33 6 12 34 56 78' : a.placeholder, value: val});
 }
-function fieldsGrid(p, disabled) {
+function fieldsGrid(p, disabled, compact=false) {
   const vis = (me.fields || []).filter(f => !f.hidden);
   const foreignWhatsApp = p.source === 'whatsapp' && vis.some(f =>
     f.type === 'whatsapp' && /^\+(?!213)[1-9]\d{7,14}$/.test(fval(p, f)));
-  return h('div', {class:'g2'}, vis.map(f => h('label', {class: ['textarea', 'multiselect'].includes(f.type) || f.key === 'lastname' ? 'full' : '', style:'display:block;margin:5px 0'},
-    h('span', {class:'muted'}, f.label + (f.required && !(f.key==='phone' && foreignWhatsApp) ? ' *' : '')), fieldEl(f, fval(p, f), disabled))));
+  const comment = compact ? vis.find(f=>f.key==='remarque') : null;
+  const fields = comment ? vis.filter(f=>f!==comment) : vis;
+  if(comment)fields.splice(10,0,comment);
+  return h('div', {class:compact?'g2 crm-client-edit-grid':'g2'}, fields.map(f => {
+    const wide = compact ? f.key==='remarque' : ['textarea','multiselect'].includes(f.type) || f.key==='lastname';
+    return h('label', {class:wide?'full':'','data-field':compact?f.key:null,style:compact?null:'display:block;margin:5px 0'},
+      h('span', {class:'muted'}, f.label + (f.required && !(f.key==='phone' && foreignWhatsApp) ? ' *' : '')), fieldEl(f, fval(p, f), disabled));
+  }));
 }
 // Agenda, client chronicle and unsaved-change protection.
 const dirtyChecks = new Map();
@@ -1276,19 +1282,12 @@ async function detail(id) {
       ...notes.map(([k, v]) => h('div', {class:'crm-note', title:k}, v)));
   };
   paintView();
-  const edit = h('div', {class:'crm-info-edit'});
-  const toggle = h('button', {type:'button', class:'crm-info-toggle','aria-expanded':'false',
-    onclick: () => setEditing(edit.hidden)}, '✎ Modifier');
-  function setEditing(open) {
-    edit.hidden = !open; view.hidden = open;
-    toggle.textContent = open ? 'Fermer' : '✎ Modifier';
-    toggle.setAttribute('aria-expanded', String(open));
-  }
+  const edit = h('div', {class:'crm-info-edit',hidden:ro});
   const info = h('section', {class:'card crm-client-strip','aria-labelledby':'client-info-heading'},
-    h('div', {class:'crm-card-head'}, h('h3',{id:'client-info-heading'},'Informations client'), ro ? '' : toggle), view, edit);
+    h('div', {class:'crm-card-head'}, h('h3',{id:'client-info-heading'},'Informations client')),
+    ro?view:edit);
   let savedFields;
-  edit.append(fieldsGrid(p, ro),
-    ro ? '' : h('button', {class:'primary', style:'margin-top:8px', onclick: async () => {
+  const saveInfo=ro?null:h('button', {type:'button',class:'primary',onclick:async () => {
       imsg.className = 'err'; imsg.textContent = '';
       try { const current=collect(info);
         const snapshot=Object.fromEntries(Object.entries(current).filter(([key,value])=>JSON.stringify(savedFields[key])!==JSON.stringify(value)));
@@ -1296,12 +1295,14 @@ async function detail(id) {
         d.edit_revision=result.edit_revision;savedFields=current; if('remarque' in snapshot)p.remarque=snapshot.remarque;
         for (const f of visF) if (f.key in snapshot) { if (f.builtin) p[f.key] = snapshot[f.key]; else (p.extra = p.extra || {})[f.key] = snapshot[f.key]; } paintView(); info.dispatchEvent(new CustomEvent('crm-saved',{detail:current})); imsg.className = 'muted'; imsg.textContent = 'Informations enregistrées.'; }
       catch (e) { imsg.textContent = e.message; }
-    }}, 'Enregistrer les informations'), imsg);
+    }}, 'Enregistrer les informations');
+  if(!ro)edit.append(fieldsGrid(p,false,true),imsg);
   savedFields = collect(info);
   const asg = me.can.assign ? h('select', {onchange: async e => { try { await api('/prospects/' + id + '/assign', {method:'POST', body:{uid:e.target.value}}); } catch (x) { alert(x.message); } }},
     h('option', {value:''}, 'Non assigné'), me.commerciaux.map(u => h('option', {value:u.uid, selected: p.assigned_to === u.uid}, u.name))) : '';
-  if(asg)info.querySelector('.crm-card-head').append(h('label',{class:'crm-client-strip-assignment'},'Commercial',asg));
-  edit.hidden = true;
+  const infoHead=info.querySelector('.crm-card-head');
+  if(asg)infoHead.append(h('label',{class:'crm-client-strip-assignment'},'Commercial',asg));
+  if(saveInfo)infoHead.append(saveInfo);
   // Navigation dans la dernière liste affichée
   const pos = ficheList.ids.indexOf(String(id));
   const stepTo = d => { const nid = ficheList.ids[pos + d]; if (nid) detail(nid); };
@@ -1330,7 +1331,6 @@ async function detail(id) {
   function openClientEditor(){
     if(ro)return;
     selectTab(0);
-    setEditing(true);
     info.scrollIntoView?.({block:'nearest'});
   }
   info.addEventListener('crm-saved',()=>{

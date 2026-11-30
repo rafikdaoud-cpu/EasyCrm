@@ -440,9 +440,9 @@ test('client workspace opens on Suivi and preserves editing, classification and 
   const requests=[];
   const ctx=vm.createContext({
     document,Node,CustomEvent,window:dom.window,root,Date,API:'/api',
-    me:{can:{call:true},sms:{enabled:true},fields:[{key:'lastname',label:'Nom',builtin:true}]},
+    me:{can:{call:true},sms:{enabled:true},fields:[{key:'lastname',label:'Nom',builtin:true},{key:'remarque',label:'Commentaire',builtin:true,type:'textarea'}]},
     ST:{interesse:'Intéressé',rappel:'À rappeler'},STD:{rappel:{callback:true}},RES:['interesse','rappel'],STC:{},
-    ficheList:{ids:[]},KINDS:{},tab:'nouveaux',callBusy:{pid:'7',until:Date.now()+60000},ficheKeys:null,dirtyChecks:new Map(),
+    ficheList:{ids:[]},KINDS:{},tab:'nouveaux',callBusy:{pid:null,until:0},ficheKeys:null,dirtyChecks:new Map(),
     fmt:String,inkOn:()=>'',nm:p=>p.lastname,srcBadge:()=>'',badge:k=>document.createTextNode(k),
     canLeave:()=>true,sessionBar:()=>'',waCanContact:()=>true,waCanSend:()=>true,waOf:()=>null,
     show:(...nodes)=>root.replaceChildren(...nodes),watchEdits:()=>{},callDone:()=>{},
@@ -467,6 +467,9 @@ test('client workspace opens on Suivi and preserves editing, classification and 
   const info=root.querySelector('.crm-client-strip');
   assert.equal(info.nextElementSibling.getAttribute('role'),'tablist');
   assert.equal(root.querySelector('.crm-info-edit').hidden,false);
+  assert.equal(info.querySelector('.crm-info-toggle'),null);
+  assert.ok(info.querySelector('.crm-client-edit-grid > label.full:last-child textarea[data-k=remarque]'));
+  assert.equal(info.querySelector('.crm-card-head button').textContent,'Enregistrer les informations');
   const name=root.querySelector('[data-k=lastname]');name.value='Saisie en cours';
   tabs[2].click();assert.match(panels[2].textContent,/Pièces reçues/);
   tabs[1].click();assert.equal(panels[1].textContent,'Catalogue');

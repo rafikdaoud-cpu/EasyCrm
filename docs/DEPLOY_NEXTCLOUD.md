@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.58.49** ouvre les champs client en édition directe pour les utilisateurs autorisés et place le commentaire sur la troisième ligne sur écran large. Aucune migration ni mise à jour de wa-nextcloud.
+
 **Call CRM 0.58.48** applique un fond gris au bandeau Informations client. Aucune migration ni mise à jour de wa-nextcloud.
 
 **Call CRM 0.58.47** place les informations client au-dessus des onglets, avec édition pendant l’appel et tableaux en pleine largeur. Aucune migration ni mise à jour de wa-nextcloud.
