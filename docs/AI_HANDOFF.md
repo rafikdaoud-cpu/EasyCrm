@@ -606,3 +606,7 @@ Télécharger toutes les pièces (ZIP) regroupe les originaux disponibles de la 
 La fiche place les informations et la réattribution du commercial sous le bandeau d’actions et au-dessus des onglets. Modifier et l’ouverture pendant l’appel utilisent le formulaire existant dans cette zone. La saisie reste disponible lors du changement d’onglet. Le formulaire et le résumé passent sur deux colonnes sur mobile.
 
 Produits et Documents utilisent toute la largeur. Sur ordinateur, Suivi organise la note et le classement à gauche, puis les rendez-vous, les enregistrements et la chronologie à droite. Sur écran étroit, ces blocs se superposent verticalement. Aucune migration ni mise à jour de wa-nextcloud.
+
+## Call CRM 0.58.48 · Fond gris des informations client
+
+Le bandeau horizontal Informations client a un fond gris clair en thème clair et gris anthracite en thème sombre. La couleur s’applique aussi pendant l’édition.
