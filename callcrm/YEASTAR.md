@@ -74,12 +74,10 @@ seulement d’un état téléphonique.
 
 ## Historique et droits
 
-Le « Journal technique Yeastar » repliable d’une fiche montre les 50 derniers
-événements enregistrés, avec date, sens et état. Ce journal est distinct de
-l’historique des résultats commerciaux : intéressé, à rappeler, etc. restent
-choisis par l’utilisateur et les statistiques commerciales ne sont pas modifiées.
-La durée de conversation, les enregistrements audio, le rapport CDR 30012 et les
-appels manqués avant livraison du Webhook ne sont pas reconstruits.
+Depuis Call CRM 0.58.42, la fiche ne présente plus le bloc « Journal technique
+Yeastar ». Les événements techniques continuent d’être enregistrés. La
+Chronologie du client s’ouvre à la demande. Les appels et enregistrements
+Yeastar restent dans leur bloc dédié.
 
 Les notifications sont destinées uniquement au compte lié à l’extension. Les
 liens/noms de fiches sont recalculés selon les droits et l’affectation courante.

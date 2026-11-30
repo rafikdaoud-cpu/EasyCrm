@@ -570,3 +570,9 @@ Suite Nextcloud, contrôle des droits et du réimport sur Nextcloud local, et sc
 Pour un numéro déjà présent, l’import Excel ou CSV complète le champ produit demandé si la fiche est dans le périmètre de l’utilisateur, le champ est vide et la valeur du fichier est reconnue par les règles de l’édition. L’affectation, le statut et les autres champs sont conservés. Les doublons internes à Excel peuvent compléter le produit vide de la première ligne retenue sans remplacer ses autres valeurs.
 
 Le bilan d’import compte les fiches complétées parmi les doublons. Call CRM consigne la modification dans la chronologie du dossier. EasyCrm consigne chaque modification dans le journal d’audit. L’écriture conditionnelle protège les valeurs renseignées pendant l’import. Aucune migration ni mise à jour du connecteur WhatsApp.
+
+## Call CRM 0.58.42 / EasyCrm 1.9.3 · Chronologie repliée
+
+La Chronologie du client est repliée à chaque ouverture de la fiche. Son en-tête permet de développer ou de réduire le bloc. Les événements sont chargés à l’ouverture du bloc.
+
+Dans Call CRM, le Journal technique Yeastar est retiré de la fiche. Les événements techniques restent enregistrés et les audios restent accessibles avec les droits existants. Aucune migration ni mise à jour de wa-nextcloud.

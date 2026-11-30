@@ -180,8 +180,7 @@ function canLeave(action,only=null){
 }
 window.addEventListener('beforeunload',e=>{if([...dirtyChecks.values()].some(v=>v.check())){e.preventDefault();e.returnValue='';}});
 function chronology(pid){
- const box=h('div',{class:'card crm-chronology'}),items=h('div'),message=h('p',{class:'muted'});let kind='all',cursor='',sequence=0;
- setTimeout(()=>{if(box.isConnected){box.after(yeastarHistory(pid));if(me.can.assign||me.can.call)box.after(yeastarRecordingsCard(pid));}},0);
+ const box=h('details',{class:'card crm-chronology'}),items=h('div'),message=h('p',{class:'muted'});let kind='all',cursor='',sequence=0;
  const more=h('button',{onclick:()=>load(true)},'Afficher les événements précédents');
  const title={call:'Appel',note:'Note',edit:'Fiche modifiée',share:'Accès accordé après un appel entrant',sim:'Simulation enregistrée',assign:'Affectation modifiée',appointment:'Rendez-vous',documents:'Documents client',sms:'SMS envoyé',product:'Produit ajouté'};
  const render=e=>{const b=e.body||{};let body;
@@ -202,7 +201,7 @@ function chronology(pid){
    if(!append)items.replaceChildren();items.append(...r.rows.map(render));cursor=r.cursor;more.hidden=!r.has_more;message.textContent=items.children.length?'':'Aucun événement pour ce filtre.';
   }catch(e){if(request===sequence)message.textContent=e.message;}finally{if(request===sequence)more.disabled=false;}}
  const filters=h('div',{class:'bar crm-timeline-filters'},[['all','Tout'],['call','Appels'],['note','Notes'],['edit','Modifications'],['share','Accès partagés'],['sim','Simulations'],['assign','Affectations'],['appointment','Rendez-vous'],['product','Produits'],...(me.sms?.enabled?[['sms','SMS']]:[])].map(([key,label])=>h('button',{class:key==='all'?'on':'',onclick:e=>{kind=key;filters.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===e.currentTarget));load();}},label)));
- box.addEventListener('crm-product-added',()=>{if(kind==='all'||kind==='product')load();});
+ box.addEventListener('crm-product-added',()=>{if(box.open&&(kind==='all'||kind==='product'))load();});
  const noteForm = me.can.call ? h('form',{class:'bar crm-shared-note'},h('textarea',{rows:2,maxlength:4000,required:true,'aria-label':'Note au dossier',placeholder:'Note au dossier'}),h('button',{class:'primary',type:'submit'},'Ajouter une note'),h('span',{role:'status'})) : null;
  if(noteForm) noteForm.onsubmit=async e=>{
   e.preventDefault();
@@ -215,9 +214,11 @@ function chronology(pid){
   } catch(error){feedback.textContent=error.message;}
   finally{button.disabled=false;}
  };
- box.append(h('h3',{},'Chronologie du client'));
+ box.append(h('summary',{},'Chronologie du client'));
  if(noteForm)box.append(noteForm);
- box.append(filters,message,items,more);setTimeout(()=>load(),0);return box;
+ box.append(filters,message,items,more);
+ box.addEventListener('toggle',()=>{if(box.open)load();});
+ return box;
 }
 function appointmentEditor(pid,appointment=null,after=()=>{}){
  const zone=me.prefs?.tz||'Africa/Algiers';const local=t=>{const parts=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(t*1000));return parts.replace(' ','T');};
@@ -544,11 +545,6 @@ function answeredInbound(row){
  if([...dirtyChecks.values()].some(v=>v.check())||root.querySelector('.crm-new-client'))return;
  if(row.prospect_id){callBusy={pid:String(row.prospect_id),callId:row.call_id,until:Date.now()+20*60000};detail(row.prospect_id);}
  else if(!row.known&&me.can.create&&/^\+?\d{6,20}$/.test(row.phone||''))addForm({phone:row.phone},'Appel entrant d’un numéro inconnu : complétez la fiche puis enregistrez.','appel',row.call_id);
-}
-function yeastarHistory(pid){
- const box=h('details',{class:'card'}),body=h('div');box.append(h('summary',{},'Journal technique Yeastar'),body);
- const load=async()=>{try{const rows=await api('/prospects/'+pid+'/yeastar');body.replaceChildren(...(rows.length?rows.map(r=>h('p',{},fmt(Number(r.created_at))+' · '+(r.direction==='inbound'?'Entrant':'Sortant')+' · '+pbxState(r.state))):[h('p',{class:'muted'},'Aucun événement Yeastar enregistré.')]));}catch(e){body.textContent=e.message;}};
- box.addEventListener('toggle',()=>{if(box.open)load();});return box;
 }
 function yeastarRecordingsCard(pid=null){
  const box=h('details',{class:'card crm-yeastar-recordings'}),body=h('div'),message=h('p',{role:'status'});
@@ -1285,7 +1281,8 @@ async function detail(id) {
         waCanSend()&&!me.can.mask ? prospectProductsCard(id,me.can.call||me.can.assign) : '',
         waOf(p) ? waOnProspect(id,p) : '',
         d.recordings && d.recordings.length ? h('section', {class:'card'}, h('h3', {}, 'Enregistrements'), d.recordings.map(recRow)) : '',
-        chronology(id)),
+        chronology(id),
+        me.can.assign||me.can.call ? yeastarRecordingsCard(id) : ''),
       h('div', {class:'crm-col-side'}, asg ? h('label', {class:'card crm-assign'}, h('span', {class:'muted'}, 'Commercial'), asg) : '', info,
         me.can.delete ? h('button', {class:'crm-danger-link', onclick: async () => { if (confirm('Supprimer ce prospect ? Ses pièces jointes seront conservées dans Pièces reçues.')) { await api('/prospects/' + id + '/delete', {method:'POST'}); go('tous'); } }}, 'Supprimer ce client') : '')));
   clientWorkspace(p,info,form,note,reason,cb,()=>sel,save);

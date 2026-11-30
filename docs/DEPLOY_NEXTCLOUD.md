@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.58.42 / EasyCrm 1.9.3** replient la Chronologie du client par défaut. Call CRM retire le Journal technique Yeastar de la fiche. Aucune migration ni mise à jour de wa-nextcloud.
+
 **Call CRM 0.58.41 / EasyCrm 1.9.2** complètent le produit demandé sur une fiche existante lors de l’import de prospects, si le champ est vide et la valeur importée reconnue. Aucune migration ni mise à jour de wa-nextcloud.
 
 **Call CRM 0.58.40** ajoute le réglage Publié par produit dans Administration → Produits · Publication et import. Seuls les administrateurs peuvent le modifier. Les produits déjà importés sont publiés par défaut et aucun réimport ni changement du service WhatsApp n’est nécessaire pour utiliser le réglage.
