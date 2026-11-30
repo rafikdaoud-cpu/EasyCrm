@@ -91,5 +91,5 @@ test('demande de documents : WhatsApp de l’entreprise avec le modèle à bouto
  assert.match(sent[1][1].text,/^Bonjour Karim,/);
  assert.equal(sent[1][1].text.split('\n').at(-1),url);
  assert.match(document.body.textContent,/message libre/);
- assert.ok([...document.querySelectorAll('a')].some(a=>a.textContent==='WhatsApp du téléphone'),'lien wa.me conservé');
+ assert.ok(!document.querySelector('a[href*="wa.me"]'),'l’envoi WhatsApp utilise uniquement le CRM');
 });

@@ -4,6 +4,8 @@ use OCA\CallCrm\AppInfo\Application;
 use OCA\CallCrm\Service\Access;
 use OCA\CallCrm\Service\ClientActivity;
 use OCA\CallCrm\Service\Store;
+use OCA\CallCrm\Service\WaChatbot;
+use OCP\Server;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
@@ -31,6 +33,20 @@ class ActivityController extends Controller {
   if (!is_string($kind)||!is_string($cursor)||strlen($cursor)>256) return $this->error('Page invalide',400);
   try { return new JSONResponse($this->activity->timeline($id,$kind,$cursor)); }
   catch (\InvalidArgumentException $e) { return $this->error($e->getMessage(),400); }
+ }
+ #[NoAdminRequired]
+ public function addProduct(int $id): JSONResponse {
+  if (!$this->access->can('view') || $this->access->can('mask') ||
+      (!$this->access->can('call') && !$this->access->can('assign'))) return $this->error('Accès refusé',403);
+  $shared = $this->access->role()==='commercial' && $this->store->get($id)
+   && $this->store->hasSharedAccess($id,$this->access->uid());
+  if (!$this->visible($id) && !$shared) return $this->error('Dossier introuvable',404);
+  $key = $this->request->getParam('key');
+  if (!is_string($key) || !preg_match('/^[a-f0-9]{64}$/D',$key)) return $this->error('Produit invalide.',400);
+  $product = Server::get(WaChatbot::class)->findProduct($key);
+  if (!$product) return $this->error('Le catalogue a changé. Relancez la recherche du produit.',409);
+  $this->activity->addProduct($id,$this->access->uid(),$product);
+  return new JSONResponse(['ok'=>true]);
  }
  #[NoAdminRequired]
  public function appointments(int $id): JSONResponse {

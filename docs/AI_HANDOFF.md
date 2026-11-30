@@ -538,3 +538,15 @@ Dossiers clients → À rappeler permet de sélectionner un statut configuré po
 ## Call CRM 0.58.37 · Vocaux WhatsApp
 
 Dans une conversation WhatsApp où la réponse libre est autorisée, le bouton Micro permet d’enregistrer jusqu’à deux minutes, de réécouter, d’annuler ou d’envoyer un vocal. Le microphone est arrêté à la fermeture de la conversation. Call CRM applique les droits de réponse, la fenêtre WhatsApp de 24 h, la limite de 16 Mio et l’analyse ClamAV. Les pièces jointes PDF et photo gardent leurs règles. Le service convertit Ogg, WebM ou MP4 en Ogg/Opus avec FFmpeg et transmet un message vocal à Meta. Il copie le vocal dans la conversation pour la réécoute. Si le message a été envoyé et que la copie échoue, la conversation indique malgré tout l’envoi. Déployer Call CRM et wa-nextcloud ensemble. Aucun changement de schéma Nextcloud.
+
+## Call CRM 0.58.38 · Produits et import des mensualités
+
+Les commerciaux, superviseurs et administrateurs accèdent à Produits depuis le menu et depuis une fiche client. Recherche par produit, marque ou référence et filtre par famille. Le tableau et son API présentent uniquement les mensualités indicatives à 12, 24, 36, 48 et 60 mois, avec les identifiants des produits. Les prix d’achat, de vente et les marges ne sont ni importés ni exposés.
+
+Administration → Produits · Importer les mensualités accepte le classeur CSM complet avec ses feuilles Produits et Motos, ou le modèle des mensualités. Après l’aperçu, l’administrateur publie le listing. Cela remplace le listing Produits et celui utilisé par le chatbot, en conservant les autres réglages. L’import regroupe les motos par désignation de modèle en ignorant le préfixe « Motocycle modèle » et la casse. Il conserve les variantes distinctes. Des mensualités contradictoires pour un même modèle bloquent la publication. Le listing fourni donne 809 lignes après préparation, dont 19 modèles et variantes de motos. Le classeur est importé dans l’instance et ne fait pas partie du dépôt Git.
+
+Le contrôle de publication accepte la réponse intégrée Prix qui renvoie au site officiel. Tests sur le classeur source, le fichier assaini et une instance Nextcloud locale. Aucune migration et aucun changement de wa-nextcloud.
+
+La fiche client comporte une recherche de produits et un bouton d’ajout. L’ajout conserve une copie des mensualités affichées, avec auteur et date, dans la chronologie. Le serveur vérifie le produit dans le listing publié et les droits sur la fiche. Un produit ajoutable à un dossier est enregistré une seule fois pour les mêmes mensualités. Les montants d’une fiche restent consultables après remplacement du listing.
+
+Les boutons WhatsApp de la fiche et les autres raccourcis de contact ouvrent la conversation dans Call CRM. Si aucune conversation n’existe, Call CRM ouvre le formulaire d’envoi en utilisant le numéro d’entreprise et les modèles approuvés. Les raccourcis vers WhatsApp personnel ont été retirés de ces parcours.

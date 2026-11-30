@@ -39,6 +39,22 @@ class WaChatbot {
 		return array_replace_recursive(['texts'=>self::TEXTS,'catalog'=>[],'listing'=>[],'faq'=>[],'replies'=>$this->defaultReplies()],is_array($raw) ? $raw : []);
 	}
 
+	public static function publicProduct(array $row): array {
+		$fields = ['reference','designation','brand','family','m12','m24','m36','m48','m60'];
+		$product = [];
+		foreach ($fields as $key) $product[$key] = (string)($row[$key] ?? '');
+		if (!array_filter(array_slice($product,4))) return [];
+		return ['key'=>hash('sha256',json_encode($product,JSON_THROW_ON_ERROR))] + $product;
+	}
+
+	public function findProduct(string $key): ?array {
+		foreach ($this->get()['listing'] as $row) {
+			$product = self::publicProduct($row);
+			if (($product['key'] ?? null)===$key) return $product;
+		}
+		return null;
+	}
+
 	public function save(array $draft): array {
 		$texts = $draft['texts'] ?? [];
 		$clean = ['texts'=>['welcome'=>self::text($texts['welcome'] ?? null,900,'Accueil')]];
@@ -90,7 +106,7 @@ class WaChatbot {
 		foreach ($this->defaultReplies() as $key=>$defaults) {
 			foreach (['fr','ar'] as $lang) {
 				$text = self::text($replies[$key][$lang] ?? $defaults[$lang],900,$defaults['label'].' · '.$lang);
-				if ($key !== 'website' && preg_match('~https?://|www\.|eshop\.csmtaksit\.dz~i',$text)) {
+				if (!in_array($key,['website','prices'],true) && preg_match('~https?://|www\.|eshop\.csmtaksit\.dz~i',$text)) {
 					throw new \InvalidArgumentException($defaults['label'].' · les réponses doivent rester dans WhatsApp.');
 				}
 				if ($text !== $defaults[$lang]) $clean['replies'][$key][$lang] = $text;

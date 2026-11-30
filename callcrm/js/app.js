@@ -183,11 +183,12 @@ function chronology(pid){
  const box=h('div',{class:'card crm-chronology'}),items=h('div'),message=h('p',{class:'muted'});let kind='all',cursor='',sequence=0;
  setTimeout(()=>{if(box.isConnected){box.after(yeastarHistory(pid));if(me.can.assign||me.can.call)box.after(yeastarRecordingsCard(pid));}},0);
  const more=h('button',{onclick:()=>load(true)},'Afficher les événements précédents');
- const title={call:'Appel',note:'Note',edit:'Fiche modifiée',share:'Accès accordé après un appel entrant',sim:'Simulation enregistrée',assign:'Affectation modifiée',appointment:'Rendez-vous',documents:'Documents client',sms:'SMS envoyé'};
+ const title={call:'Appel',note:'Note',edit:'Fiche modifiée',share:'Accès accordé après un appel entrant',sim:'Simulation enregistrée',assign:'Affectation modifiée',appointment:'Rendez-vous',documents:'Documents client',sms:'SMS envoyé',product:'Produit ajouté'};
  const render=e=>{const b=e.body||{};let body;
   if(e.kind==='call')body=[h('strong',{},ST[b.result]||b.result),b.reason?h('p',{},'Motif : '+b.reason):'',b.note?h('p',{},b.note):'',b.callback_at?h('small',{},'Rappel : '+fmt(b.callback_at)):'',e.recording?h('div',{class:'crm-event-audio'},h('audio',{controls:true,preload:'none',src:API+'/yeastar/recordings/'+e.recording.id+'/audio','aria-label':'Écouter l’appel'}),h('small',{class:'muted'},'Enregistrement · '+e.recording.talk+' s de conversation')):''];
   else if(e.kind==='assign')body=[b.from+' → '+b.to];
   else if(e.kind==='sim')body=[h('strong',{},Math.round(b.total||0).toLocaleString('fr-FR')+' DA'),h('p',{},[b.in?.model,b.in?.w&&b.in?.l?b.in.w+' × '+b.in.l+' m':''].filter(Boolean).join(' · '))];
+  else if(e.kind==='product')body=[h('strong',{},b.designation||b.reference||'Produit'),h('p',{},productPayments(b))];
   else if(e.kind==='appointment')body=[h('strong',{},b.title),h('p',{},fmt(b.starts_at)+' · '+({open:'Prévu',done:'Terminé',cancelled:'Annulé'}[b.state]||'')),b.notes||''];
   else if(e.kind==='documents')body=[b.action==='received'?'Le client a terminé l’envoi : '+b.count+' document(s)'+(b.folder?' · '+b.folder:''):b.action==='started'?'Le client a commencé à envoyer ses documents (livrés au fur et à mesure)':'Lien envoyé au client : '+b.count+' document(s) demandé(s)'+(b.expires_at?', valable jusqu’au '+fmt(b.expires_at):'')];
   else if(e.kind==='sms')body=[h('p',{class:'crm-sms-text'},b.text||''),h('small',{class:b.ok?'muted':'err'},(b.ok?'Envoyé':'Échec : '+(b.error||'refusé'))+(b.segments?' · '+b.segments+' SMS':'')+(b.batch?' · envoi groupé':''))];
@@ -200,7 +201,8 @@ function chronology(pid){
   try{const r=await api('/prospects/'+pid+'/timeline?'+new URLSearchParams({kind,cursor:append?cursor:''}));if(request!==sequence)return;if(!box.isConnected)return;
    if(!append)items.replaceChildren();items.append(...r.rows.map(render));cursor=r.cursor;more.hidden=!r.has_more;message.textContent=items.children.length?'':'Aucun événement pour ce filtre.';
   }catch(e){if(request===sequence)message.textContent=e.message;}finally{if(request===sequence)more.disabled=false;}}
- const filters=h('div',{class:'bar crm-timeline-filters'},[['all','Tout'],['call','Appels'],['note','Notes'],['edit','Modifications'],['share','Accès partagés'],['sim','Simulations'],['assign','Affectations'],['appointment','Rendez-vous'],...(me.sms?.enabled?[['sms','SMS']]:[])].map(([key,label])=>h('button',{class:key==='all'?'on':'',onclick:e=>{kind=key;filters.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===e.currentTarget));load();}},label)));
+ const filters=h('div',{class:'bar crm-timeline-filters'},[['all','Tout'],['call','Appels'],['note','Notes'],['edit','Modifications'],['share','Accès partagés'],['sim','Simulations'],['assign','Affectations'],['appointment','Rendez-vous'],['product','Produits'],...(me.sms?.enabled?[['sms','SMS']]:[])].map(([key,label])=>h('button',{class:key==='all'?'on':'',onclick:e=>{kind=key;filters.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===e.currentTarget));load();}},label)));
+ box.addEventListener('crm-product-added',()=>{if(kind==='all'||kind==='product')load();});
  const noteForm = me.can.call ? h('form',{class:'bar crm-shared-note'},h('textarea',{rows:2,maxlength:4000,required:true,'aria-label':'Note au dossier',placeholder:'Note au dossier'}),h('button',{class:'primary',type:'submit'},'Ajouter une note'),h('span',{role:'status'})) : null;
  if(noteForm) noteForm.onsubmit=async e=>{
   e.preventDefault();
@@ -235,7 +237,7 @@ function clientWorkspace(p,info,form,note,reason,cb,getResult,saveCall){
  info.addEventListener('crm-saved',saved);
  const wrap=h('details',{class:'card crm-client-info'},h('summary',{},'Informations du client'));info.classList.remove('card');info.replaceWith(wrap);wrap.append(info);if(window.innerWidth>760)wrap.open=true;
  const columns=root.querySelector('.cols');if(columns){columns.classList.add('crm-client-columns');columns.children[1].append(collectCard(p),documentsCard(p.id));}
- const footer=h('div',{class:'crm-client-footer'},p.phone&&me.can.call?h('a',{class:'footer-call',href:'tel:'+p.phone},'☎ Appeler'):'',p.phone&&me.can.call?h('a',{class:'footer-wa',href:'https://wa.me/'+waOf(p),target:'_blank',rel:'noopener noreferrer'},'WhatsApp'):'',p.phone&&me.sms?.enabled?h('button',{class:'footer-sms',onclick:()=>clientSms(p)},'✉ SMS'):'',me.can.call?h('button',{class:'footer-guide',onclick:()=>outboundGuide(p)},'📋 Guide'):'',me.can.call?h('button',{class:'primary',onclick:()=>{if(getResult())saveCall();else{wrap.open=true;info.querySelector('button')?.click();}}},'Enregistrer'):'');root.querySelector('.crm-page')?.append(footer);
+ const footer=h('div',{class:'crm-client-footer'},p.phone&&me.can.call?h('a',{class:'footer-call',href:'tel:'+p.phone},'☎ Appeler'):'',waCanContact(p)?h('button',{type:'button',class:'footer-wa',onclick:()=>openCrmWhatsApp(p)},'WhatsApp'):'',p.phone&&me.sms?.enabled?h('button',{class:'footer-sms',onclick:()=>clientSms(p)},'✉ SMS'):'',me.can.call?h('button',{class:'footer-guide',onclick:()=>outboundGuide(p)},'📋 Guide'):'',me.can.call?h('button',{class:'primary',onclick:()=>{if(getResult())saveCall();else{wrap.open=true;info.querySelector('button')?.click();}}},'Enregistrer'):'');root.querySelector('.crm-page')?.append(footer);
 }
 function agenda(){
  let period='today',offset=0,sequence=0;const box=h('div'),rows=h('div'),counts=h('div',{class:'team-kpis'}),msg=h('p',{class:'muted'}),search=h('input',{type:'search',placeholder:'Rechercher un client…','aria-label':'Rechercher un client'}),type=h('select',{'aria-label':'Type'},h('option',{value:'all'},'Tous les types'),h('option',{value:'callback'},'Rappels'),h('option',{value:'appointment'},'Rendez-vous'));
@@ -370,7 +372,7 @@ function collectCard(p){
    try{await api('/wa/prospect/'+p.id+'/send',{method:'POST',body:{template:'csm_demande_documents',language:'fr',values:{body:{1:n+' jour'+(n>1?'s':''),2:arabicDays(n)},button:{1:token}}}});
     out.textContent='✔ WhatsApp envoyé avec le bouton « Documents / الوثائق ».';b.textContent='WhatsApp envoyé';alsoMail();}
    catch(x){try{await api('/wa/prospect/'+p.id+'/send',{method:'POST',body:{text}});out.textContent='✔ WhatsApp envoyé (message libre, le client a écrit récemment).';b.textContent='WhatsApp envoyé';alsoMail();}
-    catch(y){out.textContent='WhatsApp de l’entreprise : '+x.message+' Utilisez le SMS, ou « WhatsApp du téléphone ».';b.disabled=false;}}}},'Envoyer par WhatsApp'):'';
+    catch(y){out.textContent='WhatsApp de l’entreprise : '+x.message+' Utilisez le SMS ou l’e-mail si disponible.';b.disabled=false;}}}},'Envoyer par WhatsApp'):'';
   const smsBtn=p.phone&&me.sms?.enabled?h('button',{class:'primary',onclick:async e=>{const b=e.currentTarget;b.disabled=true;out.textContent='Envoi du SMS…';
    try{const r=await api('/prospects/'+p.id+'/sms',{method:'POST',body:{text}});out.textContent='✔ SMS envoyé au '+p.phone+' ('+r.segments+' SMS).';b.textContent='SMS envoyé';alsoMail();}
    catch(x){out.textContent=x.message;b.disabled=false;}}},'✉ Envoyer par SMS'):'';
@@ -378,7 +380,6 @@ function collectCard(p){
    h('pre',{class:'crm-collect-message','aria-label':'Message envoyé au client'},text),
    h('small',{class:'muted'},c.chars+' caractères · '+c.segments+' SMS'+(c.segments>5?' · trop long pour un SMS, utilisez WhatsApp':'')),
    h('div',{class:'bar'},smsBtn,waBtn,
-    p.phone?h('a',{class:'crm-agenda-call',href:'https://wa.me/'+waOf(p)+'?text='+encodeURIComponent(text),target:'_blank',rel:'noopener noreferrer'},'WhatsApp du téléphone'):'',
     p.phone&&!me.sms?.enabled?h('a',{class:'crm-agenda-call',href:'sms:'+p.phone+'?body='+encodeURIComponent(text)},'SMS depuis le téléphone'):'',
     p.email?h('button',{type:'button',onclick:()=>{mailed=false;alsoMail();}},'Envoyer par e-mail'):''),
    out,mailOut,p.email?h('small',{class:'muted'},'E-mail du client connu ('+p.email+') : le message lui est aussi envoyé par e-mail avec le SMS ou le WhatsApp.'):'',field,
@@ -857,6 +858,7 @@ function nav() {
   if (me.role === 'commercial') t.push(['journee','Ma journée']);
   t.push(['agenda','Agenda'],['neglected','À relancer'],['search','Recherche']);
   t.push(['dossiers','Dossiers Clients']);
+  if (['admin','superviseur','commercial'].includes(me.role)) t.push(['produits','Produits']);
   t.push(['wa','WhatsApp']);
   t.push(['sim','Simulateur']);
   t.push(['stats',me.can.all ? 'Statistiques' : 'Mes statistiques']);
@@ -865,7 +867,7 @@ function nav() {
   if (me.can.quality || me.can.quality_scope) t.push(['qualite','Qualité']);
   if (me.can.quality_mine) t.push(['evaluations','Mes évaluations']);
   if (['admin','superviseur'].includes(me.role)) t.push(['manques','Appels manqués'],['commerciaux','Commerciaux'],['documents','Pièces reçues'],['enregistrements','Enregistrements'],['annonce','Annonce']);
-  const SEC = {pilotage:'Pilotage',qualite:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
+  const SEC = {pilotage:'Pilotage',qualite:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
   const items = []; let last = '';
   for (const [key, label] of t) { const sec = SEC[key] || 'Outils'; if (sec !== last) { items.push(h('div', {class:'crm-nav-sec'}, sec)); last = sec; }
     items.push(h('button', {class:(key === 'dossiers' ? inDossiers : tab === key) ? 'on' : '', 'data-k':key,
@@ -879,7 +881,7 @@ function nav() {
       h('span', {}, h('strong', {}, who), h('small', {class:'muted'}, role))),
     h('div', {class:'crm-credit muted'}, 'By Rafik DAOUD'));
 }
-function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
+function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='produits'){show(h('h2',{},'Produits'),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
 /** Onglets des états de dossiers (au-dessus de la liste). */
 function dossierTabs() {
   const states = TABS.slice(); if (me.can.all) states.push(['tous','Tous']);
@@ -1105,7 +1107,7 @@ function row(r, onSel) {
     h('div', {class:'cell cell-src'}, srcBadge(r) || '—'),
     h('div', {class:'cell cell-act'},
       tel ? h('a', {class:'crm-row-btn call', href:'tel:' + r.phone, title:'Appeler ' + r.phone, 'aria-label':'Appeler ' + nm(r)}, '☎') : '',
-      tel ? h('a', {class:'crm-row-btn wa', href:'https://wa.me/' + waOf(r), target:'_blank', rel:'noopener noreferrer', title:'WhatsApp', 'aria-label':'WhatsApp ' + nm(r)}, '💬') : ''));
+      tel ? h('button', {type:'button',class:'crm-row-btn wa',onclick:e=>{e.stopPropagation();openCrmWhatsApp(r,()=>go(tab));},title:'WhatsApp dans le CRM','aria-label':'WhatsApp ' + nm(r)}, '💬') : ''));
 }
 /** En-tête du tableau ; avec onSort, les titres trient la liste (2e clic : ordre inverse). */
 function rowHead(withCk, onSort) {
@@ -1265,8 +1267,9 @@ async function detail(id) {
     h('div', {class:'crm-hero-main'}, h('div', {class:'crm-hero-title'}, h('h2', {}, nm(p)), badge(p.status)), h('div', {class:'crm-meta'}, ...meta)),
     h('div', {class:'crm-hero-actions'},
       h('button', {type:'button', class:'sim-open crm-btn-ghost', onclick: () => openSim(p)}, '🧮 Simulateur'),
+      waCanSend() ? h('button',{type:'button',class:'crm-btn-ghost',onclick:()=>document.querySelector('[data-client-products] input')?.focus()},'Produits') : '',
       p.phone && me.sms?.enabled ? h('button', {type:'button', class:'crm-btn-ghost crm-btn-sms', onclick: () => clientSms(p)}, '✉ SMS') : '',
-      p.phone && me.can.call ? h('a', {class:'crm-btn crm-btn-wa', target:'_blank', rel:'noopener noreferrer', href:'https://wa.me/' + waOf(p)}, 'WhatsApp') : '',
+      waCanContact(p) ? h('button',{type:'button',class:'crm-btn crm-btn-wa',onclick:()=>openCrmWhatsApp(p)},'WhatsApp') : '',
       p.phone && me.can.call ? h('a', {class:'crm-btn crm-btn-primary call', href:'tel:' + p.phone}, '☎ Appeler') : ''));
   const outcome = me.can.call ? h('section', {class:'card crm-outcome'},
       h('div', {class:'crm-card-head'}, h('h3', {}, 'Résultat de l’appel'), h('span', {class:'muted crm-kbd-hint'}, 'Touches 1 à ' + Math.min(RES.length, 9))),
@@ -1279,7 +1282,8 @@ async function detail(id) {
       h('div', {class:'crm-col-main'},
         outcome,
         attemptsBox(d.calls.filter(c => Number(c.created_at) >= Number(p.reset_at || 0))),
-        p.phone ? waOnProspect(id, p) : '',
+        waCanSend()&&!me.can.mask ? prospectProductsCard(id,me.can.call||me.can.assign) : '',
+        waOf(p) ? waOnProspect(id,p) : '',
         d.recordings && d.recordings.length ? h('section', {class:'card'}, h('h3', {}, 'Enregistrements'), d.recordings.map(recRow)) : '',
         chronology(id)),
       h('div', {class:'crm-col-side'}, asg ? h('label', {class:'card crm-assign'}, h('span', {class:'muted'}, 'Commercial'), asg) : '', info,
@@ -2886,6 +2890,190 @@ function wallSettingsCard() {
       h('button',{type:'button',onclick:()=>{if(confirm('Désactiver le lien de l’écran du plateau ?'))send({disable:1});}},'Désactiver le lien')));
 }
 
+function productPayments(row){
+  const money=new Intl.NumberFormat('fr-DZ',{maximumFractionDigits:2});
+  return [12,24,36,48,60].filter(month=>row['m'+month])
+    .map(month=>month+' mois · '+money.format(Number(row['m'+month]))+' DA').join(' | ');
+}
+
+function productsCard({onAdd,searchRequired=false}={}){
+
+  const search=h('input',{type:'search',placeholder:'Rechercher un modèle ou une référence…','aria-label':'Rechercher un produit'});
+  const family=h('select',{'aria-label':'Famille de produit'},h('option',{value:''},'Toutes les familles'));
+  const content=h('div',{class:'crm-table-wrap'}), status=h('p',{class:'muted',role:'status'});
+  const pagination=h('div',{class:'bar'});
+  const columns=[['reference','Référence'],['designation','Produit'],['brand','Marque'],['family','Famille'],
+    [12,'12 mois'],[24,'24 mois'],[36,'36 mois'],[48,'48 mois'],[60,'60 mois']];
+  const money=new Intl.NumberFormat('fr-DZ',{maximumFractionDigits:2});
+  let offset=0,sequence=0,timer;
+  async function load(){
+    const request=++sequence;
+    if(searchRequired && !search.value.trim() && !family.value){
+      status.textContent='Tapez un nom ou une référence pour afficher les mensualités.';
+      content.replaceChildren();pagination.replaceChildren();return;
+    }
+    status.textContent='Chargement…';pagination.replaceChildren();
+    try{
+      const data=await api('/wa/products?'+new URLSearchParams({q:search.value,family:family.value,offset}));
+      if(request!==sequence)return;
+      const selected=family.value;
+      family.replaceChildren(h('option',{value:''},'Toutes les familles'),...data.families.map(name=>h('option',{value:name},name)));
+      family.value=selected;
+      status.textContent=data.total ? (offset+1)+'–'+(offset+data.rows.length)+' sur '+data.total+' produit(s)' :
+        'Aucun produit. Vérifiez les filtres ou la publication du catalogue.';
+      content.replaceChildren(data.rows.length?h('table',{class:'t'},
+        h('thead',{},h('tr',{},columns.map(([,label])=>h('th',{scope:'col'},label)),onAdd?h('th',{scope:'col'},'Action'):'')),
+        h('tbody',{},data.rows.map(row=>{
+          const cells=columns.map(([key])=>h('td',typeof key==='number'?{class:'crm-num'}:{},
+            typeof key==='number'?(row['m'+key]?money.format(Number(row['m'+key]))+' DA':'—'):(row[key]||'—')));
+          if(onAdd){
+            const add=h('button',{type:'button',onclick:async()=>{
+              add.disabled=true;
+              try{await onAdd(row);add.textContent='Ajouté';}
+              catch(error){status.textContent=error.message;add.disabled=false;}
+            }},'Ajouter à la fiche');
+            cells.push(h('td',{},add));
+          }
+          return h('tr',{},cells);
+        }))):'');
+      if(data.total>50)pagination.replaceChildren(
+        h('button',{type:'button',disabled:offset===0,onclick:()=>{offset=Math.max(0,offset-50);load();}},'Précédent'),
+        h('button',{type:'button',disabled:offset+data.rows.length>=data.total,onclick:()=>{offset+=50;load();}},'Suivant'));
+    }catch(error){if(request===sequence){status.textContent=error.message;content.replaceChildren();}}
+  }
+  const reset=()=>{clearTimeout(timer);offset=0;load();};
+  search.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(reset,250);});
+  family.addEventListener('change',reset);
+  load();
+  return h('section',{class:'card'},h('div',{class:'bar'},search,family),
+    h('p',{class:'muted'},'Mensualités indicatives en DA. Le montant peut varier selon le dossier.'),status,content,pagination);
+}
+
+function prospectProductsCard(pid,canAdd){
+  const items=h('ul'),message=h('p',{class:'muted',role:'status'});
+  const more=h('button',{type:'button',hidden:true,onclick:()=>load(true)},'Afficher les précédents');
+  let cursor='',sequence=0;
+  async function load(append=false){
+    const current=++sequence;
+    try{
+      const data=await api('/prospects/'+pid+'/timeline?'+new URLSearchParams({kind:'product',cursor:append?cursor:''}));
+      if(current!==sequence)return;
+      if(!append)items.replaceChildren();
+      items.append(...data.rows.map(event=>h('li',{},h('strong',{},event.body.designation),
+        h('p',{},productPayments(event.body)),h('small',{class:'muted'},event.author+' · '+fmt(event.created_at)))));
+      cursor=data.cursor;more.hidden=!data.has_more;
+      message.textContent=items.children.length?'':'Aucun produit ajouté à cette fiche.';
+    }catch(error){if(current===sequence)message.textContent=error.message;}
+  }
+  const add=async row=>{
+    await api('/prospects/'+pid+'/products',{method:'POST',body:{key:row.key}});
+    load();
+    root.querySelector('.cols[data-pid="'+pid+'"] .crm-chronology')?.dispatchEvent(new Event('crm-product-added'));
+  };
+  load();
+  return h('section',{class:'card','data-client-products':true},h('h3',{},'Produits de la fiche'),
+    items,message,more,productsCard({onAdd:canAdd?add:null,searchRequired:true}));
+}
+
+const productImportHeaders=['Fournisseur','Marque','Famille de Produit','Référence Article','Désignation Article',
+  '12 Mois','24 Mois','36 Mois','48 Mois','60 Mois'];
+
+function readProductListing(book,xlsx){
+  const normal=value=>String(value??'').trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ');
+  const months=[12,24,36,48,60], listing=[], motorcycles=new Map();
+  const cell=(row,key)=>String(row[key]??'').trim().replace(/\s+/g,' ');
+  let found=false;
+  for(const name of book.SheetNames){
+    const rows=xlsx.utils.sheet_to_json(book.Sheets[name],{header:1,raw:true,defval:'',blankrows:false});
+    const headerIndex=rows.findIndex(row=>{
+      const keys=row.map(normal);
+      return keys.includes('reference article') && keys.includes('designation article') ||
+        keys.includes('ref. chassis (stock)') && keys.includes('designation stock');
+    });
+    if(headerIndex<0)continue;
+    found=true;
+    const fields=rows[headerIndex].map(normal);
+    const moto=fields.includes('designation stock');
+    const model=fields.indexOf(moto?'designation stock':'designation article');
+    const reference=fields.indexOf(moto?'ref. chassis (stock)':'reference article');
+    const monthColumns=months.map(n=>fields.findIndex(label=>label===String(n)||label===n+' mois'));
+    if(monthColumns.some(index=>index<0))throw new Error(name+' · Les cinq colonnes de mensualités sont obligatoires.');
+    for(const [line,row] of rows.slice(headerIndex+1).entries()){
+      const values=monthColumns.map(index=>{
+        const raw=cell(row,index);
+        if(raw===''||raw==='—'||raw==='-')return '';
+        const value=Number(raw.replace(/\s/g,'').replace(',','.'));
+        if(!Number.isFinite(value)||value<0)throw new Error(name+' · Mensualité invalide, ligne '+(headerIndex+line+2)+'.');
+        return value>0?value.toFixed(2):'';
+      });
+      if(!values.some(Boolean))continue;
+      const designation=moto?cell(row,model).replace(/^motocycle(?:\s+mod[èe]le)?\s+/i,''):cell(row,model);
+      const ref=moto?designation:cell(row,reference);
+      if(!ref||!designation)throw new Error(name+' · Référence ou désignation absente, ligne '+(headerIndex+line+2)+'.');
+      const item={supplier:'',brand:moto?'':cell(row,fields.indexOf('marque')),
+        family:moto?'Motos':cell(row,fields.indexOf('famille de produit')),reference:ref,designation};
+      months.forEach((month,index)=>{item['m'+month]=values[index];});
+      if(moto){
+        const key=normal(designation);
+        if(motorcycles.has(key)){
+          if(months.some(month=>motorcycles.get(key)['m'+month]!==item['m'+month])){
+            throw new Error('Mensualités différentes pour le modèle moto '+designation+'. Vérifiez le fichier.');
+          }
+          continue;
+        }
+        motorcycles.set(key,item);
+      }else listing.push(item);
+    }
+  }
+  if(!found)throw new Error('Aucun onglet de listing reconnu. Utilisez le classeur d’origine ou le modèle Excel.');
+  listing.push(...motorcycles.values());
+  if(!listing.length||listing.length>1500)throw new Error('Le listing doit contenir de 1 à 1 500 lignes avec mensualités.');
+  return listing;
+}
+
+function productsSettingsCard(){
+  const file=h('input',{type:'file',accept:'.xlsx','aria-label':'Classeur des mensualités'});
+  const message=h('p',{class:'muted',role:'status'}), preview=h('div',{class:'crm-table-wrap'});
+  let draft=[];
+  const template=h('button',{type:'button',onclick:()=>{
+    const xlsx=window.XLSX;
+    if(!xlsx){message.textContent='Lecteur Excel indisponible.';return;}
+    const book=xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(book,xlsx.utils.aoa_to_sheet([productImportHeaders]),'Listing Prix & Stock CSM');
+    xlsx.writeFile(book,'modele-mensualites-csm.xlsx');
+  }},'Télécharger le modèle');
+  const save=h('button',{type:'button',class:'primary',disabled:true,onclick:async()=>{
+    save.disabled=true;file.disabled=true;
+    try{
+      const result=await api('/wa/products/import',{method:'POST',body:{listing:draft}});
+      message.textContent=result.count+' ligne(s) publiée(s) dans Produits.';
+      draft=[];preview.replaceChildren();
+    }catch(error){message.textContent=error.message;}
+    finally{file.disabled=false;save.disabled=!draft.length;}
+  }},'Publier le listing');
+  file.addEventListener('change',async()=>{
+    const input=file.files[0];
+    if(!input)return;
+    file.disabled=true;save.disabled=true;draft=[];preview.replaceChildren();
+    try{
+      const xlsx=window.XLSX;
+      if(!xlsx)throw new Error('Lecteur Excel indisponible.');
+      if(input.size>1048576)throw new Error('Le classeur doit faire 1 Mo maximum.');
+      draft=readProductListing(xlsx.read(await input.arrayBuffer(),{type:'array'}),xlsx);
+      const columns=['reference','designation','m12','m24','m36','m48','m60'];
+      preview.append(h('table',{class:'t'},
+        h('thead',{},h('tr',{},['Référence','Produit','12 mois','24 mois','36 mois','48 mois','60 mois'].map(label=>h('th',{scope:'col'},label)))),
+        h('tbody',{},draft.slice(0,10).map(row=>h('tr',{},columns.map(key=>h('td',{},row[key]||'—')))))));
+      const motos=draft.filter(row=>row.family==='Motos').length;
+      message.textContent=draft.length+' ligne(s) prêtes à publier, dont '+motos+' modèles ou variantes de motos. Aperçu des 10 premières lignes.';
+    }catch(error){message.textContent=error.message;}
+    finally{file.value='';file.disabled=false;save.disabled=!draft.length;}
+  });
+  return h('details',{class:'card'},h('summary',{},'Produits · Importer les mensualités'),
+    h('p',{class:'muted'},'La publication remplace le listing Produits et les mensualités du chatbot.'),
+    h('div',{class:'bar'},template,file,save),message,preview);
+}
+
 function chatbotSettingsCard() {
   // Même en-tête que les autres cadres de l'administration (+ / −, Agrandir / Réduire, « Tout réduire ») ; contenu chargé à la première ouverture.
   const chatAction=h('span',{class:'crm-admin-panel-action'}),chatIcon=h('span',{class:'crm-admin-panel-icon','aria-hidden':'true'});
@@ -3043,6 +3231,7 @@ function admin() {
     } catch (e) { invOut.textContent = e.message; }
   };
   show(h('h2', {}, 'Administration'),
+    me.role==='admin' ? productsSettingsCard() : '',
     me.role==='admin' ? chatbotSettingsCard() : '',
     h('div', {class:'card'}, h('h3', {}, 'Groupes de commerciaux'),
       h('p', {class:'muted'}, 'Les commerciaux sont les membres du groupe des commerciaux ; chaque commercial est placé dans le groupe de son équipe, ci-dessous.'),
@@ -3291,8 +3480,7 @@ async function waConv(id, back) {
       waVoiceRecorder(body=>api('/wa/'+id+'/send',{method:'POST',body}),async()=>paint(await api('/wa/'+id))),msg)
     : h('div', {class:'card'}, h('p', {}, 'Le client n’a pas écrit depuis plus de 24 h : réponse libre impossible, mais vous pouvez envoyer un modèle approuvé.'),
         waComposer({windowOpen:false, clientName: c0.prospect_name || c0.name || '', send: body => api('/wa/' + id + '/send', {method:'POST', body}), done: async () => { paint(await api('/wa/' + id)); }}),
-        c0.phone ? h('a', {class:'big', href:'tel:' + c0.phone}, '📞 Appeler ' + c0.phone) : '',
-        c0.username ? '' : h('a', {class:'big', style:'background:#25D366;color:#fff', target:'_blank', rel:'noopener noreferrer', href:'https://wa.me/' + c0.wa_id}, '💬 Écrire depuis mon WhatsApp'));
+        c0.phone ? h('a', {class:'big', href:'tel:' + c0.phone}, '📞 Appeler ' + c0.phone) : '');
   // ---- actions superviseur ----
   const amsg = h('span', {class:'muted'});
   const actions = h('div', {class:'bar', style:'align-items:center'});
@@ -3323,6 +3511,18 @@ async function waConv(id, back) {
 }
 /** Bloc WhatsApp de la fiche prospect */
 const waCanSend = () => ['admin', 'superviseur', 'commercial'].includes(me.role);
+const waCanContact = p => waCanSend() && (me.role!=='commercial' || p.assigned_to===me.uid) && !!waOf(p);
+async function openCrmWhatsApp(p, back=()=>detail(p.id)){
+  if(!canLeave(()=>openCrmWhatsApp(p,back)))return;
+  const page=root.querySelector('.crm-page');
+  try{
+    const {conv}=await api('/wa/prospect/'+p.id);
+    if(page && !page.isConnected)return;
+    if(conv)await waConv(conv.id,back);
+    else waSendDialog(p.id,p,null);
+  }catch(error){alert(error.message);}
+}
+
 function waOnProspect(pid, p = {}) {
   const el = h('div');
   const canSend = waCanSend() && (me.role !== 'commercial' || p.assigned_to === me.uid);
@@ -3426,7 +3626,7 @@ async function checkReminders() {
       h('h3', {}, '⏰ Rappel client'),
       h('p', {}, h('strong', {}, nm(due)), ' — ' + due.phone),
       h('p', {class:'muted'}, 'Prévu : ' + fmt(Number(due.callback_at)) + (due.last_note ? ' — ' + due.last_note : '')),
-      h('a', {href:'https://wa.me/' + waOf(due), target:'_blank', rel:'noopener noreferrer', onclick: () => close(30), style:'display:block;text-align:center;padding:14px;font-size:18px;border-radius:10px;margin:10px 0;background:#25D366;color:#fff;text-decoration:none'}, '💬 WhatsApp'),
+      h('button',{type:'button',onclick:()=>{close(30);openCrmWhatsApp(due);}},'💬 WhatsApp'),
       h('a', {href:'tel:' + due.phone, onclick: () => close(30), style:'display:block;text-align:center;padding:14px;font-size:18px;border-radius:10px;margin:10px 0;background:var(--color-primary-element);color:var(--color-primary-element-text);text-decoration:none'}, '📞 Appeler'),
       h('button', {onclick: () => { close(30); detail(due.id); }}, 'Ouvrir la fiche'),
       h('button', {onclick: () => close(10)}, 'Plus tard (10 min)')));

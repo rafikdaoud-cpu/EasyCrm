@@ -183,6 +183,54 @@ class WaController extends Controller {
 	}
 
 	#[NoAdminRequired]
+	public function products(): JSONResponse {
+		if (!$this->canReply() || !$this->a->can('view')) return $this->deny();
+		$listing = Server::get(WaChatbot::class)->get()['listing'];
+		$query = mb_substr(trim((string)$this->request->getParam('q','')),0,120);
+		$family = mb_substr(trim((string)$this->request->getParam('family','')),0,120);
+		$normalize = static function(string $value): string {
+			$value = mb_strtolower($value);
+			$ascii = iconv('UTF-8','ASCII//TRANSLIT',$value);
+			return $ascii !== false && !str_contains($ascii,'?') ? strtolower($ascii) : $value;
+		};
+		$words = preg_split('/\s+/u',$normalize($query),-1,PREG_SPLIT_NO_EMPTY) ?: [];
+		$rows = [];
+		$families = [];
+		foreach ($listing as $row) {
+			$item = WaChatbot::publicProduct($row);
+			if (!$item) continue;
+			if ($item['family']!=='') $families[$item['family']] = true;
+			if ($family!=='' && $item['family']!==$family) continue;
+			$search = $normalize(implode(' ',[$item['reference'],$item['designation'],$item['brand'],$item['family']]));
+			foreach ($words as $word) if (!str_contains($search,$word)) continue 2;
+			$rows[] = $item;
+		}
+		$families = array_keys($families);
+		natcasesort($families);
+		usort($rows,static fn($a,$b)=>strnatcasecmp($a['designation'],$b['designation']) ?: strnatcasecmp($a['reference'],$b['reference']));
+		$offset = max(0,(int)$this->request->getParam('offset',0));
+		return new JSONResponse(['rows'=>array_slice($rows,$offset,50),'total'=>count($rows),'families'=>array_values($families)]);
+	}
+
+	#[NoAdminRequired]
+	public function importProducts(): JSONResponse {
+		if ($this->a->role()!=='admin') return $this->deny();
+		$rows = $this->request->getParam('listing');
+		if (!is_array($rows) || !$rows) return $this->err('Le listing doit contenir au moins un produit avec mensualité.');
+		$chatbot = Server::get(WaChatbot::class);
+		try {
+			$config = $chatbot->get();
+			$config['listing'] = $rows;
+			$saved = $chatbot->save($config);
+		} catch (\InvalidArgumentException $error) {
+			return $this->err($error->getMessage());
+		}
+		$count = count($saved['listing']);
+		$this->s->audit($this->a->uid(),'products_import',null,$count.' produits · mensualités');
+		return new JSONResponse(['count'=>$count]);
+	}
+
+	#[NoAdminRequired]
 	public function chatbot(): JSONResponse {
 		if ($this->a->role() !== 'admin') return $this->deny();
 		return new JSONResponse(Server::get(WaChatbot::class)->get());

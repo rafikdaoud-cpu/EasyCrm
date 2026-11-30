@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.58.38** ajoute Produits et son import Excel dans Administration. Après mise à jour, importer le classeur privé puis publier pour alimenter le menu Produits et le chatbot. Aucune nouvelle migration depuis 0.58.37.
+
 **Call CRM 0.58.37** ajoute les messages vocaux WhatsApp. Déployer Call CRM et le service wa-nextcloud ensemble. FFmpeg avec l’encodeur libopus doit être disponible dans le PATH du service. Les vocaux utilisent le ClamAV déjà requis pour les pièces jointes. Aucune nouvelle migration depuis 0.58.36.
 
 **Call CRM 0.58.36** ajoute le filtre de statut aux dossiers à rappeler et à relancer. Aucune nouvelle migration depuis 0.58.35.

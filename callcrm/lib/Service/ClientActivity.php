@@ -105,9 +105,29 @@ class ClientActivity {
  public function event(int $pid, string $actor, string $kind, array $body): void {
   $q=$this->db->getQueryBuilder();$q->insert('callcrm_client_events');foreach (['prospect_id'=>$pid,'user_id'=>$actor,'kind'=>$kind,'body'=>json_encode($body,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),'created_at'=>time()] as $key=>$v) $q->setValue($key,$q->createNamedParameter($v));$q->executeStatement();
  }
+ public function addProduct(int $pid,string $actor,array $product): void {
+  $this->db->beginTransaction();
+  try {
+   // Serialize additions for the same prospect so a repeated submission cannot add the same snapshot twice.
+   $q=$this->db->getQueryBuilder();
+   $q->update('callcrm_prospects')->set('id','id')
+    ->where($q->expr()->eq('id',$q->createNamedParameter($pid,IQueryBuilder::PARAM_INT)))->executeStatement();
+   $q=$this->db->getQueryBuilder();
+   $exists=$q->select('id')->from('callcrm_client_events')
+    ->where($q->expr()->eq('prospect_id',$q->createNamedParameter($pid,IQueryBuilder::PARAM_INT)))
+    ->andWhere($q->expr()->eq('kind',$q->createNamedParameter('product')))
+    ->andWhere($q->expr()->eq('body',$q->createNamedParameter(json_encode($product,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR))))
+    ->setMaxResults(1)->executeQuery()->fetchOne();
+   if (!$exists) $this->event($pid,$actor,'product',$product);
+   $this->db->commit();
+  } catch (\Throwable $error) {
+   $this->db->rollBack();
+   throw $error;
+  }
+ }
  /** Stable cursor across the three sources, including equal-second events. */
  public function timeline(int $pid, string $filter, string $cursor='', int $limit=30): array {
-  if (!in_array($filter,['all','call','note','sim','assign','appointment','sms','edit','share'],true)) throw new \InvalidArgumentException('Filtre de chronologie invalide.');
+  if (!in_array($filter,['all','call','note','sim','assign','appointment','sms','edit','share','product'],true)) throw new \InvalidArgumentException('Filtre de chronologie invalide.');
   $limit=max(1,min(100,$limit));$boundary=null;
   if ($cursor!=='') { $boundary=json_decode(base64_decode($cursor,true) ?: '',true);if (!is_array($boundary) || count($boundary)!==3 || !is_int($boundary[0]) || !is_int($boundary[1]) || !is_int($boundary[2])) throw new \InvalidArgumentException('Page de chronologie invalide.'); }
   $events=[];
