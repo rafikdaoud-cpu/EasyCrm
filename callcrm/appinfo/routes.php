@@ -146,6 +146,7 @@ return ['routes' => [
 	['name' => 'wa#templates', 'url' => '/api/wa/templates', 'verb' => 'GET'],
 	['name' => 'wa#file', 'url' => '/api/wa/file/{mid}', 'verb' => 'GET'],
 	['name' => 'wa#importProducts', 'url' => '/api/wa/products/import', 'verb' => 'POST'],
+	['name' => 'wa#setProductPublished', 'url' => '/api/wa/products/publication', 'verb' => 'POST'],
 	['name' => 'wa#products', 'url' => '/api/wa/products', 'verb' => 'GET'],
 	['name' => 'wa#chatbot', 'url' => '/api/wa/chatbot', 'verb' => 'GET'],
 	['name' => 'wa#saveChatbot', 'url' => '/api/wa/chatbot', 'verb' => 'POST'],

@@ -2901,11 +2901,12 @@ function productDetails(row){
   return details?h('p',{class:'muted'},details):'';
 }
 
-function productsCard({onAdd,searchRequired=false}={}){
+function productsCard({onAdd,searchRequired=false,manage=false}={}){
 
   const search=h('input',{type:'search',placeholder:'Rechercher un modèle, une référence ou une marque…','aria-label':'Rechercher un produit'});
   const family=h('select',{'aria-label':'Famille de produit'},h('option',{value:''},'Toutes les familles'));
   const content=h('div',{class:'crm-table-wrap'}), status=h('p',{class:'muted',role:'status'});
+  const publicationMessage=h('p',{class:'muted',role:'status'});
   const pagination=h('div',{class:'bar'});
   const columns=[['reference','Référence'],['designation','Produit'],['brand','Marque'],['family','Famille'],
     [12,'12 mois'],[24,'24 mois'],[36,'36 mois'],[48,'48 mois'],[60,'60 mois']];
@@ -2919,7 +2920,7 @@ function productsCard({onAdd,searchRequired=false}={}){
     }
     status.textContent='Chargement…';pagination.replaceChildren();
     try{
-      const data=await api('/wa/products?'+new URLSearchParams({q:search.value,family:family.value,offset}));
+      const data=await api('/wa/products?'+new URLSearchParams({q:search.value,family:family.value,offset,manage:manage?'1':'0'}));
       if(request!==sequence)return;
       const selected=family.value;
       family.replaceChildren(h('option',{value:''},'Toutes les familles'),...data.families.map(name=>h('option',{value:name},name)));
@@ -2927,11 +2928,25 @@ function productsCard({onAdd,searchRequired=false}={}){
       status.textContent=data.total ? (offset+1)+'–'+(offset+data.rows.length)+' sur '+data.total+' produit(s)' :
         'Aucun produit. Vérifiez les filtres ou la publication du catalogue.';
       content.replaceChildren(data.rows.length?h('table',{class:'t'},
-        h('thead',{},h('tr',{},columns.map(([,label])=>h('th',{scope:'col'},label)),onAdd?h('th',{scope:'col'},'Action'):'')),
+        h('thead',{},h('tr',{},columns.map(([,label])=>h('th',{scope:'col'},label)),manage?h('th',{scope:'col'},'Publié'):onAdd?h('th',{scope:'col'},'Action'):'')),
         h('tbody',{},data.rows.map(row=>{
           const cells=columns.map(([key])=>h('td',typeof key==='number'?{class:'crm-num'}:{},
             typeof key==='number'?(row['m'+key]?money.format(Number(row['m'+key]))+' DA':'—'):(row[key]||'—')));
-          if(onAdd){
+          if(manage){
+            const checkbox=h('input',{type:'checkbox',checked:row.published,'aria-label':'Publié · '+row.designation+' ('+row.reference+')'});
+            checkbox.addEventListener('change',async()=>{
+              const published=checkbox.checked;
+              checkbox.disabled=true;
+              publicationMessage.textContent='';
+              try{
+                const result=await api('/wa/products/publication',{method:'POST',body:{id:row.id,published}});
+                row.published=result.published;
+                publicationMessage.textContent=row.designation+(row.published?' · Publié.':' · Masqué.');
+              }catch(error){publicationMessage.textContent=error.message;}
+              finally{checkbox.checked=row.published;checkbox.disabled=false;}
+            });
+            cells.push(h('td',{},checkbox));
+          }else if(onAdd){
             const add=h('button',{type:'button',onclick:async()=>{
               add.disabled=true;
               try{await onAdd(row);add.textContent='Ajouté';}
@@ -2949,9 +2964,12 @@ function productsCard({onAdd,searchRequired=false}={}){
   const reset=()=>{clearTimeout(timer);offset=0;load();};
   search.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(reset,250);});
   family.addEventListener('change',reset);
-  load();
-  return h('section',{class:'card'},h('div',{class:'bar'},search,family),
-    h('p',{class:'muted'},'Mensualités indicatives en DA. Le montant peut varier selon le dossier.'),status,content,pagination);
+  const section=h('section',{class:'card'},h('div',{class:'bar'},search,family),
+    h('p',{class:'muted'},manage?'Chaque case enregistre immédiatement la publication du produit.':'Mensualités indicatives en DA. Le montant peut varier selon le dossier.'),
+    status,manage?publicationMessage:'',content,pagination);
+  section.addEventListener('crm-products-refresh',reset);
+  if(!manage)load();
+  return section;
 }
 
 function prospectProductsCard(pid,canAdd){
@@ -3048,6 +3066,8 @@ function readProductListing(book,xlsx){
 function productsSettingsCard(){
   const file=h('input',{type:'file',accept:'.xlsx','aria-label':'Classeur des mensualités'});
   const message=h('p',{class:'muted',role:'status'}), preview=h('div',{class:'crm-table-wrap'});
+  const listing=productsCard({manage:true});
+  const refresh=()=>listing.dispatchEvent(new Event('crm-products-refresh'));
   let draft=[];
   const template=h('button',{type:'button',onclick:()=>{
     const xlsx=window.XLSX;
@@ -3060,7 +3080,8 @@ function productsSettingsCard(){
     save.disabled=true;file.disabled=true;
     try{
       const result=await api('/wa/products/import',{method:'POST',body:{listing:draft}});
-      message.textContent=result.count+' ligne(s) publiée(s) dans Produits.';
+      message.textContent=result.count+' ligne(s) importée(s). Les statuts de publication sont conservés.';
+      refresh();
       draft=[];preview.replaceChildren();
     }catch(error){message.textContent=error.message;}
     finally{file.disabled=false;save.disabled=!draft.length;}
@@ -3083,9 +3104,11 @@ function productsSettingsCard(){
     }catch(error){message.textContent=error.message;}
     finally{file.value='';file.disabled=false;save.disabled=!draft.length;}
   });
-  return h('details',{class:'card'},h('summary',{},'Produits · Importer les mensualités'),
-    h('p',{class:'muted'},'La publication remplace le listing Produits et les mensualités du chatbot.'),
-    h('div',{class:'bar'},template,file,save),message,preview);
+  const panel=h('details',{class:'card'},h('summary',{},'Produits · Publication et import'),
+    h('h3',{},'Importer les mensualités'),h('div',{class:'bar'},template,file,save),message,preview,
+    h('h3',{},'Gérer les produits'),listing);
+  panel.addEventListener('toggle',()=>{if(panel.open)refresh();});
+  return panel;
 }
 
 function chatbotSettingsCard() {

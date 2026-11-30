@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.58.40** ajoute le réglage Publié par produit dans Administration → Produits · Publication et import. Seuls les administrateurs peuvent le modifier. Les produits déjà importés sont publiés par défaut et aucun réimport ni changement du service WhatsApp n’est nécessaire pour utiliser le réglage.
+
 **Call CRM 0.58.39** affiche Marque et Famille dans les produits enregistrés sur la fiche et dans l’aperçu d’import. Le catalogue déjà publié reste utilisable. Si un nouveau classeur renseigne les marques des motos, republier le listing pour les afficher dans le catalogue. Aucune migration depuis 0.58.38.
 
 **Call CRM 0.58.38** ajoute Produits et son import Excel dans Administration. Après mise à jour, importer le classeur privé puis publier pour alimenter le menu Produits et le chatbot. Aucune nouvelle migration depuis 0.58.37.

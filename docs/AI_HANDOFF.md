@@ -556,3 +556,11 @@ Les boutons WhatsApp de la fiche et les autres raccourcis de contact ouvrent la 
 Le tableau des produits déjà ajoutés à une fiche et l’aperçu d’import Excel affichent les colonnes Marque et Famille comme le catalogue et la recherche de la fiche. La chronologie affiche aussi ces informations quand la copie enregistrée les contient. La barre de recherche mentionne la marque.
 
 L’import lit les colonnes Marque et Famille même dans la feuille Motos si le classeur les fournit. Sans famille, les motos gardent la famille Motos. Le classeur source actuel ne donne aucune colonne Marque pour les motos, leurs marques restent donc vides. Le modèle Excel des mensualités contient déjà les deux colonnes. Aucun changement de schéma ni du service wa-nextcloud.
+
+## Call CRM 0.58.40 · Publication par produit
+
+Administration → Produits · Publication et import → Gérer les produits propose une case Publié par ligne. Seuls les administrateurs peuvent lire cette vue et modifier la publication. Le serveur applique chaque modification immédiatement et la consigne dans l’audit. Les produits existants et les nouvelles références sont publiés par défaut.
+
+Un produit masqué disparaît du catalogue, de la recherche dans la fiche et du listing de mensualités transmis au chatbot. Les ajouts antérieurs restent dans l’historique du dossier. Le réglage est conservé après un import si la référence et la désignation restent les mêmes, même si les mensualités changent. Le catalogue WhatsApp historique, configuré séparément, conserve ses propres entrées.
+
+Suite Nextcloud, contrôle des droits et du réimport sur Nextcloud local, et scénario de la case à cocher vérifiés. Aucune migration ni mise à jour de wa-nextcloud.

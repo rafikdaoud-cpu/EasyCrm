@@ -4,6 +4,7 @@ namespace OCA\CallCrm\Service;
 use OCP\IConfig;
 
 class WaChatbot {
+	private const HIDDEN_PRODUCT_PREFIX = 'product_hidden_';
 	private const TEXTS = [
 		'welcome' => 'Bonjour • مرحباً بكم في CSM Taksit. Choisissez votre langue / اختاروا اللغة.',
 		'fr' => ['product'=>'Quel produit recherchez-vous ?', 'moto'=>'Motocycles / Quad', 'appliance'=>'Électroménager / Matériel informatique / Téléphonie','furniture'=>'Meuble / Aménagement / Cuisine équipée',
@@ -47,8 +48,45 @@ class WaChatbot {
 		return ['key'=>hash('sha256',json_encode($product,JSON_THROW_ON_ERROR))] + $product;
 	}
 
-	public function findProduct(string $key): ?array {
+	public static function productId(array $row): string {
+		return substr(hash('sha256',json_encode([
+			mb_strtolower(trim((string)($row['reference'] ?? ''))),
+			mb_strtolower(trim((string)($row['designation'] ?? ''))),
+		],JSON_THROW_ON_ERROR)),0,48);
+	}
+
+	public function hiddenProducts(): array {
+		$hidden = [];
+		foreach ($this->config->getAppKeys('callcrm') as $key) {
+			if (str_starts_with($key,self::HIDDEN_PRODUCT_PREFIX)) {
+				$hidden[substr($key,strlen(self::HIDDEN_PRODUCT_PREFIX))] = true;
+			}
+		}
+		return $hidden;
+	}
+
+	public function setProductPublished(string $id, bool $published): ?array {
 		foreach ($this->get()['listing'] as $row) {
+			$product = self::publicProduct($row);
+			if (!$product || self::productId($product)!==$id) continue;
+			$key = self::HIDDEN_PRODUCT_PREFIX.$id;
+			if ($published) $this->config->deleteAppValue('callcrm',$key);
+			else $this->config->setAppValue('callcrm',$key,'1');
+			return $product;
+		}
+		return null;
+	}
+
+	public function publishedConfig(): array {
+		$config = $this->get();
+		$hidden = $this->hiddenProducts();
+		$config['listing'] = array_values(array_filter($config['listing'],
+			static fn(array $row): bool => !isset($hidden[self::productId($row)])));
+		return $config;
+	}
+
+	public function findProduct(string $key): ?array {
+		foreach ($this->publishedConfig()['listing'] as $row) {
 			$product = self::publicProduct($row);
 			if (($product['key'] ?? null)===$key) return $product;
 		}

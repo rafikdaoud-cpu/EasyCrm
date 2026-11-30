@@ -106,7 +106,7 @@ class WaController extends Controller {
 			'recent_reply'=>!empty($c['last_out_at']) && (int)$c['last_out_at'] > time()-Wa::WINDOW] + $r;
 		if ($c && !$route && ($ev['chatbot'] ?? false) === true) {
 			$data['human_reply'] = $this->wa->hasRecentHumanReply((int)$c['id']);
-			if (!$data['human_reply']) $data['chatbot'] = Server::get(WaChatbot::class)->get();
+			if (!$data['human_reply']) $data['chatbot'] = Server::get(WaChatbot::class)->publishedConfig();
 		}
 		return new JSONResponse($data);
 	}
@@ -185,7 +185,11 @@ class WaController extends Controller {
 	#[NoAdminRequired]
 	public function products(): JSONResponse {
 		if (!$this->canReply() || !$this->a->can('view')) return $this->deny();
-		$listing = Server::get(WaChatbot::class)->get()['listing'];
+		$manage = $this->request->getParam('manage')==='1';
+		if ($manage && $this->a->role()!=='admin') return $this->deny();
+		$chatbot = Server::get(WaChatbot::class);
+		$listing = $chatbot->get()['listing'];
+		$hidden = $chatbot->hiddenProducts();
 		$query = mb_substr(trim((string)$this->request->getParam('q','')),0,120);
 		$family = mb_substr(trim((string)$this->request->getParam('family','')),0,120);
 		$normalize = static function(string $value): string {
@@ -199,6 +203,10 @@ class WaController extends Controller {
 		foreach ($listing as $row) {
 			$item = WaChatbot::publicProduct($row);
 			if (!$item) continue;
+			$id = WaChatbot::productId($item);
+			$published = !isset($hidden[$id]);
+			if (!$published && !$manage) continue;
+			if ($manage) $item += ['id'=>$id,'published'=>$published];
 			if ($item['family']!=='') $families[$item['family']] = true;
 			if ($family!=='' && $item['family']!==$family) continue;
 			$search = $normalize(implode(' ',[$item['reference'],$item['designation'],$item['brand'],$item['family']]));
@@ -210,6 +218,21 @@ class WaController extends Controller {
 		usort($rows,static fn($a,$b)=>strnatcasecmp($a['designation'],$b['designation']) ?: strnatcasecmp($a['reference'],$b['reference']));
 		$offset = max(0,(int)$this->request->getParam('offset',0));
 		return new JSONResponse(['rows'=>array_slice($rows,$offset,50),'total'=>count($rows),'families'=>array_values($families)]);
+	}
+
+	#[NoAdminRequired]
+	public function setProductPublished(): JSONResponse {
+		if ($this->a->role()!=='admin') return $this->deny();
+		$id = (string)$this->request->getParam('id','');
+		$published = $this->request->getParam('published');
+		if (!preg_match('/^[a-f0-9]{48}$/D',$id) || !is_bool($published)) {
+			return $this->err('Référence ou statut de publication invalide.');
+		}
+		$product = Server::get(WaChatbot::class)->setProductPublished($id,$published);
+		if (!$product) return new JSONResponse(['error'=>'Ce produit ne figure plus dans le listing.'],404);
+		$this->s->audit($this->a->uid(),'product_publication',null,
+			$product['reference'].' · '.$product['designation'].' · '.($published?'publié':'masqué'));
+		return new JSONResponse(['published'=>$published]);
 	}
 
 	#[NoAdminRequired]
