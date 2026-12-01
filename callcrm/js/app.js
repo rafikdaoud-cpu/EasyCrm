@@ -591,7 +591,7 @@ function yeastarRecordingsCard(pid=null){
   if(loading)return;loading=true;
   refresh.disabled=true;message.textContent='Chargement…';
   try{
-   if(pid!==null && offset===0)await api('/prospects/'+pid+'/yeastar-recordings/reconcile',{method:'POST'});
+   if(pid!==null && offset===0 && (me.can.assign||me.can.call))await api('/prospects/'+pid+'/yeastar-recordings/reconcile',{method:'POST'});
    const result=await api((pid===null?'/yeastar/recordings':'/prospects/'+pid+'/yeastar-recordings')+'?offset='+offset);
    const nodes=result.rows.map(r=>{
     const row=h('div',{class:'card'}),status={ready:'Audio enregistré dans le CRM',skipped_short:'Appel de moins de 30 s sans commercial : audio non récupéré',queued:'Récupération automatique en attente',processing:'Récupération en cours',failed:'Récupération en échec',no_recording:'Aucun audio signalé par Yeastar'};
@@ -600,6 +600,7 @@ function yeastarRecordingsCard(pid=null){
     if(r.state==='ready'){
      const url=API+'/yeastar/recordings/'+r.id+'/audio';
      row.append(h('audio',{controls:true,preload:'none',src:url,'aria-label':'Écouter l’appel du '+r.started_at}),h('a',{href:url+'?download=1',download:''},'Télécharger'));
+     if(pid!==null&&r.can_evaluate)row.append(h('button',{type:'button',onclick:()=>qualityEval({id:r.id},null)},'Noter l’appel'));
     }
     if(r.state==='failed' && me.can.assign)row.append(h('button',{type:'button',onclick:async e=>{
      const button=e.currentTarget;button.disabled=true;try{await api('/yeastar/recordings/'+r.id+'/retry',{method:'POST'});offset=0;await load();}catch(error){message.textContent=error.message;button.disabled=false;}
@@ -1435,7 +1436,7 @@ async function detail(id) {
     : h('p', {class:'muted'}, 'Consultation seule.');
   ficheKeys = me.can.call ? {pid: String(id), res: RES, pick} : null;
   const timeline=chronology(id);
-  const hasYeastar=me.can.assign||me.can.call;
+  const hasYeastar=me.can.assign||me.can.call||me.can.quality;
   const legacyAudio=d.recordings?.length?h('section',{class:'card'},h('h3',{},'Autres enregistrements'),d.recordings.map(recRow)):'';
   const recordings=hasYeastar?yeastarRecordingsCard(id):h('details',{class:'card'},h('summary',{},'Enregistrements des appels'));
   if(legacyAudio)recordings.append(legacyAudio);
@@ -1457,7 +1458,8 @@ async function detail(id) {
     if(!ready||!audio.isConnected)return;
     audio.replaceChildren(h('small',{class:'muted'},'Dernier audio disponible · '+(ready.started_at||fmt(Number(ready.created_at)))+
       (ready.user_name?' · '+ready.user_name:'')),
-      h('audio',{controls:true,preload:'none',src:API+'/yeastar/recordings/'+ready.id+'/audio','aria-label':'Écouter le dernier enregistrement disponible'}));
+      h('audio',{controls:true,preload:'none',src:API+'/yeastar/recordings/'+ready.id+'/audio','aria-label':'Écouter le dernier enregistrement disponible'}),
+      ready.can_evaluate?h('button',{type:'button',onclick:()=>qualityEval({id:ready.id},null)},'Noter l’appel'):'');
   }).catch(()=>{});
   const followup=h('section',{class:'card crm-client-followup'},
     h('h3',{},'Dernier appel classé'),
@@ -4364,9 +4366,15 @@ const qWho=r=>[r.firstname,r.lastname].filter(Boolean).join(' ')||r.phone||'';
 const qAck=a=>Number(a)===2?h('span',{class:'crm-q-ack','data-ack':'2'},'✋ Contestée'):Number(a)===1?h('span',{class:'crm-q-ack','data-ack':'1'},'✔ Comprise'):'';
 const qBadge=(score,elim)=>h('span',{class:'crm-q-score','data-level':elim?'bad':score>=80?'good':score>=60?'mid':'bad'},(elim?'0':score)+'/100');
 const qClientName=r=>[r.firstname,r.lastname].filter(Boolean).join(' ');
-function qualityDossier(recordingId,prospectId,inline=false){
+function qualityDossier(recordingId,prospectId,inline=false,full=false){
  if(!prospectId)return h('span',{class:'muted'},'Dossier non disponible');
  const label='Dossier n° '+prospectId;
+ if(inline&&full){
+  const href=new URL(window.location.href);
+  href.hash='fiche='+prospectId;
+  return h('a',{class:'crm-agenda-call',href:href.href,target:'_blank',rel:'noopener noreferrer'},'Ouvrir la fiche client');
+ }
+ let closeDossier=null;
  const content=h('div',{role:'status'});
  let loading=false,loaded=false;
  const load=async()=>{
@@ -4378,18 +4386,22 @@ function qualityDossier(recordingId,prospectId,inline=false){
     ['Type d’emploi',data.emploi],['Statut',data.status],['Commercial',data.assigned_name]];
    content.replaceChildren(h('dl',{class:'crm-client-strip-fields'},
     fields.filter(([,value])=>value).map(([key,value])=>h('div',{},h('dt',{},key),h('dd',{},value)))),
-    data.archived?h('p',{class:'muted'},'Fiche archivée'):'');
+    data.archived?h('p',{class:'muted'},'Fiche archivée'):'',
+    !inline&&data.can_evaluate?h('button',{type:'button',onclick:()=>{
+      closeDossier?.();qualityEval({id:recordingId},null);
+    }},'Noter l’appel'):'');
    loaded=true;
   }catch(error){content.textContent=error.message;}
   finally{loading=false;}
  };
  if(inline){
-  const panel=h('details',{class:'card'},h('summary',{},label),content);
+  const panel=h('details',{class:'card'},h('summary',{},'Ouvrir la fiche client · '+label),content);
   panel.addEventListener('toggle',()=>{if(panel.open)load();});
   return panel;
  }
  return h('button',{type:'button',onclick:()=>{
   const close=()=>overlay.remove();
+  closeDossier=close;
   const overlay=h('div',{class:'crm-dialog-bg'},h('section',{class:'crm-dialog',role:'dialog','aria-modal':'true','aria-label':label},
    h('div',{class:'bar'},h('h3',{},label),h('button',{type:'button',onclick:close},'Fermer')),content));
   overlay.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
@@ -4436,7 +4448,7 @@ async function qualityEval(r,grid,done){
  const close=()=>{audio.pause();dlg.remove();};
  const dlg=h('div',{class:'crm-dialog-bg'},h('section',{class:'crm-dialog crm-q-dialog',role:'dialog','aria-modal':'true','aria-label':'Évaluation qualité'},
   h('h3',{},'Évaluation · '+(r.agent_name||'')),h('p',{class:'muted'},(r.direction==='inbound'?'Appel entrant':'Appel sortant')+' · '+(r.started_at||'')+' · '+qDur(r.talk_duration)+' · '+qWho(r)),
-  qualityDossier(r.id,r.prospect_id,true),h('div',{class:'bar'},audio,speed),cur&&Number(cur.ack)?h('p',{class:'crm-q-comment'},qAck(cur.ack),' Réponse du commercial le '+fmt(Number(cur.ack_at))+(cur.ack_comment?' : '+cur.ack_comment:'')):'',...inputs.map(x=>x.el),total,h('label',{},'Commentaire pour le commercial',comment),
+  qualityDossier(r.id,r.prospect_id,true,r.full_dossier),h('div',{class:'bar'},audio,speed),cur&&Number(cur.ack)?h('p',{class:'crm-q-comment'},qAck(cur.ack),' Réponse du commercial le '+fmt(Number(cur.ack_at))+(cur.ack_comment?' : '+cur.ack_comment:'')):'',...inputs.map(x=>x.el),total,h('label',{},'Commentaire pour le commercial',comment),
   internal?h('label',{},'Commentaire interne',internal):'',msg,
   h('div',{class:'bar'},h('button',{class:'primary',onclick:async()=>{try{await api('/quality/'+r.id,{method:'POST',body:{values:inputs.map(x=>x.get()),comment:comment.value,...(internal?{internal_comment:internal.value}:{})}});close();done&&done();}catch(e){msg.textContent=e.message;}}},'Enregistrer l’évaluation'),h('button',{onclick:close},'Annuler'))));
  root.append(dlg);

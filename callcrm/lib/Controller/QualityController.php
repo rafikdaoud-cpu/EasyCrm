@@ -62,9 +62,13 @@ class QualityController extends Controller {
 		$evaluation = $this->quality->forRecording($id);
 		if ($evaluation && (!$this->access->can('quality_scope') || !TeamScope::canTarget((string)$evaluation['agent_uid']))) return $this->deny();
 		$p = $rec['prospect_id'] ? $this->store->get((int)$rec['prospect_id']) : null;
+		$canOpenFull = $p && $this->access->can('view') && TeamScope::canSee($p['assigned_to']) &&
+			($this->access->can('all') || $p['assigned_to']===$this->access->uid() ||
+			 ($this->access->role()==='commercial' && $this->store->hasSharedAccess((int)$p['id'],$this->access->uid())));
 		$rec = ['id'=>(int)$rec['id'],'phone'=>$rec['phone'],'direction'=>$rec['direction'],'started_at'=>$rec['started_at'],'talk_duration'=>$rec['talk_duration'],
 			'firstname'=>$p['firstname'] ?? '', 'lastname'=>$p['lastname'] ?? '',
 			'prospect_id'=>$p && TeamScope::canSee($p['assigned_to']) ? (int)$p['id'] : null,
+			'full_dossier'=>(bool)$canOpenFull,
 			'agent_name'=>$this->users->getDisplayName((string)$rec['user_id']) ?: (string)$rec['user_id']];
 		return new JSONResponse(['evaluation' => $this->disclose($evaluation,$this->access->can('quality_internal')), 'grid' => $this->quality->grid(), 'recording' => $rec]);
 	}
@@ -91,6 +95,7 @@ class QualityController extends Controller {
 			'status'=>Statuses::labels()[$p['status']]??$p['status'],
 			'assigned_name'=>$p['assigned_to'] ? ($this->users->getDisplayName($p['assigned_to']) ?: '') : '',
 			'archived'=>!empty($p['archived_at']),
+			'can_evaluate'=>$canEvaluate && $rec['state']==='ready' && ($canReport || !$this->quality->forRecording($id)),
 		];
 		if (!$this->access->can('mask')) $data['phone'] = (string)($p['phone']??'');
 		return new JSONResponse($data);

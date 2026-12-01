@@ -437,13 +437,13 @@ test('client workspace opens on Suivi and preserves editing, classification and 
   const dom=new JSDOM('<main></main>',{url:'https://crm.example.test'});
   const {document,Node,CustomEvent}=dom.window, root=document.querySelector('main');
   const prospect={id:7,lastname:'Test',phone:'0550123456',status:'interesse',created_at:1};
-  const requests=[];
+  const requests=[], rated=[];
   const ctx=vm.createContext({
     document,Node,CustomEvent,window:dom.window,root,Date,API:'/api',
     me:{can:{call:true},sms:{enabled:true},fields:[{key:'lastname',label:'Nom',builtin:true},{key:'remarque',label:'Commentaire',builtin:true,type:'textarea'}]},
     ST:{interesse:'Intéressé',rappel:'À rappeler'},STD:{rappel:{callback:true}},RES:['interesse','rappel'],STC:{},
     ficheList:{ids:[]},KINDS:{},tab:'nouveaux',callBusy:{pid:null,until:0},ficheKeys:null,dirtyChecks:new Map(),
-    fmt:String,inkOn:()=>'',nm:p=>p.lastname,srcBadge:()=>'',badge:k=>document.createTextNode(k),
+    qualityEval:r=>rated.push(r.id),fmt:String,inkOn:()=>'',nm:p=>p.lastname,srcBadge:()=>'',badge:k=>document.createTextNode(k),
     canLeave:()=>true,sessionBar:()=>'',waCanContact:()=>true,waCanSend:()=>true,waOf:()=>null,
     show:(...nodes)=>root.replaceChildren(...nodes),watchEdits:()=>{},callDone:()=>{},
     chronology:()=>document.createElement('details'),clientNextAppointment:()=>'',attemptsBox:()=>'',
@@ -453,7 +453,7 @@ test('client workspace opens on Suivi and preserves editing, classification and 
     api:async (path,options)=>{
       if(path==='/prospects/7')return {prospect,calls:[{result:'interesse',created_at:2,note:'Note précédente'}]};
       if(path.endsWith('/timeline?kind=note'))return {rows:[]};
-      if(path.endsWith('/yeastar-recordings'))return {rows:[{id:22,state:'ready',started_at:'30 nov.',user_name:'Lina'}]};
+      if(path.endsWith('/yeastar-recordings'))return {rows:[{id:22,state:'ready',can_evaluate:true,started_at:'30 nov.',user_name:'Lina'}]};
       if(path.endsWith('/call')){requests.push(options.body);prospect.status=options.body.result;return {};}
       throw new Error(path);
     }
@@ -485,6 +485,8 @@ test('client workspace opens on Suivi and preserves editing, classification and 
   assert.equal(name.value,'Saisie en cours');
   assert.equal(root.querySelector('audio').getAttribute('src'),'/api/yeastar/recordings/22/audio');
   assert.ok(root.querySelector('.crm-btn-sms:not([hidden])'));
+  [...root.querySelectorAll('button')].find(b=>b.textContent==='Noter l’appel').click();
+  assert.deepEqual(rated,[22]);
   tabs[0].click();assert.equal(panels[1].hidden,true);
   [...root.querySelectorAll('button')].find(b=>b.textContent==='Voir tous les enregistrements').click();
   assert.equal(root.querySelectorAll('.crm-client-tab-panel details[open]').length,1);

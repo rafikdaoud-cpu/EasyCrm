@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.58.56** relie la fenêtre de notation à la fiche client et ajoute Noter l’appel auprès de ses enregistrements. Aucune migration ni mise à jour de wa-nextcloud.
+
 **Call CRM 0.58.55** ajoute le dossier lié dans Qualité et dans ses deux feuilles Excel de détail. Aucune migration ni mise à jour de wa-nextcloud.
 
 **Call CRM 0.58.54** ajoute l’archivage individuel ou groupé et l’onglet Archivés pour les administrateurs et superviseurs. La migration additive 1031 s’applique via `occ upgrade`. Aucune mise à jour de wa-nextcloud.

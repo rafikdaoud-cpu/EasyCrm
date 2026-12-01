@@ -2,7 +2,7 @@
 namespace OCA\CallCrm\Controller;
 
 use OCA\CallCrm\AppInfo\Application;
-use OCA\CallCrm\Service\{Access,Store,YeastarRecordings};
+use OCA\CallCrm\Service\{Access,Store,TeamScope,YeastarRecordings};
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\{JSONResponse,DataDownloadResponse,DataDisplayResponse};
 use OCP\AppFramework\Http\Attribute\{NoAdminRequired,NoCSRFRequired};
@@ -22,14 +22,20 @@ class YeastarRecordingController extends Controller {
         if ($this->access->can('quality')) return true;
         return $r['prospect_id'] ? $this->visible((int)$r['prospect_id']) : $this->manager();
     }
-    private function recordingList(?int $pid): JSONResponse {
+    private function recordingList(?int $pid, bool $qualityOnly = false): JSONResponse {
         $result = $this->recordings->list($pid,max(0,(int)$this->request->getParam('offset',0)));
         $users = \OCP\Server::get(\OCP\IUserManager::class);
+        if ($qualityOnly) {
+            $result['rows'] = array_values(array_filter($result['rows'],static fn(array $row): bool =>
+                $row['state']==='ready' && $row['user_id']!=='' && TeamScope::canTarget((string)$row['user_id'])));
+        }
         $names = [];
+        $canEvaluate = $pid!==null && $this->access->can('quality');
         foreach ($result['rows'] as &$row) {
             $uid = (string)$row['user_id'];
             $row['user_name'] = $uid === '' ? '' : ($names[$uid] ??= ($users->getDisplayName($uid) ?: ''));
             if ($row['user_name'] === $uid) $row['user_name'] = '';
+            $row['can_evaluate'] = $canEvaluate && $row['state']==='ready' && $uid!=='' && TeamScope::canTarget($uid);
             unset($row['user_id']);
         }
         unset($row);
@@ -37,8 +43,10 @@ class YeastarRecordingController extends Controller {
     }
     #[NoAdminRequired]
     public function list(int $id): JSONResponse {
-        if(!$this->visible($id))return new JSONResponse(['error'=>'Dossier introuvable'],404);
-        return $this->recordingList($id);
+        if($this->visible($id))return $this->recordingList($id);
+        $p = $this->access->can('quality') && $this->access->can('view') && $this->access->can('all') ? $this->store->get($id) : null;
+        if(!$p || !TeamScope::canSee($p['assigned_to']))return new JSONResponse(['error'=>'Dossier introuvable'],404);
+        return $this->recordingList($id,true);
     }
     #[NoAdminRequired]
     public function reconcile(int $id): JSONResponse {

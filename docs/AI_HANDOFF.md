@@ -648,3 +648,9 @@ La migration additive 1031 ajoute archived_at. Déployer via crm-deploy afin d�
 Dans les appels à évaluer, la notation et le rapport Qualité, le numéro du dossier donne accès à sa fiche de consultation. L’aperçu affiche les informations utiles à l’évaluation. L’API vérifie le lien avec l’enregistrement, les droits Qualité et le périmètre d’équipe du dossier et de l’appel. Le téléphone suit le réglage de masquage. Aucun nouveau droit de modification ni d’accès général aux dossiers n’est accordé.
 
 L’export Excel ajoute N° dossier, Client, Wilaya et Produit demandé dans Évaluations et Notes détaillées. Ces colonnes sont vides lorsque le dossier n’est pas rattaché ou n’est pas accessible. Aucun changement de schéma ni de wa-nextcloud.
+
+## Call CRM 0.58.56 · Raccourcis entre fiche client et notation Qualité
+
+La fenêtre d’évaluation affiche Ouvrir la fiche client. La fiche complète s’ouvre dans un nouvel onglet lorsque les droits existants le permettent, ce qui conserve la saisie de l’évaluation. Le compte Qualité qui dispose seulement du droit de consulter le dossier lié voit son aperçu en lecture seule dans la fenêtre.
+
+Noter l’appel est disponible auprès du dernier audio et de chaque enregistrement Yeastar évaluable dans la fiche. L’aperçu Qualité ouvert depuis la liste ou le rapport permet également de noter l’enregistrement qui lui correspond. Le serveur vérifie les droits de notation et le périmètre. Aucune migration ni mise à jour de wa-nextcloud.
