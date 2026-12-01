@@ -702,3 +702,7 @@ Le montant à 60 mois est en gras dans le catalogue, les produits ajoutés à la
 ## Call CRM 0.58.64 · Droit d’archiver par profil
 
 Le droit « Archiver et réactiver des fiches » apparaît dans Administration → Droits des profils. Il commande les archives et les actions sur une fiche ou une sélection. Le serveur vérifie le droit et conserve le périmètre de chaque utilisateur. Par défaut, les administrateurs et superviseurs le conservent et les profils personnalisés héritent du modèle. Les administrateurs gardent ce droit. La suite Nextcloud nécessite PHP, absent du workspace.
+
+## Call CRM 0.58.65 · Simulateur bancaire Al Baraka
+
+Outils → Simulateur bancaire propose un calcul local distinct du simulateur cuisine. La mensualité reproduit PMT au taux de marge HT, et le montant maximal reproduit PV avec la majoration de 19 % du taux selon les cellules D29 à D35 du classeur. Le plafond mensuel déduit les charges du total des revenus nets multiplié par 30 %. La durée suit `MIN(60,(70-âge révolu)×12)` avec un minimum de 12 mois. Le calcul reprend les seuils de revenu du classeur, 25 000 DA et 40 000 DA pour un véhicule, ainsi que le minimum d’âge CSM de 19 ans. Le taux de 8,5 % reste modifiable par simulation. Les données saisies restent dans la page, sans enregistrement. L’échéancier du classeur contient des références cassées et reste hors du calcul. Les résultats D29 et D33 ainsi que les cas limites ont été vérifiés en JavaScript.

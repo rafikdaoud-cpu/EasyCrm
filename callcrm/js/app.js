@@ -889,7 +889,7 @@ function nav() {
   t.push(['dossiers','Dossiers Clients']);
   if (['admin','superviseur','commercial'].includes(me.role)) t.push(['produits','Produits']);
   t.push(['wa','WhatsApp']);
-  t.push(['sim','Simulateur']);
+  t.push(['sim','Simulateur cuisine'], ['bank-loan','Simulateur bancaire']);
   t.push(['stats',me.can.all ? 'Statistiques' : 'Mes statistiques']);
   if (me.can.import || me.can.scripts || me.can.quality_grid) t.push(['admin','Administration']);
   if (['admin','superviseur','commercial'].includes(me.role) && !me.can.mask) t.push(['call-history','Historique des appels']);
@@ -913,7 +913,7 @@ function nav() {
       h('span', {}, h('strong', {}, who), h('small', {class:'muted'}, role))),
     h('div', {class:'crm-credit muted'}, 'By Rafik DAOUD'));
 }
-function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='produits'){show(h('h2',{},'Produits'),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
+function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='produits'){show(h('h2',{},'Produits'),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
 /** Onglets des états de dossiers (au-dessus de la liste). */
 function dossierTabs() {
   const states = TABS.slice(); if (me.can.all) states.push(['tous','Tous']);
@@ -1700,6 +1700,79 @@ function seg(opts, val, on) {
   const paint = v => el.replaceChildren(...opts.map(([k, l]) => h('button', {type: 'button', class: k === v ? 'on' : '', 'aria-pressed': k === v ? 'true' : 'false', onclick: () => { paint(k); on(k); }}, l)));
   paint(val); return el;
 }
+// Formules D29 à D35 du simulateur Al Baraka.
+function bankLoanEstimate({price, down, age, income, coIncome, debts, rate, months, vehicle}) {
+  const revenue = income + coIncome;
+  const principal = price - down;
+  const monthlyRate = rate / 1200;
+  const factor = r => r ? -Math.expm1(-months * Math.log1p(r)) / r : months;
+  const payment = principal / factor(monthlyRate);
+  const maxPayment = Math.max(0, revenue * 0.3 - debts);
+  const maxTerm = Math.max(0, Math.min(60, (70 - age) * 12));
+  const maxPrincipal = maxPayment * factor(monthlyRate * 1.19);
+  const ratio = (payment + debts) / revenue;
+  const reasons = [];
+  if (age < 19) reasons.push('Âge minimum de 19 ans.');
+  if (months > maxTerm) reasons.push(maxTerm < 12 ? 'La limite d’âge ne permet pas un financement sur 12 mois.' :
+    'La durée maximale liée à l’âge est de ' + maxTerm + ' mois.');
+  const minRevenue = vehicle ? 40000 : 25000;
+  if (revenue < minRevenue) reasons.push('Revenu net total inférieur à ' + minRevenue.toLocaleString('fr-DZ') + ' DA.');
+  if (ratio > 0.3) reasons.push('Endettement supérieur à 30 %.');
+  if (principal > maxPrincipal) reasons.push('Montant demandé supérieur au financement maximal indicatif.');
+  return {principal, payment, maxPayment, maxTerm, maxPrincipal, ratio, reasons};
+}
+
+function bankLoanPage() {
+  const field = (label, attributes) => {
+    const input = h('input', {type:'number', min:0, step:'0.01', required:true, ...attributes});
+    return {input, label:h('label', {}, h('span', {}, label), input)};
+  };
+  const type = h('select', {}, h('option', {value:'consumption'}, 'Consommation'), h('option', {value:'vehicle'}, 'Véhicule'));
+  const price = field('Prix du bien (DA)', {min:'0.01'});
+  const down = field('Apport personnel (DA)', {value:0});
+  const birth = field('Date de naissance', {type:'date', min:'1900-01-01', step:1});
+  const income = field('Revenu net mensuel (DA)', {min:'0.01'});
+  const coIncome = field('Revenu net du co-emprunteur (DA)', {value:0});
+  const debts = field('Charges mensuelles en cours (DA)', {value:0});
+  const rate = field('Taux de marge annuel HT (%)', {value:8.5, max:100});
+  const months = field('Durée souhaitée (mois)', {value:60, min:12, max:60, step:1});
+  const output = h('div', {'aria-live':'polite'});
+  const money = new Intl.NumberFormat('fr-DZ', {minimumFractionDigits:2, maximumFractionDigits:2});
+  const da = value => money.format(value) + ' DA';
+  const formatter = new Intl.DateTimeFormat('fr-DZ', {timeZone:'Africa/Algiers', year:'numeric', month:'2-digit', day:'2-digit'});
+  const date = Object.fromEntries(formatter.formatToParts(new Date()).map(part => [part.type, part.value]));
+  birth.input.max = [date.year,date.month,date.day].join('-');
+  const resultRow = (label, value) => h('div', {}, h('dt', {}, label), h('dd', {}, value));
+  const form = h('form', {class:'card', onsubmit:e=>{
+    e.preventDefault();
+    const v = item => item.input.valueAsNumber;
+    if (v(down) >= v(price)) {
+      output.replaceChildren(h('p', {class:'err'}, 'L’apport doit être inférieur au prix du bien.'));
+      return;
+    }
+    const [year, month, day] = birth.input.value.split('-').map(Number);
+    const age = Number(date.year) - year - (100 * Number(date.month) + Number(date.day) < 100 * month + day ? 1 : 0);
+    const result = bankLoanEstimate({price:v(price), down:v(down), age, income:v(income), coIncome:v(coIncome),
+      debts:v(debts), rate:v(rate), months:v(months), vehicle:type.value==='vehicle'});
+    output.replaceChildren(h('section', {class:'card'}, h('h3', {}, 'Résultat de la simulation'),
+      h('p', {class:result.reasons.length?'err':''}, result.reasons.length?'Financement hors critères':'Financement dans les limites de la simulation'),
+      result.reasons.length?h('ul', {}, result.reasons.map(reason=>h('li', {}, reason))):'',
+      h('dl', {class:'crm-client-strip-fields'},
+        resultRow('Âge', age+' ans'),
+        resultRow('Durée maximale', result.maxTerm+' mois'),
+        resultRow('Montant demandé', da(result.principal)),
+        resultRow('Mensualité estimée', h('strong', {}, da(result.payment))),
+        resultRow('Mensualité maximale', da(result.maxPayment)),
+        resultRow('Endettement avec le prêt', money.format(result.ratio*100)+' %'),
+        resultRow('Financement maximal sur '+v(months)+' mois', da(result.maxPrincipal)))));
+  }}, h('div', {class:'crm-bank-loan-fields'}, h('label', {}, h('span', {}, 'Type de financement'), type),
+    price.label, down.label, birth.label, income.label, coIncome.label, debts.label, rate.label, months.label),
+    h('button', {type:'submit', class:'primary'}, 'Calculer'));
+  form.addEventListener('input', ()=>output.replaceChildren());
+  show(h('h2', {}, 'Simulateur bancaire Al Baraka'), form, output,
+    h('p', {class:'muted'}, 'Simulation indicative hors assurances, sous réserve de l’étude du dossier par la banque.'));
+}
+
 async function openSim(p) {
   let c;
   try { c = await simCfg(true); } catch (e) { alert(e.message); return; }

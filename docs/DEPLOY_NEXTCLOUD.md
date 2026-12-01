@@ -219,3 +219,7 @@ Ce déploiement Call CRM inclut les changements de présentation de la fiche en 
 ## Call CRM 0.58.64 · Droit d’archiver par profil
 
 Déployer Call CRM avec `crm-deploy deploy <commit> --only callcrm --dry-run`, puis retirer `--dry-run` si la simulation réussit. Dans Administration → Droits des profils, tester l’activation du droit pour un profil de test et recharger la session correspondante. Vérifier l’archivage individuel et groupé, la réactivation et le refus pour une fiche hors périmètre. Désactiver ensuite le droit et vérifier que les actions disparaissent après rechargement.
+
+## Call CRM 0.58.65 · Simulateur bancaire
+
+Déployer le commit avec `crm-deploy deploy <commit> --only callcrm --dry-run`, puis sans `--dry-run`. Dans Outils → Simulateur bancaire, vérifier l’exemple de 984 200 DA financés à 8,5 % sur 60 mois, avec 400 000 DA de revenu net et aucune charge. La mensualité attendue est de 20 192,37 DA. Tester ensuite une durée incompatible avec l’âge et des charges portant l’endettement au-delà de 30 %.

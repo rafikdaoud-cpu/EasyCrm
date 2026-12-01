@@ -1081,3 +1081,7 @@ body[data-theme-dark] #callcrm .crm-page .card.crm-client-strip{background:#2b2d
 
 
 #callcrm .crm-documents-zip[hidden]{display:none}
+
+#callcrm .crm-bank-loan-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:12px 16px;margin-bottom:14px}
+#callcrm .crm-bank-loan-fields label>span{display:block;margin-bottom:4px}
+#callcrm .crm-bank-loan-fields :is(input,select){width:100%}
