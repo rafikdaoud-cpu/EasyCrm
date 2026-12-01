@@ -730,3 +730,7 @@ Sur un message entrant hors horaires, le service WhatsApp envoie un accusé de f
 ## Call CRM 0.58.69 · Choix dans l’accusé de fermeture WhatsApp
 
 L’accusé de fermeture se présente comme un message automatique et propose deux boutons en français ou en arabe. Poser une question autorise le chatbot sur cette conversation et lui donne accès à la configuration publique même après un ancien échange humain. Attendre un agent confirme l’attente et suspend les réponses interactives. Un nouvel envoi humain ou un routage annule l’autorisation locale. Les messages sont enregistrés comme automatiques. Le choix ne modifie pas la règle existante de relance. Les tests locaux ont vérifié le choix, le retour à l’attente, le routage et la déduplication.
+
+### Langue de l’accusé de fermeture
+
+Le texte entrant détermine la langue du message automatique et de ses boutons. L’écriture arabe ou les expressions reconnues en darija latine produisent une réponse en arabe. Un texte en alphabet latin sans expression reconnue produit une réponse en français, même après une conversation en arabe. Pour un message sans texte exploitable, le service reprend la langue précédente ou le français par défaut. Les cas de changement de langue et de message sans texte ont été vérifiés localement.

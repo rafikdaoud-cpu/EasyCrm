@@ -451,6 +451,16 @@ def closed_notice(lang):
             "avec une équipe réduite. Tu peux poser une question au chatbot ou attendre un conseiller.")
 
 
+def closed_notice_language(text, previous=""):
+    if any(char.isalpha() and "\u0600" <= char <= "\u06ff" for char in text):
+        return "ar"
+    if bot_matches_phrase(bot_key(text), ("salam", "salam alikoum", "wach", "wesh", "bch7al", "bchhal", "ch7al", "kifach")):
+        return "ar"
+    if re.search(r"[a-zà-öø-ÿ]", text, re.I):
+        return "fr"
+    return previous if previous in ("fr", "ar") else "fr"
+
+
 def send_closed_notice(phone, num, uid, value, event, now=None):
     now = now or datetime.now(ZoneInfo("Africa/Algiers"))
     if business_open(now) or not (num or uid) or not 0 <= now.timestamp() - event["ts"] < 86400:
@@ -467,7 +477,7 @@ def send_closed_notice(phone, num, uid, value, event, now=None):
         if claim.rowcount != 1:
             return False
     state = bot_state(phone)
-    language = "ar" if re.search(r"[\u0600-\u06ff]", event.get("text", "")) else (state[1] if state else "")
+    language = closed_notice_language(event.get("text", ""), state[1] if state else "")
     text = closed_notice(language)
     labels = ("اسأل الروبوت", "انتظار مستشار") if language == "ar" else ("Poser une question", "Attendre un agent")
     buttons = [{"type": "reply", "reply": {"id": "crm_" + key, "title": title}}

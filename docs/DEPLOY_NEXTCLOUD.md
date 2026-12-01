@@ -243,3 +243,7 @@ Déployer le worker avec `crm-deploy deploy <commit> --only wa --dry-run`, puis 
 ## Call CRM 0.58.69 · Boutons de choix hors horaires
 
 Déployer Call CRM et wa-nextcloud avec `crm-deploy deploy <commit> --dry-run`, puis sans `--dry-run`. Hors horaires, tester sur une conversation sans accusé depuis la dernière fermeture. Vérifier les deux boutons, une question après le choix du chatbot et l’absence de réponse interactive après le choix du conseiller. Vérifier également qu’un envoi du conseiller reprend la main.
+
+### Langue de l’accusé de fermeture WhatsApp
+
+Après la version 0.58.69, cette révision ne nécessite de redéployer que wa-nextcloud. Hors horaires, essayer un premier message en français et un premier message en arabe depuis deux conversations qui n’ont pas encore reçu l’accusé dans la période en cours.
