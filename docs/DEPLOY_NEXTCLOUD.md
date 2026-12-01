@@ -193,3 +193,9 @@ Nouvelles migrations 1014 / 1010 : sauvegarder code/base, installer le ZIP corre
 ## WhatsApp · Vérifier les demandes de prix en arabe
 
 Déployer le commit du correctif avec `crm-deploy deploy <commit> --only wa --dry-run`, puis sans `--dry-run`. Vérifier que le catalogue est publié et qu’une référence de test possède une mensualité à 60 mois. Depuis WhatsApp, envoyer « بشحال » suivi de cette référence et vérifier la réponse en arabe. Tester également « بشحال الموتو؟ », puis répondre avec la référence seule.
+
+## Call CRM 0.58.59 · Darija et contributions des équipes
+
+Déployer les deux composants depuis le commit de la fonctionnalité avec `crm-deploy deploy <commit> --dry-run`, puis sans `--dry-run` si la simulation réussit. Dans WhatsApp → Améliorer le chatbot, faire proposer une formulation par un commercial et la publier depuis un compte superviseur. Tester la formulation par WhatsApp, puis vérifier que le bot annonce les mensualités du catalogue et respecte les conversations reprises par un conseiller.
+
+Les règles locales et les contributions validées fonctionnent directement. Pour activer la collecte des questions non reconnues, définir `DARIJA_COLLECT_ENABLED=1` dans `/home/csmtak11/wa-nextcloud/.env` après validation interne du traitement des textes clients. Pour activer la classification avancée, renseigner `DARIJA_OPENAI_API_KEY` dans ce même fichier, puis redémarrer avec `systemctl restart wa-nextcloud`. La classification envoie au fournisseur le texte filtré d’une question et reçoit uniquement un thème. Les valeurs et coordonnées explicites sont filtrées, mais un texte libre peut encore contenir des données personnelles. Le modèle par défaut est `gpt-4o-mini`. Garder les clés hors du dépôt et des captures.

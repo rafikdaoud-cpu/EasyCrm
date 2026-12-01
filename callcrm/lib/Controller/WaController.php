@@ -6,6 +6,7 @@ use OCA\CallCrm\Service\Lookup;
 use OCA\CallCrm\Service\Store;
 use OCA\CallCrm\Service\Wa;
 use OCA\CallCrm\Service\WaChatbot;
+use OCA\CallCrm\Service\WaLearning;
 use OCP\Server;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -111,6 +112,8 @@ class WaController extends Controller {
 			$data['human_reply'] = $this->wa->humanHasControl((int)$c['id']);
 			if (!$data['human_reply'] && !$data['stale_inbound']) {
 				$data['chatbot'] = Server::get(WaChatbot::class)->publishedConfig();
+				$data['chatbot']['learning_enabled'] = true;
+				$data['chatbot']['aliases'] = Server::get(WaLearning::class)->aliases();
 			}
 		}
 		return new JSONResponse($data);
@@ -274,6 +277,57 @@ class WaController extends Controller {
 		}
 		$this->s->audit($this->a->uid(),'wa_chatbot',null,count($config['catalog']).' modèles · '.count($config['faq']).' réponses FAQ');
 		return new JSONResponse($config);
+	}
+
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function collectLearning(): JSONResponse {
+		if (!$this->secretOk()) return $this->deny();
+		try {
+			Server::get(WaLearning::class)->submit((string)$this->request->getParam('phrase', ''), null, null);
+		} catch (\InvalidArgumentException) {
+			return new JSONResponse(['ok'=>false]);
+		}
+		return new JSONResponse(['ok'=>true]);
+	}
+
+	#[NoAdminRequired]
+	public function learning(): JSONResponse {
+		if (!$this->canReply()) return $this->deny();
+		$rows = [];
+		foreach (Server::get(WaLearning::class)->rows() as $id=>$row) {
+			if (!$this->canAssign() && $row['author'] !== $this->a->uid()) continue;
+			$rows[] = ['id'=>$id, 'author_name'=>$this->name($row['author'])] + $row;
+		}
+		usort($rows, static fn($a,$b) => ($b['count'] <=> $a['count']) ?: ($b['updated'] <=> $a['updated']));
+		return new JSONResponse(['rows'=>$rows, 'review'=>$this->canAssign()]);
+	}
+
+	#[NoAdminRequired]
+	public function proposeLearning(): JSONResponse {
+		if (!$this->canReply()) return $this->deny();
+		try {
+			$id = Server::get(WaLearning::class)->submit((string)$this->request->getParam('phrase', ''),
+				(string)$this->request->getParam('intent', ''), $this->a->uid());
+		} catch (\InvalidArgumentException $e) {
+			return $this->err($e->getMessage());
+		}
+		$this->s->audit($this->a->uid(), 'wa_learning_propose', null, $id);
+		return new JSONResponse(['ok'=>true]);
+	}
+
+	#[NoAdminRequired]
+	public function reviewLearning(): JSONResponse {
+		if (!$this->canAssign()) return $this->deny();
+		$id = (string)$this->request->getParam('id', '');
+		$publish = $this->request->getParam('publish') === true;
+		try {
+			Server::get(WaLearning::class)->review($id, (string)$this->request->getParam('intent', ''), $publish);
+		} catch (\InvalidArgumentException $e) {
+			return $this->err($e->getMessage());
+		}
+		$this->s->audit($this->a->uid(), $publish ? 'wa_learning_publish' : 'wa_learning_dismiss', null, $id);
+		return new JSONResponse(['ok'=>true]);
 	}
 
 	// ---------- interface ----------

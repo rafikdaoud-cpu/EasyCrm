@@ -3615,6 +3615,55 @@ async function paintWa() {
     waLast = n;
   } catch (e) {}
 }
+async function waLearningPage() {
+  ++waView;
+  const themes = {price:'Prix ou mensualité', delivery:'Livraison', dossier:'Dossier à fournir',
+    duration:'Durée du financement', eligibility:'Conditions d’éligibilité'};
+  const choose = value => h('select', {'aria-label':'Thème'}, Object.entries(themes).map(([k, label]) =>
+    h('option', {value:k, selected:k === value}, label)));
+  const phrase = h('input', {type:'text', maxlength:160, placeholder:'Ex. ch7al la mensualité ?', 'aria-label':'Formulation'});
+  const theme = choose('price');
+  const status = h('p', {role:'status'});
+  const rows = h('div', {}, skel());
+  const load = async () => {
+    const data = await api('/wa/learning');
+    rows.replaceChildren(...(data.rows.length ? data.rows.map(row => {
+      const selected = choose(row.intent || 'price');
+      const update = async (publish, button) => {
+        button.disabled = true;
+        try {
+          await api('/wa/learning/review', {method:'POST', body:{id:row.id, intent:selected.value, publish}});
+          await load();
+        } catch (e) { status.textContent = e.message; }
+        finally { button.disabled = false; }
+      };
+      const labels = {pending:'À valider', published:'Publiée', dismissed:'Écartée'};
+      return h('div', {class:'row'},
+        h('div', {style:'flex:1;overflow-wrap:anywhere'}, h('strong', {dir:'auto'}, row.phrase),
+          h('div', {class:'muted'}, [labels[row.status], themes[row.intent], row.count ? row.count + ' occurrence(s)' : '',
+            row.author_name].filter(Boolean).join(' · '))),
+        data.review && row.status !== 'dismissed' ? h('div', {class:'bar'}, selected,
+          h('button', {onclick:e => update(true, e.currentTarget)}, row.status === 'published' ? 'Mettre à jour' : 'Publier'),
+          h('button', {onclick:e => update(false, e.currentTarget)}, row.status === 'published' ? 'Retirer' : 'Écarter')) : '');
+    }) : [h('p', {class:'muted'}, 'Aucune suggestion.')]));
+  };
+  const form = h('form', {class:'bar', onsubmit:async e => {
+    e.preventDefault();
+    if (!phrase.value.trim()) return;
+    const button = e.currentTarget.querySelector('button');
+    button.disabled = true;
+    try {
+      await api('/wa/learning', {method:'POST', body:{phrase:phrase.value.trim(), intent:theme.value}});
+      phrase.value = '';
+      status.textContent = 'Proposition enregistrée.';
+      await load();
+    } catch (error) { status.textContent = error.message; }
+    finally { button.disabled = false; }
+  }}, phrase, theme, h('button', {type:'submit', class:'primary'}, 'Proposer'));
+  show(h('div', {class:'bar'}, h('button', {onclick:() => waList()}, '← WhatsApp'), h('h2', {}, 'Améliorer le chatbot')),
+    h('p', {class:'muted'}, 'Proposez une formulation sans nom, numéro ni référence de dossier.'), form, status, rows);
+  try { await load(); } catch (e) { status.textContent = e.message; }
+}
 async function waList(off = 0, keep) {
   const boxes = me.can.all ? [['queue', 'File d’attente'], ['open', 'Ouvertes'], ['all', 'Toutes'], ['resolved', 'Lues']] : [['mine', 'Mes conversations'], ['resolved', 'Lues']];
   if (!waBoxSel || !boxes.some(b => b[0] === waBoxSel)) waBoxSel = boxes[0][0];
@@ -3643,7 +3692,8 @@ async function waList(off = 0, keep) {
   };
   let t; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { off = 0; load(); }, 350); });
   if (u) u.addEventListener('change', () => { off = 0; load(); });
-  show(h('h2', {}, '💬 WhatsApp'), tabs, h('div', {class:'bar'}, q, u || ''), box);
+  show(h('div', {class:'bar'}, h('h2', {}, '💬 WhatsApp'),
+    ['commercial','superviseur','admin'].includes(me.role) ? h('button', {onclick:waLearningPage}, 'Améliorer le chatbot') : ''), tabs, h('div', {class:'bar'}, q, u || ''), box);
   load(); paintWa();
   const myView = ++waView;
   const iv = setInterval(() => { if (waView !== myView || !document.body.contains(box)) return clearInterval(iv); load(); }, 20000);
