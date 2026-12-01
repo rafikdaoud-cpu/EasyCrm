@@ -18,7 +18,7 @@ class WaChatbot {
 	];
 	private const COLUMNS = [
 		'listing'=>['supplier'=>150,'brand'=>120,'family'=>120,'reference'=>120,'designation'=>500,
-			'product_url'=>1024,'purchase_ht'=>24,'sale_ttc'=>24,'m12'=>24,'m24'=>24,'m36'=>24,'m48'=>24,'m60'=>24],
+			'availability'=>16,'product_url'=>1024,'purchase_ht'=>24,'sale_ttc'=>24,'m12'=>24,'m24'=>24,'m36'=>24,'m48'=>24,'m60'=>24],
 		'catalog'=>['model'=>120,'aliases'=>300,'price'=>24,'availability'=>100,'updated'=>10],
 		'faq'=>['question_fr'=>300,'question_ar'=>300,'answer_fr'=>1200,'answer_ar'=>1200],
 	];
@@ -54,7 +54,7 @@ class WaChatbot {
 		$product = [];
 		foreach ($fields as $key) $product[$key] = (string)($row[$key] ?? '');
 		if (!array_filter(array_slice($product,4))) return [];
-		return ['key'=>hash('sha256',json_encode($product,JSON_THROW_ON_ERROR))] + $product + ['product_url'=>(string)($row['product_url'] ?? '')];
+		return ['key'=>hash('sha256',json_encode($product,JSON_THROW_ON_ERROR))] + $product + ['product_url'=>(string)($row['product_url'] ?? ''), 'availability'=>(string)($row['availability'] ?? '')];
 	}
 
 	public static function productId(array $row): string {
@@ -162,12 +162,18 @@ class WaChatbot {
 		return $url;
 	}
 
-	public function updateProductUrl(string $id, string $url): void {
+	private static function validateAvailability(string $value): string {
+		if (!in_array($value,['','in_stock','out_of_stock'],true)) throw new \InvalidArgumentException('Disponibilité invalide.');
+		return $value;
+	}
+
+	public function updateProductUrl(string $id, string $url, ?string $availability = null): void {
 		$url = self::validateProductUrl(trim($url));
 		$config = $this->get();
 		foreach ($config['listing'] as &$row) {
 			if (self::productId($row) !== $id) continue;
 			$row['product_url'] = $url;
+			if ($availability !== null) $row['availability'] = self::validateAvailability($availability);
 			unset($row);
 			$this->save($config);
 			return;
@@ -196,6 +202,10 @@ class WaChatbot {
 				if (count($matches) === 1) {
 					$current = &$config['listing'][$matches[0]];
 					$changed = false;
+					if (!empty($row['availability']) && ($current['availability'] ?? '') !== $row['availability']) {
+						$current['availability'] = self::validateAvailability((string)$row['availability']);
+						$changed = true;
+					}
 					if (empty($current['product_url']) && !empty($row['product_url'])) {
 						$current['product_url'] = self::validateProductUrl((string)$row['product_url']);
 						$changed = true;
@@ -285,6 +295,7 @@ class WaChatbot {
 				}
 				if ($sheet==='listing') {
 					$values['product_url'] = self::validateProductUrl($values['product_url']);
+					$values['availability'] = self::validateAvailability($values['availability']);
 					foreach (array_merge(self::PRICE_FIELDS, ['m12','m24','m36','m48','m60']) as $month) {
 						$amount = str_replace(',','.',preg_replace('/\s+/u','',$values[$month]));
 						if ($amount!=='' && (!preg_match('/^\d{1,12}(?:\.\d{1,2})?$/D',$amount) || (float)$amount<=0)) {

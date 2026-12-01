@@ -764,3 +764,9 @@ Les résultats du catalogue et de la fiche proposent Voir sur le site. Dans la f
 ## Call CRM 0.58.72 · Liens produits Multibanks
 
 Les liens HTTPS de `multibanks.csmtaksit.dz` sont acceptés à l’import et dans l’édition administrateur. La validation reste limitée aux hôtes exacts autorisés.
+
+## Call CRM 0.58.73 · Disponibilité et partage des produits
+
+Le catalogue et l’onglet Produits de la fiche affichent Disponible, Indisponible ou À confirmer. L’administrateur règle le statut dans Lien et disponibilité ou l’importe depuis une colonne de disponibilité ou de stock. Une valeur vide à l’import conserve l’information existante. Les produits déjà ajoutés à une fiche récupèrent le lien et la disponibilité du catalogue publié lors de la lecture, y compris les produits attachés avant cette version. Une fiche produit retirée ou masquée perd ses actions de partage dans le dossier.
+
+Dans le menu Produits, Envoyer sur WhatsApp ouvre une recherche de destinataire dans le périmètre du commercial. Dans la fiche client, le destinataire est le client de la fiche. Le message est prérempli avec le produit et son URL, puis soumis à confirmation et aux droits et à la fenêtre WhatsApp existants. Tests locaux du parseur de stock, de l’interface des appels et WhatsApp, et des activités client.

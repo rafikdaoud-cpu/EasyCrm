@@ -3262,6 +3262,77 @@ function productDetails(row){
   return details?h('p',{class:'muted'},details):'';
 }
 
+const productAvailability = {in_stock:'Disponible',out_of_stock:'Indisponible'};
+const productAvailabilityLabel = row => productAvailability[row.availability] || 'À confirmer';
+
+async function prepareProductWhatsApp(row, client, active, beforeOpen = ()=>{}) {
+  const {conv}=await api('/wa/prospect/'+client.id);
+  if (!active()) return;
+  if (!conv?.window_open) throw new Error('Le client doit écrire sur WhatsApp pour recevoir le lien dans un message libre.');
+  beforeOpen();
+  waSendDialog(client.id, client, conv, row.designation+'\n'+row.product_url);
+}
+
+function chooseProductRecipient(row) {
+  const search=h('input',{type:'search',placeholder:'Nom ou téléphone du client','aria-label':'Rechercher un client'});
+  const select=h('select',{'aria-label':'Client destinataire'});
+  const status=h('p',{role:'status',class:'muted'});
+  const button=h('button',{type:'button',class:'primary',disabled:true},'Préparer le message');
+  const title=h('h2',{id:'crm-product-recipient-title'},'Envoyer sur WhatsApp');
+  const dialog=h('dialog',{class:'crm-bank-loan-dialog','aria-labelledby':title.id},title,
+    h('p',{},row.designation),h('div',{class:'bar'},search,select),status,
+    h('div',{class:'bar'},button,h('button',{type:'button',onclick:()=>dialog.close()},'Fermer')));
+  let timer, sequence=0, clients=[];
+  const reset = ()=>{
+    select.replaceChildren(h('option',{value:''},'— Choisir un client —'));
+    button.disabled=true;
+    clients=[];
+  };
+  reset();
+  select.addEventListener('change',()=>{button.disabled=select.value==='';});
+  search.addEventListener('input',()=>{
+    clearTimeout(timer);
+    const current=++sequence, query=search.value.trim();
+    reset();
+    status.textContent='';
+    if(query.length<2)return;
+    timer=setTimeout(async()=>{
+      try{
+        const result=await api('/search?'+new URLSearchParams({q:query}));
+        if(current!==sequence||!dialog.open)return;
+        clients=result.rows.filter(p=>me.role!=='commercial'||p.assigned_to===me.uid);
+        select.append(...clients.map((p,index)=>h('option',{value:index},nm(p)+(p.phone?' · '+p.phone:''))));
+        status.textContent=clients.length?'':'Aucun client dans ton périmètre.';
+      }catch(error){if(current===sequence)status.textContent=error.message;}
+    },250);
+  });
+  button.addEventListener('click',async()=>{
+    const client=clients[select.value];
+    if(!client)return;
+    button.disabled=true;
+    try { await prepareProductWhatsApp(row,client,()=>dialog.open&&clients[select.value]===client,()=>dialog.close()); }
+    catch(error){status.textContent=error.message;}
+    finally {button.disabled=select.value==='';}
+  });
+  dialog.addEventListener('close',()=>{clearTimeout(timer);dialog.remove();});
+  root.append(dialog);
+  dialog.showModal();
+}
+
+function productLinkActions(row, client, status) {
+  if(!row.product_url)return '';
+  const site=h('a',{href:row.product_url,target:'_blank',rel:'noopener noreferrer'},'Voir sur le site');
+  const share=waCanSend()&&(!client||waCanContact(client))?h('button',{type:'button',onclick:async e=>{
+    if(!client){chooseProductRecipient(row);return;}
+    const button=e.currentTarget;
+    button.disabled=true;
+    try {await prepareProductWhatsApp(row,client,()=>button.isConnected);}
+    catch(error){status.textContent=error.message;}
+    finally{button.disabled=false;}
+  }},'Envoyer sur WhatsApp'):'';
+  return h('div',{class:'bar'},site,share);
+}
+
 function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,manage=false}={}){
 
   const search=h('input',{type:'search',placeholder:'Rechercher un modèle, une référence ou une marque…','aria-label':'Rechercher un produit'});
@@ -3269,7 +3340,7 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
   const content=h('div',{class:'crm-table-wrap',role:'region','aria-label':'Résultats de la recherche de produits'}), status=h('p',{class:'muted',role:'status'});
   const publicationMessage=h('p',{class:'muted',role:'status'});
   const pagination=h('div',{class:'bar'});
-  const columns=[['reference','Référence'],['designation','Produit'],['brand','Marque'],['family','Famille'],
+  const columns=[['reference','Référence'],['designation','Produit'],['brand','Marque'],['family','Famille'],['availability','Disponibilité'],
     ...(manage ? [['purchase_ht','Achat HT (DA)'],['sale_ttc','Vente TTC (DA)']] : []),
     ...(manage ? BANK_LOAN_TERMS : [60]).map(term=>[term,term+' mois'])];
   const money=new Intl.NumberFormat('fr-DZ',{maximumFractionDigits:2});
@@ -3318,17 +3389,19 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
   };
   const editLink = row => {
     const url=h('input',{type:'url',value:row.product_url||'',placeholder:'https://eshop.csmtaksit.dz/…','aria-label':'Lien du produit'});
-    const button=h('button',{type:'submit'},'Enregistrer le lien');
-    return h('details',{},h('summary',{},'Lien du produit'),
+    const stock=h('select',{'aria-label':'Disponibilité'},h('option',{value:''},'À confirmer'),
+      Object.entries(productAvailability).map(([value,label])=>h('option',{value,selected:value===row.availability},label)));
+    const button=h('button',{type:'submit'},'Enregistrer');
+    return h('details',{},h('summary',{},'Lien et disponibilité'),
       h('form',{class:'bar',onsubmit:async e=>{
         e.preventDefault();button.disabled=true;
         try {
-          await api('/wa/products/url',{method:'POST',body:{id:row.id,url:url.value.trim()}});
+          await api('/wa/products/url',{method:'POST',body:{id:row.id,url:url.value.trim(),availability:stock.value}});
           await load();
-          publicationMessage.textContent='Lien enregistré.';
+          publicationMessage.textContent='Lien et disponibilité enregistrés.';
         } catch (error) { publicationMessage.textContent=error.message; }
         finally { button.disabled=false; }
-      }},url,button));
+      }},url,stock,button));
   };
   async function load(){
     const request=++sequence;
@@ -3350,6 +3423,7 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
         h('thead',{},h('tr',{},columns.map(([,label])=>h('th',{scope:'col'},label)),manage?[h('th',{scope:'col'},'Publié'),h('th',{scope:'col'},'Tarification')]:h('th',{scope:'col'},'Actions'))),
         h('tbody',{},data.rows.map(row=>{
           const cells=columns.map(([key])=>{
+            if(key==='availability')return h('td',{},productAvailabilityLabel(row));
             if(typeof key!=='number')return h('td',{},row[key]||'—');
             const amount=row['m'+key]?money.format(Number(row['m'+key]))+' DA':'—';
             return h('td',{class:'crm-num'},key===60&&row.m60?h('strong',{},amount):amount);
@@ -3376,22 +3450,7 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
             }},'Ajouter à la fiche'):'';
             const select=onSelect?h('button',{type:'button',onclick:()=>onSelect(row)},'Sélectionner'):'';
             const simulate=onSimulate?h('button',{type:'button',onclick:()=>onSimulate(row)},'Simuler'):'';
-            const site=row.product_url?h('a',{href:row.product_url,target:'_blank',rel:'noopener noreferrer'},'Voir sur le site'):'';
-            const share=row.product_url&&client&&waCanContact(client)?h('button',{type:'button',onclick:async e=>{
-              const button=e.currentTarget;
-              button.disabled=true;
-              try {
-                const {conv}=await api('/wa/prospect/'+client.id);
-                if(!button.isConnected)return;
-                if(!conv?.window_open){
-                  status.textContent='Le client doit écrire sur WhatsApp pour pouvoir recevoir ce lien dans un message libre.';
-                  return;
-                }
-                waSendDialog(client.id,client,conv,row.designation+'\n'+row.product_url);
-              } catch(error) { status.textContent=error.message; }
-              finally { button.disabled=false; }
-            }},'Envoyer sur WhatsApp'):'';
-            cells.push(h('td',{},h('div',{class:'bar'},add,select,simulate,site,share)));
+            cells.push(h('td',{},h('div',{class:'bar'},add,select,simulate,productLinkActions(row,client,status))));
           }
           return h('tr',{},cells);
         }))):'');
@@ -3415,7 +3474,7 @@ function prospectProductsCard(client,canAdd){
   const pid=client.id;
   const items=h('tbody'),message=h('p',{class:'muted',role:'status'});
   const table=h('table',{class:'t'},h('thead',{},h('tr',{},
-    ['Produit','Marque','Famille','Mensualités','Ajouté par'].map(label=>h('th',{scope:'col'},label)))),items);
+    ['Produit','Marque','Famille','Disponibilité','Mensualités','Ajouté par','Actions'].map(label=>h('th',{scope:'col'},label)))),items);
   const tableRegion=h('div',{class:'crm-table-wrap',hidden:true,tabindex:0,role:'region','aria-label':'Produits ajoutés à la fiche'},table);
   const more=h('button',{type:'button',hidden:true,onclick:()=>load(true)},'Afficher les précédents');
   let cursor='',sequence=0;
@@ -3427,7 +3486,8 @@ function prospectProductsCard(client,canAdd){
       if(!append)items.replaceChildren();
       items.append(...data.rows.map(event=>h('tr',{},
         h('td',{},event.body.designation),h('td',{},event.body.brand||'—'),h('td',{},event.body.family||'—'),
-        h('td',{},productPayments(event.body)),h('td',{},event.author+' · '+fmt(event.created_at)))));
+        h('td',{},productAvailabilityLabel(event.body)),h('td',{},productPayments(event.body)),h('td',{},event.author+' · '+fmt(event.created_at)),
+        h('td',{},productLinkActions(event.body,client,message)))));
       tableRegion.hidden=!items.children.length;
       cursor=data.cursor;more.hidden=!data.has_more;
       message.textContent=items.children.length?'':'Aucun produit ajouté à cette fiche.';
@@ -3444,7 +3504,7 @@ function prospectProductsCard(client,canAdd){
     h('h3',{},'Produits de la fiche'),tableRegion,message,more);
 }
 
-const productImportHeaders=['Fournisseur','Marque','Famille de Produit','Référence Article','Désignation Article','Prix Achat HT (DA)','Prix de Vente TTC (DA)','Lien produit',
+const productImportHeaders=['Fournisseur','Marque','Famille de Produit','Référence Article','Désignation Article','Prix Achat HT (DA)','Prix de Vente TTC (DA)','Lien produit','Disponibilité',
   '12 Mois','24 Mois','36 Mois','48 Mois','60 Mois'];
 
 function readProductListing(book,xlsx){
@@ -3474,6 +3534,15 @@ function readProductListing(book,xlsx){
       }
       continue;
     }
+    const stock=fields.findIndex(label=>['disponibilite','stock net disponible','reste en stock'].includes(label));
+    const availability=row=>{
+      const value=normal(cell(row,stock));
+      if(!value)return '';
+      if(['disponible','en stock','in_stock'].includes(value))return 'in_stock';
+      if(['indisponible','rupture','hors stock','out_of_stock'].includes(value))return 'out_of_stock';
+      const qty=Number(value.replace(',','.'));
+      return Number.isFinite(qty)?(qty>0?'in_stock':'out_of_stock'):'';
+    };
     const brand=fields.indexOf('marque');
     const family=fields.findIndex(label=>label==='famille de produit'||label==='famille');
     const purchase=fields.findIndex(label=>/^prix (?:d['’])?achat ht|^p\.u\. achat ht/.test(label));
@@ -3500,7 +3569,7 @@ function readProductListing(book,xlsx){
         return number>0?number.toFixed(2):'';
       };
       const item={supplier:'',brand:cell(row,brand)||(moto?'VMS':''),purchase_ht:readPrice(purchase),sale_ttc:readPrice(sale),
-        family:cell(row,family)||(moto?'Motos':''),reference:ref,designation,product_url:cell(row,url)};
+        family:cell(row,family)||(moto?'Motos':''),reference:ref,designation,product_url:cell(row,url),availability:availability(row)};
       months.forEach((month,index)=>{item['m'+month]=values[index];});
       if(moto){
         const key=normal(designation);
@@ -3510,6 +3579,7 @@ function readProductListing(book,xlsx){
             throw new Error('Mensualités différentes pour le modèle moto '+designation+'. Vérifiez le fichier.');
           }
           existing.brand ||= item.brand;
+          if(item.availability==='in_stock'||!existing.availability)existing.availability=item.availability;
           if(!existing.family || existing.family==='Motos')existing.family=item.family;
           continue;
         }

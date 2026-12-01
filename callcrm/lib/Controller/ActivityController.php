@@ -31,7 +31,22 @@ class ActivityController extends Controller {
   if ($this->access->can('mask')) return new JSONResponse(['rows'=>[],'has_more'=>false,'cursor'=>'']);
   $kind=$this->request->getParam('kind','all');$cursor=$this->request->getParam('cursor','');
   if (!is_string($kind)||!is_string($cursor)||strlen($cursor)>256) return $this->error('Page invalide',400);
-  try { return new JSONResponse($this->activity->timeline($id,$kind,$cursor)); }
+  try {
+   $timeline = $this->activity->timeline($id,$kind,$cursor);
+   if ($kind==='product' && $timeline['rows']) {
+    $products = [];
+    foreach (Server::get(WaChatbot::class)->publishedConfig()['listing'] as $row) {
+     $products[WaChatbot::productId($row)] = $row;
+    }
+    foreach ($timeline['rows'] as &$event) {
+     $live = $products[WaChatbot::productId($event['body'])] ?? [];
+     $event['body']['product_url'] = $live['product_url'] ?? '';
+     $event['body']['availability'] = $live['availability'] ?? '';
+    }
+    unset($event);
+   }
+   return new JSONResponse($timeline);
+  }
   catch (\InvalidArgumentException $e) { return $this->error($e->getMessage(),400); }
  }
  #[NoAdminRequired]
@@ -45,6 +60,7 @@ class ActivityController extends Controller {
   if (!is_string($key) || !preg_match('/^[a-f0-9]{64}$/D',$key)) return $this->error('Produit invalide.',400);
   $product = Server::get(WaChatbot::class)->findProduct($key);
   if (!$product) return $this->error('Le catalogue a changé. Relancez la recherche du produit.',409);
+  unset($product['availability']);
   $this->activity->addProduct($id,$this->access->uid(),$product);
   return new JSONResponse(['ok'=>true]);
  }

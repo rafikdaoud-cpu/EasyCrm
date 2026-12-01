@@ -248,7 +248,7 @@ class WaController extends Controller {
 		if ($this->a->role()!=='admin') return $this->deny();
 		$id = (string)$this->request->getParam('id','');
 		try {
-			Server::get(WaChatbot::class)->updateProductUrl($id,(string)$this->request->getParam('url',''));
+			Server::get(WaChatbot::class)->updateProductUrl($id,(string)$this->request->getParam('url',''),$this->request->getParam('availability'));
 		} catch (\InvalidArgumentException $error) {
 			return $this->err($error->getMessage());
 		}
