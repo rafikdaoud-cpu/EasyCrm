@@ -746,3 +746,7 @@ Dans une conversation en attente du choix ou du conseiller après le message de 
 ### Noms courts des motos dans WhatsApp
 
 Le modèle « TWISTER CORAL » du catalogue est reconnu lorsque le client écrit « Coral » ou « كورال ». Les références et désignations complètes restent prioritaires. L’abréviation se résout parmi les motos publiées. Si plusieurs fiches correspondent, le chatbot demande la référence exacte avant tout calcul. Les cas Coral, le nom arabe et l’ambiguïté ont été vérifiés localement.
+
+### Disponibilité des modèles et variantes CUXI
+
+Le chatbot reconnaît Cuxy, CUXI et كوكسي. Une question de disponibilité utilise le catalogue publié, demande la variante quand plusieurs fiches correspondent et précise que le stock reste à confirmer pour un modèle identifié. Les références complètes sont prioritaires. Seules les mensualités sont communiquées. Les scénarios CUXI 1, CUXI II et CUXI II + CAISSE, ainsi que le relais humain, ont été vérifiés.

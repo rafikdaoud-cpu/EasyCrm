@@ -454,7 +454,7 @@ def closed_notice(lang):
 def closed_notice_language(text, previous=""):
     if any(char.isalpha() and "\u0600" <= char <= "\u06ff" for char in text):
         return "ar"
-    if bot_matches_phrase(bot_key(text), ("salam", "salam alikoum", "wach", "wesh", "bch7al", "bchhal", "ch7al", "kifach")):
+    if bot_matches_phrase(bot_key(text), ("salam", "salam alikoum", "wach", "wesh", "kayen", "kayan", "kayna", "bch7al", "bchhal", "ch7al", "kifach")):
         return "ar"
     if re.search(r"[a-zà-öø-ÿ]", text, re.I):
         return "fr"
@@ -549,14 +549,23 @@ def bot_finance_term(question):
                                                "خمسة سنين", "5 سنين", "5 snin")) else None
 
 
+def bot_product_question(question):
+    aliases = {"cuxy": "cuxi", "كوكسي": "cuxi", "كوكزي": "cuxi"}
+    return " ".join(aliases.get(word, word) for word in question.split())
+
+
 def bot_finance_products(config, question):
+    question = bot_product_question(question)
     matches = []
+    exact = []
     for row in config.get("listing", []):
-        keys = [bot_key(row["reference"]), bot_key(row["designation"])]
+        keys = [bot_product_question(bot_key(row[key])) for key in ("reference", "designation")]
+        if question and question in keys:
+            exact.append(row)
         if any(key and f" {key} " in f" {question} " for key in keys):
             matches.append(row)
     if matches:
-        return matches
+        return exact or matches
 
     # The motorcycle listing often includes a range or brand before the model name.
     # Accept a shorter name only when the published catalogue can disambiguate it.
@@ -567,7 +576,7 @@ def bot_finance_products(config, question):
     for row in config.get("listing", []):
         if bot_key(row.get("family", "")) not in ("moto", "motos"):
             continue
-        names = set(bot_key(row["designation"]).split()) | set(bot_key(row["reference"]).split())
+        names = set(bot_product_question(bot_key(row["designation"])).split()) | set(bot_product_question(bot_key(row["reference"])).split())
         names -= generic | set(bot_key(row.get("brand", "")).split())
         if any(len(name) >= 4 and any(char.isalpha() for char in name) for name in words & names):
             matches.append(row)
@@ -755,6 +764,36 @@ def bot_configured_reply(config, key, lang, default):
     return default if bot_has_amount(answer) else answer
 
 
+def bot_product_availability(body, previous_lang, config):
+    question = bot_key(body)
+    if set(question.split()) & PRICE_WORDS or bot_finance_term(question) is not None:
+        return None
+    terms = ("kayen", "kayan", "kayna", "3andkom", "3andkoum", "كاين", "كاينة", "كاينين", "عندكم", "متوفر",
+             "vous avez", "avez vous", "est ce que vous avez", "disponible", "en stock", "il y a")
+    if not bot_matches_phrase(question, terms) and bot_product_question(question) != "cuxi":
+        return None
+    matches = bot_finance_products(config, question)
+    if not matches and "cuxi" not in bot_product_question(question).split():
+        return None
+    lang = closed_notice_language(body, previous_lang)
+    if previous_lang == "ar" and bot_product_question(question) == "cuxi":
+        lang = "ar"
+    if not matches:
+        text = ("ما لقيناش هذا الموديل في الكتالوج المنشور. تقدروا تتأكدوا من المرجع؟" if lang == "ar" else
+                "Je ne trouve pas ce modèle dans le catalogue publié. Peux-tu vérifier la référence ?")
+        return "price", lang, text, []
+    names = "، ".join(dict.fromkeys(row["reference"] for row in matches[:5])) if lang == "ar" else ", ".join(
+        dict.fromkeys(row["reference"] for row in matches[:5]))
+    if len(matches) > 1:
+        text = (f"كاين عدة نسخ في الكتالوج: {names}. أي نسخة تهمّكم؟" if lang == "ar" else
+                f"Plusieurs versions figurent au catalogue : {names}. Laquelle t’intéresse ?")
+        return "price", lang, text, []
+    text = (f"{names} راه في الكتالوج. المخزون يتأكد مع الفريق." if lang == "ar" else
+            f"{names} figure au catalogue. Le stock est à confirmer auprès de l’équipe.")
+    quote = bot_listing_answer(config, body, lang, expect_model=True)
+    return "faq", lang, text + ("\n\n" + quote[0] if quote and quote[1] else ""), []
+
+
 def bot_moto_catalog_reply(question):
     words = set(question.split())
     if not words.intersection({"moto", "motos", "motocycle", "motocycles", "دراجة", "دراجات", "موتو", "موتورات"}):
@@ -922,7 +961,7 @@ def bot_step(state, choice, body, config=None):
     if special:
         return special
     if not choice and (not state or state[0] in ("language", "product", "price", "faq", "waiting_agent", "resumed")):
-        catalogue = bot_moto_catalog_reply(bot_key(body))
+        catalogue = bot_product_availability(body, state[1] if state else "", config) or bot_moto_catalog_reply(bot_key(body))
         if catalogue:
             return catalogue
     if state and state[0] == "resumed":

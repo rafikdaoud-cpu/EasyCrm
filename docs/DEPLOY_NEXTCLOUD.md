@@ -259,3 +259,7 @@ Sur Call CRM 0.58.69, déployer le worker avec `crm-deploy deploy <commit> --onl
 ### Reconnaissance de Coral sur WhatsApp
 
 Avec Call CRM 0.58.69, déployer la révision du worker uniquement. Vérifier que TWISTER CORAL est publié avec un TTC renseigné, puis demander une mensualité pour « coral » sur WhatsApp.
+
+### Disponibilité d’un modèle WhatsApp
+
+Déployer cette révision de wa-nextcloud sur Call CRM 0.58.69. Envoyer « kayen la cuxy ? » quand le bot a la main, puis choisir l’une des références publiées proposées.
