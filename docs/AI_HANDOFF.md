@@ -742,3 +742,7 @@ Le chatbot reconnaît « kayen les motos ? », « كاين موتو؟ » et « V
 ### Réactiver le chatbot sans le bouton WhatsApp
 
 Dans une conversation en attente du choix ou du conseiller après le message de fermeture, saisir CHATBOT ou الروبوت reproduit l’action du bouton Poser une question. Un routage ou une prise en charge ultérieure continue à suivre les règles du relais humain. Les commandes française et arabe ainsi que la conservation du silence sans commande explicite ont été vérifiées localement.
+
+### Noms courts des motos dans WhatsApp
+
+Le modèle « TWISTER CORAL » du catalogue est reconnu lorsque le client écrit « Coral » ou « كورال ». Les références et désignations complètes restent prioritaires. L’abréviation se résout parmi les motos publiées. Si plusieurs fiches correspondent, le chatbot demande la référence exacte avant tout calcul. Les cas Coral, le nom arabe et l’ambiguïté ont été vérifiés localement.

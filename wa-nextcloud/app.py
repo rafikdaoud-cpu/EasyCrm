@@ -555,6 +555,22 @@ def bot_finance_products(config, question):
         keys = [bot_key(row["reference"]), bot_key(row["designation"])]
         if any(key and f" {key} " in f" {question} " for key in keys):
             matches.append(row)
+    if matches:
+        return matches
+
+    # The motorcycle listing often includes a range or brand before the model name.
+    # Accept a shorter name only when the published catalogue can disambiguate it.
+    words = set(question.split())
+    if "كورال" in words:
+        words.add("coral")
+    generic = PRICE_WORDS | {"modele", "reference", "motos", "motocycle", "motocycles", "scooter", "taksit"}
+    for row in config.get("listing", []):
+        if bot_key(row.get("family", "")) not in ("moto", "motos"):
+            continue
+        names = set(bot_key(row["designation"]).split()) | set(bot_key(row["reference"]).split())
+        names -= generic | set(bot_key(row.get("brand", "")).split())
+        if any(len(name) >= 4 and any(char.isalpha() for char in name) for name in words & names):
+            matches.append(row)
     return matches
 
 

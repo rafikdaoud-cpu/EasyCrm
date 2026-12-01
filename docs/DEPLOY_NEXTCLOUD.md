@@ -255,3 +255,7 @@ Si Call CRM 0.58.69 est installé, déployer cette révision avec `crm-deploy de
 ### Commande de reprise du chatbot
 
 Sur Call CRM 0.58.69, déployer le worker avec `crm-deploy deploy <commit> --only wa --dry-run`, puis sans `--dry-run`. Depuis une conversation en attente après l’accusé de fermeture, envoyer CHATBOT ou الروبوت, puis poser une question.
+
+### Reconnaissance de Coral sur WhatsApp
+
+Avec Call CRM 0.58.69, déployer la révision du worker uniquement. Vérifier que TWISTER CORAL est publié avec un TTC renseigné, puis demander une mensualité pour « coral » sur WhatsApp.
