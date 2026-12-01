@@ -189,3 +189,7 @@ Call CRM 0.26.1 / EasyCrm 1.7.1 : icônes SVG locales pour Ma journée, Agenda, 
 
 ## Réception des pièces — 0.27.0 / 1.8.0
 Nouvelles migrations 1014 / 1010 : sauvegarder code/base, installer le ZIP correspondant puis exécuter occ upgrade sous l’utilisateur Nextcloud. La boîte se définit ultérieurement dans Administration → Réception des pièces. Consulter [DOCUMENTS.md](DOCUMENTS.md) pour le cron, les extensions PHP IMAP/GD et LibreOffice, puis tester la connexion et un document fictif avant activation réelle. Aucune configuration ni installation VPS n’a été faite par l’agent.
+
+## WhatsApp · Vérifier les demandes de prix en arabe
+
+Déployer le commit du correctif avec `crm-deploy deploy <commit> --only wa --dry-run`, puis sans `--dry-run`. Vérifier que le catalogue est publié et qu’une référence de test possède une mensualité à 60 mois. Depuis WhatsApp, envoyer « بشحال » suivi de cette référence et vérifier la réponse en arabe. Tester également « بشحال الموتو؟ », puis répondre avec la référence seule.

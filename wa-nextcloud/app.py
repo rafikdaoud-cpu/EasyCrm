@@ -473,8 +473,16 @@ def bot_key(value):
 
 
 PRICE_WORDS = {"prix", "tarif", "tarifs", "combien", "mensualite", "mensualites", "chhal", "ch7al", "bch7al", "bchhal", "shhal",
-               "سعر", "السعر", "ثمن", "الثمن",
-               "بكم", "شحال", "القسط", "قسط", "الاقساط"}
+               "سعر", "السعر", "سعره", "سعرها", "سعرو", "اسعار", "الاسعار",
+               "ثمن", "الثمن", "ثمنها", "ثمنه", "سومة", "السومة", "سومتها", "السوم", "سوم", "سومها",
+               "بكم", "بشحال", "شحال", "شحالها", "شحالوا", "واشحال", "قداش", "بقداش",
+               "القسط", "قسط", "قسطها", "قسطه", "اقساط", "الاقساط", "تكلفة"}
+
+
+def bot_price_prompt(config, lang):
+    default = ("ما اسم الموديل أو المرجع الذي تريدون معرفة سعره؟" if lang == "ar"
+               else "Quel est le modèle ou la référence du produit dont tu souhaites connaître le prix ?")
+    return config.get("texts", {}).get(lang, {}).get("model") or default
 
 
 def bot_quote_footer(lang):
@@ -754,7 +762,7 @@ def bot_step(state, choice, body, config=None):
             detected = "ar" if re.search(r"[\u0600-\u06ff]", body) else "fr"
             quote = bot_listing_answer(config, body, detected)
             if quote:
-                return "faq", detected, quote[0], []
+                return ("faq" if quote[1] else "price"), detected, quote[0], []
             service_step, answer = bot_service_reply(body, detected, config)
             if service_step == "dossier":
                 return bot_dossier_step(detected, choice, body, answer, config)
@@ -764,6 +772,12 @@ def bot_step(state, choice, body, config=None):
                 step, lang, prompt, choices = bot_step(("language", ""), detected, "", config)
                 text = answer + "\n\n" + prompt
                 return (step, lang, text, choices) if len(text) <= 1024 else (step, lang, answer, [])
+            if set(bot_key(body).split()) & PRICE_WORDS:
+                price = bot_answer(config, body, detected)
+                if price:
+                    return "faq", detected, price, []
+                if config.get("catalog") or config.get("listing"):
+                    return "price", detected, bot_price_prompt(config, detected), []
         auto = False
         if not lang and state is None:
             # Premier message : l'écriture arabe ou latine suffit à choisir la langue, sans poser la question.
@@ -792,6 +806,9 @@ def bot_step(state, choice, body, config=None):
             return None
         # Older automatic handoffs stored the language. Human takeover did not.
         step = "waiting_agent"
+    tokens = set(bot_key(body).split())
+    if tokens & PRICE_WORDS and re.search(r"[\u0600-\u06ff]", body):
+        lang = "ar"
     t = texts.get(lang, {})
     arabic = lang == "ar"
     handoff = ("waiting_agent", lang, t.get("handoff", "سيتابع أحد مستشارينا طلبكم هنا. شكراً لكم." if arabic else
@@ -802,7 +819,7 @@ def bot_step(state, choice, body, config=None):
     if quote:
         text, confirmed = quote
         if not confirmed:
-            return step, lang, text, []
+            return ("model" if step == "model" else "price"), lang, text, []
         if step == "model":
             wilaya = t.get("wilaya", "في أي ولاية تقيمون؟" if arabic else "Dans quelle wilaya êtes-vous ?")
             return "wilaya", lang, text + "\n\n" + wilaya, []
@@ -819,9 +836,8 @@ def bot_step(state, choice, body, config=None):
     answer = bot_answer(config, body, lang, expect_model=step=="price")
     if answer:
         return ("product" if step == "price" else step, lang, answer, [])
-    tokens = set(bot_key(body).split())
-    if (config.get("catalog") or config.get("listing")) and tokens & PRICE_WORDS:
-        return ("price", lang, t.get("model", "ما هو الموديل المطلوب؟" if arabic else "Quel modèle recherchez-vous ?"), [])
+    if (config.get("catalog") or config.get("listing")) and (tokens & PRICE_WORDS or step == "price"):
+        return "price", lang, bot_price_prompt(config, lang), []
     if step == "waiting_agent":
         return None
     if step == "product":

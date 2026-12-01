@@ -666,3 +666,9 @@ WhatsApp enregistre la reprise dans SQLite par conversation et par dernier messa
 La règle de reprise au prochain message après la dernière réponse commerciale est remplacée. La tâche Nextcloud WaFollowups vérifie toutes les cinq minutes les conversations dont le dernier message client date de 23 heures à moins de 24 heures. Tout nouveau message client repousse l’échéance. Un message sortant humain annule la relance pour ce message. Les réponses automatiques courantes ne comptent pas comme réponses humaines. Le texte de relance est choisi en français ou en arabe d’après le dernier message entrant.
 
 Le service wa-nextcloud contrôle la fenêtre avant l’envoi, dédoublonne par message entrant dans SQLite et remet le chatbot en état de reprise. L’envoi apparaît dans la conversation CRM. Les envois restent impossibles hors fenêtre ou si le chatbot est désactivé. Déployer Call CRM et wa-nextcloud ensemble. occ upgrade enregistre la tâche. Le mode Cron Nextcloud doit fonctionner pour traiter les relances dans la fenêtre d’une heure. Aucun changement de schéma Nextcloud.
+
+## WhatsApp · Demandes de prix en arabe algérien
+
+Le chatbot reconnaît notamment « بشحال », « السومة » et « قسطها ». Quand la référence est identifiée dans le catalogue publié, il répond avec la mensualité indicative sur 60 mois par défaut. Quand il manque la référence, il la demande en arabe et accepte la réponse au message suivant. Une demande de prix en arabe reçoit une réponse en arabe même après un échange en français. La prise en charge manuelle conserve la priorité.
+
+Les scénarios de prix, de référence manquante ou ambiguë, de durée explicite et de prise en charge manuelle ont été vérifiés sur la logique Python. La syntaxe est compatible Python 3.6. La suite Nextcloud nécessite PHP, absent du workspace utilisé. La configuration et le catalogue du VPS restent à vérifier sur place.
