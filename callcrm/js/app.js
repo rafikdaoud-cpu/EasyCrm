@@ -1474,7 +1474,7 @@ async function detail(id) {
         recordings.querySelector('summary').focus();
       }},'Voir tous les enregistrements'):''));
   const followPanel=h('div',{class:'crm-client-tab-panel crm-client-follow-grid'},
-    h('div',{class:'crm-client-follow-stack'},followup,outcome,
+    h('div',{class:'crm-client-follow-stack'},followup,
       attemptsBox(d.calls.filter(c=>Number(c.created_at)>=Number(p.reset_at||0))),waOf(p)?waOnProspect(id,p):''),
     h('div',{class:'crm-client-follow-stack'},appointment,hasYeastar||legacyAudio?recordings:'',timeline));
   const panels=[followPanel];
@@ -1521,7 +1521,7 @@ async function detail(id) {
       await api('/prospects/'+id+'/delete',{method:'POST'});go('tous');
     }
   }},'Supprimer ce client'):'';
-  show(sessionBar(id),crumb,h('div',{class:'crm-client-sticky'},hero),info,tabs,
+  show(sessionBar(id),crumb,h('div',{class:'crm-client-sticky'},hero),outcome,info,tabs,
     h('div',{class:'cols crm-client-full','data-pid':String(id)},h('div',{class:'crm-col-main'},panels)),removeClient);
   clientWorkspace(p,info,form,()=>sel,save,openClientEditor);
   if(callBusy.pid===String(id)&&Date.now()<callBusy.until)openClientEditor();
@@ -3241,11 +3241,9 @@ function prospectProductsCard(pid,canAdd){
     root.querySelector('.cols[data-pid="'+pid+'"] .crm-chronology')?.dispatchEvent(new Event('crm-product-added'));
   };
   load();
-  const search=h('details',{class:'crm-client-product-search'},h('summary',{},canAdd?'Ajouter un produit':'Rechercher un produit'),
-    productsCard({onAdd:canAdd?add:null,searchRequired:true}));
-  search.addEventListener('toggle',()=>{if(search.open)search.querySelector('input[type=search]').focus();});
-  return h('section',{class:'card','data-client-products':true},h('h3',{},'Produits de la fiche'),
-    tableRegion,message,more,search);
+  const search=productsCard({onAdd:canAdd?add:null,searchRequired:true});
+  return h('section',{class:'card crm-noenhance','data-client-products':true},search,
+    h('h3',{},'Produits de la fiche'),tableRegion,message,more);
 }
 
 const productImportHeaders=['Fournisseur','Marque','Famille de Produit','Référence Article','Désignation Article',

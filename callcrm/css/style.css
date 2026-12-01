@@ -406,8 +406,8 @@ body[data-themes*="dark"] #callcrm.crm-workspace,body[data-theme-dark] #callcrm.
 #callcrm .crm-card-head h3{margin:0!important}
 #callcrm .crm-card-head>:last-child:not(h3){margin-left:auto}
 #callcrm .crm-kbd-hint{font-size:12px}
-#callcrm .crm-outcome .res{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
-#callcrm .crm-outcome .res button{display:flex;align-items:center;gap:8px;justify-content:flex-start;text-align:left;padding:9px 12px;min-height:42px;font-size:14px;border:1px solid var(--ui-line);border-radius:var(--ui-r-sm);background:var(--ui-panel);color:inherit;box-shadow:none}
+#callcrm .crm-outcome .res{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));gap:8px;margin:0}
+#callcrm .crm-outcome .res button{display:flex;align-items:center;gap:8px;justify-content:flex-start;text-align:left;white-space:normal;padding:9px 12px;min-height:42px;font-size:14px;border:1px solid var(--ui-line);border-radius:var(--ui-r-sm);background:var(--ui-panel);color:inherit;box-shadow:none}
 #callcrm .crm-outcome .res button:before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--sc,#888);order:-1}
 #callcrm .crm-outcome .res button kbd{order:3;margin-left:auto}
 #callcrm .crm-outcome .res button:hover{border-color:var(--sc,var(--ui-line));background:color-mix(in srgb,var(--sc,#888) 6%,var(--ui-panel))}
@@ -427,7 +427,7 @@ body[data-themes*="dark"] #callcrm.crm-workspace,body[data-theme-dark] #callcrm.
 #callcrm .crm-client-info>.card,#callcrm .crm-client-info>div{border:0!important;margin:0!important;padding:12px 20px 18px!important}
 #callcrm .crm-assign{display:flex!important;align-items:center;gap:10px}#callcrm .crm-assign select{flex:1}
 #callcrm .crm-danger-link{justify-self:start;border:0!important;background:transparent!important;color:var(--bad)!important;font-weight:500!important;padding:4px 0!important}
-@media(max-width:1100px){#callcrm .crm-page .crm-client-columns,#callcrm .crm-page .cols[data-pid]{grid-template-columns:minmax(0,1fr) minmax(260px,.8fr)}#callcrm .crm-outcome .res{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1100px){#callcrm .crm-page .crm-client-columns,#callcrm .crm-page .cols[data-pid]{grid-template-columns:minmax(0,1fr) minmax(260px,.8fr)}}
 @media(max-width:760px){#callcrm .crm-hero{flex-wrap:wrap}#callcrm .crm-hero-actions{width:100%;justify-content:flex-start}#callcrm .crm-page .crm-client-columns,#callcrm .crm-page .cols[data-pid]{grid-template-columns:1fr}#callcrm .crm-kbd-hint,#callcrm .crm-outcome .res button kbd{display:none}}
 #callcrm .crm-client-info{position:relative;background:var(--ui-panel)!important}
 #callcrm .crm-client-info>summary{font-size:15px;text-transform:none;letter-spacing:0;color:inherit;padding:18px 20px 4px}
@@ -1041,7 +1041,6 @@ body[data-themes*="dark"] #callcrm .crm-q-score[data-level="bad"],body[data-them
 #callcrm .crm-client-latest-audio:empty{display:none}
 #callcrm .crm-client-latest-audio{display:grid;gap:5px;margin:10px 0}
 #callcrm .crm-client-latest-audio audio{width:min(100%,340px)}
-#callcrm .crm-client-product-search{margin-top:10px}
 #callcrm .crm-collect-checklist{margin:6px 0;padding-inline-start:22px;list-style:disc}
 #callcrm .crm-page .card.crm-client-strip{background:#eff0f2;scroll-margin-top:95px}
 body[data-themes*="dark"] #callcrm .crm-page .card.crm-client-strip,

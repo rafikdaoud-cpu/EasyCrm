@@ -265,8 +265,8 @@ body[data-themes*="dark"] #easycrm.crm-workspace,body[data-theme-dark] #easycrm.
 #easycrm .crm-card-head h3{margin:0!important}
 #easycrm .crm-card-head>:last-child:not(h3){margin-left:auto}
 #easycrm .crm-kbd-hint{font-size:12px}
-#easycrm .crm-outcome .res{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
-#easycrm .crm-outcome .res button{display:flex;align-items:center;gap:8px;justify-content:flex-start;text-align:left;padding:9px 12px;min-height:42px;font-size:14px;border:1px solid var(--ui-line);border-radius:var(--ui-r-sm);background:var(--ui-panel);color:inherit;box-shadow:none}
+#easycrm .crm-outcome .res{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));gap:8px;margin:0}
+#easycrm .crm-outcome .res button{display:flex;align-items:center;gap:8px;justify-content:flex-start;text-align:left;white-space:normal;padding:9px 12px;min-height:42px;font-size:14px;border:1px solid var(--ui-line);border-radius:var(--ui-r-sm);background:var(--ui-panel);color:inherit;box-shadow:none}
 #easycrm .crm-outcome .res button:before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--sc,#888);order:-1}
 #easycrm .crm-outcome .res button kbd{order:3;margin-left:auto}
 #easycrm .crm-outcome .res button:hover{border-color:var(--sc,var(--ui-line));background:color-mix(in srgb,var(--sc,#888) 6%,var(--ui-panel))}
@@ -286,7 +286,7 @@ body[data-themes*="dark"] #easycrm.crm-workspace,body[data-theme-dark] #easycrm.
 #easycrm .crm-client-info>.card,#easycrm .crm-client-info>div{border:0!important;margin:0!important;padding:12px 20px 18px!important}
 #easycrm .crm-assign{display:flex!important;align-items:center;gap:10px}#easycrm .crm-assign select{flex:1}
 #easycrm .crm-danger-link{justify-self:start;border:0!important;background:transparent!important;color:var(--bad)!important;font-weight:500!important;padding:4px 0!important}
-@media(max-width:1100px){#easycrm .crm-page .crm-client-columns,#easycrm .crm-page .cols[data-pid]{grid-template-columns:minmax(0,1fr) minmax(260px,.8fr)}#easycrm .crm-outcome .res{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1100px){#easycrm .crm-page .crm-client-columns,#easycrm .crm-page .cols[data-pid]{grid-template-columns:minmax(0,1fr) minmax(260px,.8fr)}}
 @media(max-width:760px){#easycrm .crm-hero{flex-wrap:wrap}#easycrm .crm-hero-actions{width:100%;justify-content:flex-start}#easycrm .crm-page .crm-client-columns,#easycrm .crm-page .cols[data-pid]{grid-template-columns:1fr}#easycrm .crm-kbd-hint,#easycrm .crm-outcome .res button kbd{display:none}}
 #easycrm .crm-client-info{position:relative;background:var(--ui-panel)!important}
 #easycrm .crm-client-info>summary{font-size:15px;text-transform:none;letter-spacing:0;color:inherit;padding:18px 20px 4px}

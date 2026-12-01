@@ -749,10 +749,9 @@ async function detail(id) {
       form)
     : h('p', {class:'muted'}, T('Consultation seule.'));
   ficheKeys = me.can.call ? {pid: String(id), res: RES, pick} : null;
-  show(typeof sessionBar === 'function' ? sessionBar(id) : '', crumb, hero,
+  show(typeof sessionBar === 'function' ? sessionBar(id) : '', crumb, hero, outcome,
     h('div', {class:'cols', 'data-pid': String(id)},
       h('div', {class:'crm-col-main'},
-        outcome,
         attemptsBox(d.calls.filter(c => Number(c.created_at) >= Number(p.reset_at || 0))),
         p.phone && TEL.wa === 'api' ? waOnProspect(id) : '',
         d.recordings && d.recordings.length ? h('section', {class:'card'}, h('h3', {}, T('Enregistrements')), d.recordings.map(recRow)) : '',

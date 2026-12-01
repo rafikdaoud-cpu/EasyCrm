@@ -207,3 +207,7 @@ Déployer Call CRM avec `crm-deploy deploy <commit> --only callcrm --dry-run`, p
 ## Call CRM 0.58.61 · Dictionnaire de darija
 
 Déployer Call CRM et wa-nextcloud avec `crm-deploy deploy <commit> --dry-run`, puis retirer `--dry-run` si la simulation réussit. Proposer `wah` avec le sens Oui depuis l’onglet Dictionnaire, publier depuis un compte superviseur et tester `Wah !` dans une conversation sans prise en charge humaine. Tester aussi `la` avec le sens Non. Aucune clé d’IA n’est requise pour le dictionnaire.
+
+## Call CRM 0.58.62 et EasyCrm 1.9.4 · Présentation de la fiche client
+
+Pour le VPS CSM Taksit, déployer le commit de la fiche avec `crm-deploy deploy <commit> --only callcrm --dry-run`, puis retirer `--dry-run` si la simulation réussit. Vérifier le classement sous l’en-tête sur écran large et étroit. Dans Produits, saisir une référence, vérifier l’absence des deux barres de personnalisation et tester l’ajout à la fiche. Pour EasyCrm Nextcloud, utiliser le paquet 1.9.4 pour la mise en page du classement d’appel.
