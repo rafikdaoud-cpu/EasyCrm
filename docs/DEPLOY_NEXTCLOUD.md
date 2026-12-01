@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.58.57** ajoute le délai de reprise du chatbot entre 1 h et 23 h 59 dans Administration → WhatsApp · Chatbot. Déployer Call CRM et wa-nextcloud ensemble. Aucune migration de la base Nextcloud.
+
 **Call CRM 0.58.56** relie la fenêtre de notation à la fiche client et ajoute Noter l’appel auprès de ses enregistrements. Aucune migration ni mise à jour de wa-nextcloud.
 
 **Call CRM 0.58.55** ajoute le dossier lié dans Qualité et dans ses deux feuilles Excel de détail. Aucune migration ni mise à jour de wa-nextcloud.

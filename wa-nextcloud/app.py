@@ -148,6 +148,7 @@ def db():
     con.execute("CREATE TABLE IF NOT EXISTS processed (msg_id TEXT PRIMARY KEY, ts INTEGER)")
     con.execute("CREATE TABLE IF NOT EXISTS replied (phone TEXT, day TEXT, PRIMARY KEY (phone, day))")
     con.execute("CREATE TABLE IF NOT EXISTS chatbot (phone TEXT PRIMARY KEY, step TEXT, language TEXT)")
+    con.execute("CREATE TABLE IF NOT EXISTS chatbot_resume (conversation INTEGER PRIMARY KEY, human_message INTEGER NOT NULL, claimed_at INTEGER NOT NULL, sent INTEGER NOT NULL)")
     return con
 
 
@@ -427,10 +428,36 @@ def bot_state(phone):
         return con.execute("SELECT step, language FROM chatbot WHERE phone=?", (phone,)).fetchone()
 
 
-def set_bot_state(phone, step, language=""):
+def claim_bot_resume(conversation, human_message):
+    now = int(time.time())
+    with _db_lock, db() as con:
+        # Plusieurs workers Gunicorn peuvent recevoir des messages de la même conversation.
+        con.execute("BEGIN IMMEDIATE")
+        row = con.execute("SELECT human_message, claimed_at, sent FROM chatbot_resume WHERE conversation=?",
+                          (conversation,)).fetchone()
+        if row and row[0] == human_message:
+            if row[2]:
+                return "sent"
+            if row[1] + 120 > now:
+                return "pending"
+        con.execute("INSERT INTO chatbot_resume VALUES (?, ?, ?, 0) ON CONFLICT(conversation) DO UPDATE "
+                    "SET human_message=excluded.human_message, claimed_at=excluded.claimed_at, sent=0",
+                    (conversation, human_message, now))
+        return "claimed"
+
+
+def release_bot_resume(resume):
+    if resume:
+        with _db_lock, db() as con:
+            con.execute("DELETE FROM chatbot_resume WHERE conversation=? AND human_message=? AND sent=0", resume)
+
+
+def set_bot_state(phone, step, language="", resume=None):
     with _db_lock, db() as con:
         con.execute("INSERT INTO chatbot VALUES (?, ?, ?) ON CONFLICT(phone) DO UPDATE "
                     "SET step=excluded.step, language=excluded.language", (phone, step, language))
+        if resume:
+            con.execute("UPDATE chatbot_resume SET sent=1 WHERE conversation=? AND human_message=?", resume)
 
 
 OPEN_DAYS = {6, 0, 1, 2, 3, 5}  # dimanche au jeudi et samedi (weekday() : lundi = 0) ; vendredi fermé
@@ -745,6 +772,8 @@ assert list_row("m", "Motocycles / Quad") == {"id": "crm_m", "title": "Motocycle
 def bot_step(state, choice, body, config=None):
     config = config or {}
     texts = config.get("texts", {})
+    if state and state[0] == "resumed":
+        state = None
     if state is None or state[0] == "language":
         lang = {"fr": "fr", "français": "fr", "ar": "ar", "العربية": "ar", "عربي": "ar"}.get(choice or body)
         if not lang:
@@ -836,7 +865,7 @@ def bot_step(state, choice, body, config=None):
 
 
 def reply_with_bot(phone, num, uid, value, event, choice, crm):
-    if not isinstance(crm, dict) or not crm.get("created"):
+    if not isinstance(crm, dict) or not crm.get("created") or crm.get("stale_inbound"):
         return
     state = bot_state(phone)
     recent_human = crm.get("human_reply", state is None and crm.get("recent_reply"))
@@ -847,7 +876,23 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
         return
     if not 0 <= time.time() - event["ts"] < 86400:
         return
-    reply = bot_step(state, choice, event["text"].strip().casefold(), crm.get("chatbot"))
+    resume = None
+    human_id, conversation = crm.get("resume_after"), crm.get("conv")
+    claim = claim_bot_resume(conversation, human_id) if human_id and conversation else None
+    if claim == "pending":
+        return
+    if claim == "sent":
+        state = bot_state(phone)
+    if claim == "claimed":
+        resume = (conversation, human_id)
+        body = event["text"]
+        arabic = re.search(r"[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]", body)
+        if arabic:
+            reply = ("resumed", "ar", "شكرًا لتواصلكم معنا. كيف يمكنني مساعدتكم؟", [])
+        else:
+            reply = ("resumed", "fr", "Merci de nous avoir contactés. Comment puis-je vous aider ?", [])
+    else:
+        reply = bot_step(state, choice, event["text"].strip().casefold(), crm.get("chatbot"))
     if reply is None:
         return
     step, lang, text, buttons = reply
@@ -877,10 +922,12 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
         wamid = wa_send(pnid, payload)
     except Exception:  # noqa: BLE001
         log.warning("Réponse chatbot non envoyée")
+        release_bot_resume(resume)
         return
     if not wamid:
+        release_bot_resume(resume)
         return
-    set_bot_state(phone, step, lang)
+    set_bot_state(phone, step, lang, resume)
     readable = text + (" · " + " / ".join(title for _, title in buttons) if buttons else "")
     crm_post("/inbound", {"wamid": wamid, "wa_id": num, "user_id": uid, "type": "text", "text": readable,
                           "direction": "out", "user": "auto", "ts": int(time.time())})

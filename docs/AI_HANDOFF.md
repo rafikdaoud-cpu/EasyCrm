@@ -654,3 +654,9 @@ L’export Excel ajoute N° dossier, Client, Wilaya et Produit demandé dans Év
 La fenêtre d’évaluation affiche Ouvrir la fiche client. La fiche complète s’ouvre dans un nouvel onglet lorsque les droits existants le permettent, ce qui conserve la saisie de l’évaluation. Le compte Qualité qui dispose seulement du droit de consulter le dossier lié voit son aperçu en lecture seule dans la fenêtre.
 
 Noter l’appel est disponible auprès du dernier audio et de chaque enregistrement Yeastar évaluable dans la fiche. L’aperçu Qualité ouvert depuis la liste ou le rapport permet également de noter l’enregistrement qui lui correspond. Le serveur vérifie les droits de notation et le périmètre. Aucune migration ni mise à jour de wa-nextcloud.
+
+## Call CRM 0.58.57 · Reprise du chatbot après une réponse commerciale
+
+Administration → WhatsApp · Chatbot propose Délai de reprise du chatbot, de 1 h à 23 h 59 par minute, avec 1 h par défaut. Le délai part du dernier message sortant humain, qu’il provienne du CRM ou de l’application WhatsApp Business. Les réponses automatiques ne le décalent pas. Le prochain message écrit par le client après le délai déclenche un accueil en français ou en arabe selon son texte. La reprise ne programme aucun envoi spontané.
+
+WhatsApp enregistre la reprise dans SQLite par conversation et par dernier message humain, avec réservation temporaire pour éviter deux accueils concurrents. Une fois l’accueil envoyé, les messages suivants reprennent le parcours normal. Le traitement préserve le routage par poste et la limite de réponse de WhatsApp. Déployer Call CRM et wa-nextcloud ensemble. Aucune migration de la base Nextcloud. La table SQLite du service est créée automatiquement.

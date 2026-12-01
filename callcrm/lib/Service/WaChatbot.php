@@ -4,6 +4,7 @@ namespace OCA\CallCrm\Service;
 use OCP\IConfig;
 
 class WaChatbot {
+	public const DEFAULT_RESUME_MINUTES = 60;
 	private const HIDDEN_PRODUCT_PREFIX = 'product_hidden_';
 	private const TEXTS = [
 		'welcome' => 'Bonjour • مرحباً بكم في CSM Taksit. Choisissez votre langue / اختاروا اللغة.',
@@ -37,7 +38,7 @@ class WaChatbot {
 			$raw['listing'] = json_decode($decoded,true,512,JSON_THROW_ON_ERROR);
 			unset($raw['listing_zip']);
 		}
-		return array_replace_recursive(['texts'=>self::TEXTS,'catalog'=>[],'listing'=>[],'faq'=>[],'replies'=>$this->defaultReplies()],is_array($raw) ? $raw : []);
+		return array_replace_recursive(['texts'=>self::TEXTS,'resume_minutes'=>self::DEFAULT_RESUME_MINUTES,'catalog'=>[],'listing'=>[],'faq'=>[],'replies'=>$this->defaultReplies()],is_array($raw) ? $raw : []);
 	}
 
 	public static function publicProduct(array $row): array {
@@ -94,8 +95,12 @@ class WaChatbot {
 	}
 
 	public function save(array $draft): array {
+		$resume = $draft['resume_minutes'] ?? $this->get()['resume_minutes'];
+		if (!is_int($resume) || $resume<60 || $resume>1439) {
+			throw new \InvalidArgumentException('Le délai de reprise doit être compris entre 1 h et 23 h 59.');
+		}
 		$texts = $draft['texts'] ?? [];
-		$clean = ['texts'=>['welcome'=>self::text($texts['welcome'] ?? null,900,'Accueil')]];
+		$clean = ['resume_minutes'=>$resume,'texts'=>['welcome'=>self::text($texts['welcome'] ?? null,900,'Accueil')]];
 		foreach (['fr','ar'] as $lang) {
 			foreach (array_keys(self::TEXTS[$lang]) as $key) {
 				$limit = $key==='agent' ? 24 : (in_array($key,['moto','appliance','furniture'],true) ? 96 : 900);
