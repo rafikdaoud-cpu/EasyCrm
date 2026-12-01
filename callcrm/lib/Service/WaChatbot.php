@@ -18,7 +18,7 @@ class WaChatbot {
 	];
 	private const COLUMNS = [
 		'listing'=>['supplier'=>150,'brand'=>120,'family'=>120,'reference'=>120,'designation'=>500,
-			'purchase_ht'=>24,'sale_ttc'=>24,'m12'=>24,'m24'=>24,'m36'=>24,'m48'=>24,'m60'=>24],
+			'product_url'=>1024,'purchase_ht'=>24,'sale_ttc'=>24,'m12'=>24,'m24'=>24,'m36'=>24,'m48'=>24,'m60'=>24],
 		'catalog'=>['model'=>120,'aliases'=>300,'price'=>24,'availability'=>100,'updated'=>10],
 		'faq'=>['question_fr'=>300,'question_ar'=>300,'answer_fr'=>1200,'answer_ar'=>1200],
 	];
@@ -54,7 +54,7 @@ class WaChatbot {
 		$product = [];
 		foreach ($fields as $key) $product[$key] = (string)($row[$key] ?? '');
 		if (!array_filter(array_slice($product,4))) return [];
-		return ['key'=>hash('sha256',json_encode($product,JSON_THROW_ON_ERROR))] + $product;
+		return ['key'=>hash('sha256',json_encode($product,JSON_THROW_ON_ERROR))] + $product + ['product_url'=>(string)($row['product_url'] ?? '')];
 	}
 
 	public static function productId(array $row): string {
@@ -151,6 +151,30 @@ class WaChatbot {
 		}
 	}
 
+	private static function validateProductUrl(string $url): string {
+		if ($url === '') return '';
+		$parts = parse_url($url);
+		if (strlen($url)>1024 || !filter_var($url,FILTER_VALIDATE_URL) || ($parts['scheme'] ?? '') !== 'https'
+			|| !in_array(strtolower($parts['host'] ?? ''), ['csmtaksit.dz','www.csmtaksit.dz','eshop.csmtaksit.dz'], true)
+			|| isset($parts['user']) || isset($parts['pass']) || isset($parts['port'])) {
+			throw new \InvalidArgumentException('Utilisez un lien HTTPS de csmtaksit.dz ou eshop.csmtaksit.dz.');
+		}
+		return $url;
+	}
+
+	public function updateProductUrl(string $id, string $url): void {
+		$url = self::validateProductUrl(trim($url));
+		$config = $this->get();
+		foreach ($config['listing'] as &$row) {
+			if (self::productId($row) !== $id) continue;
+			$row['product_url'] = $url;
+			unset($row);
+			$this->save($config);
+			return;
+		}
+		throw new \InvalidArgumentException('Produit introuvable.');
+	}
+
 	public function mergeListing(array $rows): array {
 		if (!array_is_list($rows) || !$rows || count($rows)>1500) {
 			throw new \InvalidArgumentException('Importez de 1 à 1 500 lignes.');
@@ -158,7 +182,7 @@ class WaChatbot {
 		$config = $this->get();
 		$refs = [];
 		foreach ($config['listing'] as $index=>$row) $refs[self::importReference($row['reference'])][] = $index;
-		$added = $updated = $duplicates = 0;
+		$added = $updated = $duplicates = $unmatched = 0;
 		foreach ($rows as $row) {
 			if (!is_array($row)) throw new \InvalidArgumentException('Ligne de listing invalide.');
 			$ref = self::importReference((string)($row['reference'] ?? ''));
@@ -172,6 +196,10 @@ class WaChatbot {
 				if (count($matches) === 1) {
 					$current = &$config['listing'][$matches[0]];
 					$changed = false;
+					if (empty($current['product_url']) && !empty($row['product_url'])) {
+						$current['product_url'] = self::validateProductUrl((string)$row['product_url']);
+						$changed = true;
+					}
 					foreach (self::PRICE_FIELDS as $field) {
 						if (empty($current[$field]) && !empty($row[$field])) {
 							$current[$field] = number_format(self::number($row[$field], 0.01, 999999999999.99), 2, '.', '');
@@ -185,6 +213,7 @@ class WaChatbot {
 				$duplicates++;
 				continue;
 			}
+			if (empty($row['designation']) && !empty($row['product_url'])) { $unmatched++; continue; }
 			if (!empty($row['sale_ttc'])) {
 				$row['sale_ttc'] = number_format(self::number($row['sale_ttc'], 0.01, 999999999999.99), 2, '.', '');
 				self::fillPayments($row);
@@ -194,7 +223,7 @@ class WaChatbot {
 			$added++;
 		}
 		if ($added || $updated) $this->save($config);
-		return ['count'=>count($config['listing']), 'added'=>$added, 'updated'=>$updated, 'duplicates'=>$duplicates];
+		return ['count'=>count($config['listing']), 'added'=>$added, 'updated'=>$updated, 'duplicates'=>$duplicates, 'unmatched'=>$unmatched];
 	}
 
 	public function updatePrices(array $ids, mixed $purchase, mixed $sale, mixed $margin): int {
@@ -255,6 +284,7 @@ class WaChatbot {
 					$values[$key] = self::text($row[$key] ?? '',$limit,$sheet.' · ligne '.($index+2).' · '.$key,$optional);
 				}
 				if ($sheet==='listing') {
+					$values['product_url'] = self::validateProductUrl($values['product_url']);
 					foreach (array_merge(self::PRICE_FIELDS, ['m12','m24','m36','m48','m60']) as $month) {
 						$amount = str_replace(',','.',preg_replace('/\s+/u','',$values[$month]));
 						if ($amount!=='' && (!preg_match('/^\d{1,12}(?:\.\d{1,2})?$/D',$amount) || (float)$amount<=0)) {

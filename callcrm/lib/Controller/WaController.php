@@ -244,6 +244,19 @@ class WaController extends Controller {
 	}
 
 	#[NoAdminRequired]
+	public function updateProductUrl(): JSONResponse {
+		if ($this->a->role()!=='admin') return $this->deny();
+		$id = (string)$this->request->getParam('id','');
+		try {
+			Server::get(WaChatbot::class)->updateProductUrl($id,(string)$this->request->getParam('url',''));
+		} catch (\InvalidArgumentException $error) {
+			return $this->err($error->getMessage());
+		}
+		$this->s->audit($this->a->uid(),'product_url',null,$id);
+		return new JSONResponse(['ok'=>true]);
+	}
+
+	#[NoAdminRequired]
 	public function updateProductPrices(): JSONResponse {
 		if ($this->a->role()!=='admin') return $this->deny();
 		try {

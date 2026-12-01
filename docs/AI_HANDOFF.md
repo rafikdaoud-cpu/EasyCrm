@@ -754,3 +754,9 @@ Le chatbot reconnaît Cuxy, CUXI et كوكسي. Une question de disponibilité u
 ## Call CRM 0.58.70 · Import incrémental des produits
 
 L’import ajoute les références absentes, ignore les doublons côté serveur et complète les prix HT ou TTC manquants. Une référence existante conserve les prix déjà saisis et la publication. Si elle désigne plusieurs produits existants, la désignation départage les fiches. Le fichier Stock Consolidé est reconnu et les mensualités sont calculées au taux de référence de 8,5 % à partir du TTC, sur 60 mois et les quatre autres durées du simulateur. Les mensualités calculables à l’identique peuvent être omises de la représentation compressée. Elles sont reconstituées à la lecture par cette version. Le test sur les classeurs fournis a conservé les 809 fiches du catalogue de référence et ajouté 234 références. Un deuxième import n’ajoute rien.
+
+## Call CRM 0.58.71 · Liens produits et partage WhatsApp
+
+L’administrateur peut renseigner le lien HTTPS d’une fiche produit sur csmtaksit.dz ou eshop.csmtaksit.dz dans Administration → Produits. Un classeur Référence Article / Lien produit (ou SKU / URL) complète les liens manquants par référence. Les références non reconnues sont comptées. Les liens déjà renseignés restent en place et se modifient individuellement. La clé catalogue préexistante reste indépendante du lien.
+
+Les résultats du catalogue et de la fiche proposent Voir sur le site. Dans la fiche, Envoyer sur WhatsApp ouvre le composeur interne avec le nom et l’URL préremplis dans la fenêtre de messagerie de 24 heures. Le commercial confirme l’envoi. Les API continuent à contrôler les permissions et la fenêtre. L’import de liens, le contrôle du domaine et les tests WhatsApp de la fiche ont été vérifiés localement.

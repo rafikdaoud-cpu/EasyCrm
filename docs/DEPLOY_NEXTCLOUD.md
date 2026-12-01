@@ -267,3 +267,7 @@ Déployer cette révision de wa-nextcloud sur Call CRM 0.58.69. Envoyer « kayen
 ## Call CRM 0.58.70 · Ajouter un fichier au catalogue
 
 Déployer Call CRM avec `crm-deploy deploy <commit> --only callcrm --dry-run`, puis sans `--dry-run`. Dans Administration → Produits · Publication et import, choisir le fichier Stock Consolidé et cliquer sur Ajouter au catalogue. Un classeur peut fournir les prix TTC sans colonnes de mensualités. Vérifier les compteurs et ouvrir une nouvelle fiche produit pour contrôler la mensualité à 60 mois. Après un import ou une modification des prix sous cette version, conserver une version qui lit le nouveau format du catalogue compressé.
+
+## Call CRM 0.58.71 · Liens de la boutique
+
+Déployer Call CRM uniquement. Pour plusieurs produits, importer un classeur avec les colonnes Référence Article et Lien produit dans Administration → Produits · Publication et import. Pour une seule fiche, ouvrir Lien du produit dans le tableau d’administration. Depuis une fiche client, rechercher le produit et vérifier les actions Voir sur le site et Envoyer sur WhatsApp. Le partage en message libre demande une fenêtre WhatsApp ouverte.

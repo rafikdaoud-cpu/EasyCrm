@@ -3262,7 +3262,7 @@ function productDetails(row){
   return details?h('p',{class:'muted'},details):'';
 }
 
-function productsCard({onAdd,onSelect,onSimulate,searchRequired=false,manage=false}={}){
+function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,manage=false}={}){
 
   const search=h('input',{type:'search',placeholder:'Rechercher un modèle, une référence ou une marque…','aria-label':'Rechercher un produit'});
   const family=h('select',{'aria-label':'Famille de produit'},h('option',{value:''},'Toutes les familles'));
@@ -3316,6 +3316,20 @@ function productsCard({onAdd,onSelect,onSimulate,searchRequired=false,manage=fal
       }},h('label',{},'Achat HT',purchase),h('label',{},'Vente TTC',sale),
         h('label',{},'Marge facultative (%)',margin),save)));
   };
+  const editLink = row => {
+    const url=h('input',{type:'url',value:row.product_url||'',placeholder:'https://eshop.csmtaksit.dz/…','aria-label':'Lien du produit'});
+    const button=h('button',{type:'submit'},'Enregistrer le lien');
+    return h('details',{},h('summary',{},'Lien du produit'),
+      h('form',{class:'bar',onsubmit:async e=>{
+        e.preventDefault();button.disabled=true;
+        try {
+          await api('/wa/products/url',{method:'POST',body:{id:row.id,url:url.value.trim()}});
+          await load();
+          publicationMessage.textContent='Lien enregistré.';
+        } catch (error) { publicationMessage.textContent=error.message; }
+        finally { button.disabled=false; }
+      }},url,button));
+  };
   async function load(){
     const request=++sequence;
     if(searchRequired && !search.value.trim() && !family.value){
@@ -3333,7 +3347,7 @@ function productsCard({onAdd,onSelect,onSimulate,searchRequired=false,manage=fal
         'Aucun produit. Vérifiez les filtres ou la publication du catalogue.';
       if(data.rows.length)content.tabIndex=0;else content.removeAttribute('tabindex');
       content.replaceChildren(data.rows.length?h('table',{class:'t'},
-        h('thead',{},h('tr',{},columns.map(([,label])=>h('th',{scope:'col'},label)),manage?[h('th',{scope:'col'},'Publié'),h('th',{scope:'col'},'Tarification')]:(onAdd||onSelect||onSimulate)?h('th',{scope:'col'},'Actions'):'')),
+        h('thead',{},h('tr',{},columns.map(([,label])=>h('th',{scope:'col'},label)),manage?[h('th',{scope:'col'},'Publié'),h('th',{scope:'col'},'Tarification')]:h('th',{scope:'col'},'Actions'))),
         h('tbody',{},data.rows.map(row=>{
           const cells=columns.map(([key])=>{
             if(typeof key!=='number')return h('td',{},row[key]||'—');
@@ -3353,8 +3367,8 @@ function productsCard({onAdd,onSelect,onSimulate,searchRequired=false,manage=fal
               }catch(error){publicationMessage.textContent=error.message;}
               finally{checkbox.checked=row.published;checkbox.disabled=false;}
             });
-            cells.push(h('td',{},checkbox),h('td',{},priceEditor(row)));
-          }else if(onAdd||onSelect||onSimulate){
+            cells.push(h('td',{},checkbox),h('td',{},priceEditor(row),editLink(row)));
+          }else{
             const add=onAdd?h('button',{type:'button',onclick:async()=>{
               add.disabled=true;
               try{await onAdd(row);add.textContent='Ajouté';}
@@ -3362,7 +3376,22 @@ function productsCard({onAdd,onSelect,onSimulate,searchRequired=false,manage=fal
             }},'Ajouter à la fiche'):'';
             const select=onSelect?h('button',{type:'button',onclick:()=>onSelect(row)},'Sélectionner'):'';
             const simulate=onSimulate?h('button',{type:'button',onclick:()=>onSimulate(row)},'Simuler'):'';
-            cells.push(h('td',{},h('div',{class:'bar'},add,select,simulate)));
+            const site=row.product_url?h('a',{href:row.product_url,target:'_blank',rel:'noopener noreferrer'},'Voir sur le site'):'';
+            const share=row.product_url&&client&&waCanContact(client)?h('button',{type:'button',onclick:async e=>{
+              const button=e.currentTarget;
+              button.disabled=true;
+              try {
+                const {conv}=await api('/wa/prospect/'+client.id);
+                if(!button.isConnected)return;
+                if(!conv?.window_open){
+                  status.textContent='Le client doit écrire sur WhatsApp pour pouvoir recevoir ce lien dans un message libre.';
+                  return;
+                }
+                waSendDialog(client.id,client,conv,row.designation+'\n'+row.product_url);
+              } catch(error) { status.textContent=error.message; }
+              finally { button.disabled=false; }
+            }},'Envoyer sur WhatsApp'):'';
+            cells.push(h('td',{},h('div',{class:'bar'},add,select,simulate,site,share)));
           }
           return h('tr',{},cells);
         }))):'');
@@ -3410,24 +3439,26 @@ function prospectProductsCard(client,canAdd){
     root.querySelector('.cols[data-pid="'+pid+'"] .crm-chronology')?.dispatchEvent(new Event('crm-product-added'));
   };
   load();
-  const search=productsCard({onAdd:canAdd?add:null,onSimulate:canUseBankLoan()?row=>bankLoanPage(client,row):null,searchRequired:true});
+  const search=productsCard({client,onAdd:canAdd?add:null,onSimulate:canUseBankLoan()?row=>bankLoanPage(client,row):null,searchRequired:true});
   return h('section',{class:'card crm-noenhance','data-client-products':true},search,
     h('h3',{},'Produits de la fiche'),tableRegion,message,more);
 }
 
-const productImportHeaders=['Fournisseur','Marque','Famille de Produit','Référence Article','Désignation Article','Prix Achat HT (DA)','Prix de Vente TTC (DA)',
+const productImportHeaders=['Fournisseur','Marque','Famille de Produit','Référence Article','Désignation Article','Prix Achat HT (DA)','Prix de Vente TTC (DA)','Lien produit',
   '12 Mois','24 Mois','36 Mois','48 Mois','60 Mois'];
 
 function readProductListing(book,xlsx){
   const normal=value=>String(value??'').trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ');
   const months=[12,24,36,48,60], listing=[], motorcycles=new Map();
   const cell=(row,key)=>String(row[key]??'').trim().replace(/\s+/g,' ');
+  const urlHeaders=['lien produit','url produit','lien','url','permalien','permalink'];
+  const refHeaders=['reference article','reference','sku','ugs'];
   let found=false;
   for(const name of book.SheetNames){
     const rows=xlsx.utils.sheet_to_json(book.Sheets[name],{header:1,raw:true,defval:'',blankrows:false});
     const headerIndex=rows.findIndex(row=>{
       const keys=row.map(normal);
-      return keys.includes('reference article') && keys.includes('designation article') ||
+      return keys.some(key=>refHeaders.includes(key)) && (keys.includes('designation article')||keys.some(key=>urlHeaders.includes(key))) ||
         keys.includes('ref. chassis (stock)') && keys.includes('designation stock');
     });
     if(headerIndex<0)continue;
@@ -3435,7 +3466,14 @@ function readProductListing(book,xlsx){
     const fields=rows[headerIndex].map(normal);
     const moto=fields.includes('designation stock');
     const model=fields.indexOf(moto?'designation stock':'designation article');
-    const reference=fields.indexOf(moto?'ref. chassis (stock)':'reference article');
+    const reference=moto?fields.indexOf('ref. chassis (stock)'):fields.findIndex(label=>refHeaders.includes(label));
+    const url=fields.findIndex(label=>urlHeaders.includes(label));
+    if(model<0){
+      for(const row of rows.slice(headerIndex+1)){
+        if(cell(row,reference)&&cell(row,url))listing.push({reference:cell(row,reference),product_url:cell(row,url)});
+      }
+      continue;
+    }
     const brand=fields.indexOf('marque');
     const family=fields.findIndex(label=>label==='famille de produit'||label==='famille');
     const purchase=fields.findIndex(label=>/^prix (?:d['’])?achat ht|^p\.u\. achat ht/.test(label));
@@ -3462,7 +3500,7 @@ function readProductListing(book,xlsx){
         return number>0?number.toFixed(2):'';
       };
       const item={supplier:'',brand:cell(row,brand)||(moto?'VMS':''),purchase_ht:readPrice(purchase),sale_ttc:readPrice(sale),
-        family:cell(row,family)||(moto?'Motos':''),reference:ref,designation};
+        family:cell(row,family)||(moto?'Motos':''),reference:ref,designation,product_url:cell(row,url)};
       months.forEach((month,index)=>{item['m'+month]=values[index];});
       if(moto){
         const key=normal(designation);
@@ -3502,7 +3540,7 @@ function productsSettingsCard(){
     save.disabled=true;file.disabled=true;
     try{
       const result=await api('/wa/products/import',{method:'POST',body:{listing:draft}});
-      message.textContent=result.added+' ajouté(s), '+result.updated+' prix complété(s), '+result.duplicates+' doublon(s) ignoré(s). Total : '+result.count+'.';
+      message.textContent=result.added+' ajouté(s), '+result.updated+' fiche(s) complétée(s), '+result.duplicates+' doublon(s) ignoré(s), '+result.unmatched+' référence(s) introuvable(s). Total : '+result.count+'.';
       refresh();
       draft=[];preview.replaceChildren();
     }catch(error){message.textContent=error.message;}
@@ -3517,9 +3555,9 @@ function productsSettingsCard(){
       if(!xlsx)throw new Error('Lecteur Excel indisponible.');
       if(input.size>1048576)throw new Error('Le classeur doit faire 1 Mo maximum.');
       draft=readProductListing(xlsx.read(await input.arrayBuffer(),{type:'array'}),xlsx);
-      const columns=['reference','designation','brand','family','purchase_ht','sale_ttc','m12','m24','m36','m48','m60'];
+      const columns=['reference','designation','brand','family','purchase_ht','sale_ttc','m12','m24','m36','m48','m60','product_url'];
       preview.append(h('table',{class:'t'},
-        h('thead',{},h('tr',{},['Référence','Produit','Marque','Famille','Achat HT','Vente TTC','12 mois','24 mois','36 mois','48 mois','60 mois'].map(label=>h('th',{scope:'col'},label)))),
+        h('thead',{},h('tr',{},['Référence','Produit','Marque','Famille','Achat HT','Vente TTC','12 mois','24 mois','36 mois','48 mois','60 mois','Lien produit'].map(label=>h('th',{scope:'col'},label)))),
         h('tbody',{},draft.slice(0,10).map(row=>h('tr',{},columns.map(key=>h('td',{},row[key]||'—')))))));
       const motos=draft.filter(row=>row.family==='Motos').length;
       message.textContent=draft.length+' ligne(s) prêtes à publier, dont '+motos+' modèles ou variantes de motos. Aperçu des 10 premières lignes.';
@@ -4055,9 +4093,9 @@ function waOnProspect(pid, p = {}) {
   return el;
 }
 /** Fenêtre d'envoi depuis la fiche : message libre si le client a écrit depuis moins de 24 h, sinon modèle approuvé. */
-function waSendDialog(pid, p, c) {
+function waSendDialog(pid, p, c, initialText = '') {
   const close = () => overlay.remove();
-  const composer = waComposer({windowOpen: !!(c && c.window_open), clientName: [p.firstname, p.lastname].filter(Boolean).join(' ') || p.lastname || '',
+  const composer = waComposer({initialText, windowOpen: !!(c && c.window_open), clientName: [p.firstname, p.lastname].filter(Boolean).join(' ') || p.lastname || '',
     send: body => api('/wa/prospect/' + pid + '/send', {method:'POST', body}),
     done: r => { close(); waConv(r.conv || c.id, () => detail(pid)); }});
   const overlay = h('div', {class:'crm-dialog-bg'}, h('section', {class:'crm-dialog', role:'dialog', 'aria-modal':'true', 'aria-label':'Envoyer un message WhatsApp'},
@@ -4066,7 +4104,7 @@ function waSendDialog(pid, p, c) {
   overlay.querySelector('textarea, select')?.focus();
 }
 /** Composeur : texte libre (fenêtre de 24 h ouverte) ou modèle approuvé avec ses variables. */
-function waComposer({windowOpen, clientName, send, done}) {
+function waComposer({initialText = '', windowOpen, clientName, send, done}) {
   const msg = h('div', {class:'err', role:'status'}), box = h('div', {class:'wa-composer'});
   const run = async (button, body) => {
     msg.className = 'err'; msg.textContent = ''; button.disabled = true;
@@ -4106,6 +4144,7 @@ function waComposer({windowOpen, clientName, send, done}) {
   };
   if (windowOpen) {
     const txt = h('textarea', {rows:4, maxlength:4000, placeholder:'Votre message…', 'aria-label':'Message WhatsApp'});
+    txt.value = initialText;
     const button = h('button', {class:'primary', onclick: () => { if (!txt.value.trim()) { msg.textContent = 'Écrivez un message.'; return; } run(button, {text: txt.value.trim()}); }}, 'Envoyer');
     txt.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) button.click(); });
     const more = h('details', {}, h('summary', {}, 'Utiliser plutôt un modèle'));
