@@ -738,3 +738,7 @@ Le texte entrant détermine la langue du message automatique et de ses boutons. 
 ### Questions WhatsApp sur le catalogue moto
 
 Le chatbot reconnaît « kayen les motos ? », « كاين موتو؟ » et « Vous avez des motos ? ». Il confirme que les motos sont proposées en plusieurs fois, demande le modèle et peut ensuite indiquer la mensualité du catalogue. La réponse ne confirme pas le stock d’une référence. Le relais humain reste prioritaire. Les cas français, darija, recherche du modèle et prise en charge humaine ont été vérifiés localement.
+
+### Réactiver le chatbot sans le bouton WhatsApp
+
+Dans une conversation en attente du choix ou du conseiller après le message de fermeture, saisir CHATBOT ou الروبوت reproduit l’action du bouton Poser une question. Un routage ou une prise en charge ultérieure continue à suivre les règles du relais humain. Les commandes française et arabe ainsi que la conservation du silence sans commande explicite ont été vérifiées localement.

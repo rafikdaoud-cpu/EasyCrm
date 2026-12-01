@@ -251,3 +251,7 @@ Après la version 0.58.69, cette révision ne nécessite de redéployer que wa-n
 ### Questions WhatsApp sur le catalogue moto
 
 Si Call CRM 0.58.69 est installé, déployer cette révision avec `crm-deploy deploy <commit> --only wa --dry-run`, puis sans `--dry-run`. Dans une conversation où le chatbot a la main, envoyer « kayen les motos ? », puis une référence publiée du catalogue qui possède un TTC configuré.
+
+### Commande de reprise du chatbot
+
+Sur Call CRM 0.58.69, déployer le worker avec `crm-deploy deploy <commit> --only wa --dry-run`, puis sans `--dry-run`. Depuis une conversation en attente après l’accusé de fermeture, envoyer CHATBOT ou الروبوت, puis poser une question.

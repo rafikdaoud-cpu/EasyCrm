@@ -446,9 +446,9 @@ def business_open(now=None):
 def closed_notice(lang):
     if lang == "ar":
         return ("رسالة آلية. شكرًا على رسالتكم. نحن مغلقون حاليًا. مستشارونا متواجدون من الأحد إلى الخميس من 8:30 إلى 16:30، ويوم السبت من 8:30 إلى 16:30 بفريق مخفّض. "
-                "تقدروا تسقسيوا الروبوت دُرك أو تستناو مستشار عند استئناف العمل.")
+                "تقدروا تسقسيوا الروبوت دُرك أو تستناو مستشار عند استئناف العمل. إذا ما خدمش الزر، اكتبوا الروبوت.")
     return ("Message automatique. Merci pour ton message. Nous sommes actuellement fermés. Nos conseillers sont disponibles du dimanche au jeudi de 8h30 à 16h30, et le samedi de 8h30 à 16h30 "
-            "avec une équipe réduite. Tu peux poser une question au chatbot ou attendre un conseiller.")
+            "avec une équipe réduite. Tu peux poser une question au chatbot ou attendre un conseiller. Si le bouton est indisponible, écris CHATBOT.")
 
 
 def closed_notice_language(text, previous=""):
@@ -1110,6 +1110,12 @@ def bot_learned_reply(state, choice, body, config):
 CLOSED_BOT_PREFIX = "closed_bot:"
 
 
+def closed_text_choice(state, body):
+    if state and state[0] in ("closed_choice", "closed_wait") and bot_key(body) in {"chatbot", "الروبوت", "روبوت"}:
+        return "closed_bot"
+    return ""
+
+
 def closed_bot_requested(state, choice):
     return bool(state and (state[0].startswith(CLOSED_BOT_PREFIX) or
                            (state[0] in ("closed_choice", "closed_wait") and choice == "closed_bot")))
@@ -1267,7 +1273,10 @@ def handle_message(msg, value, direction="in"):
     hist_append(f"{folder}/historique.txt", line)
     if CHATBOT_ENABLED and direction == "in":
         event["chatbot"] = True
-        if closed_bot_requested(bot_state(phone), choice):
+        state = bot_state(phone)
+        if mtype == "text" and not choice:
+            choice = closed_text_choice(state, event["text"])
+        if closed_bot_requested(state, choice):
             event["chatbot_requested"] = True
     crm = crm_post("/inbound", event, response=CHATBOT_ENABLED)
     mark_processed(msg_id)
