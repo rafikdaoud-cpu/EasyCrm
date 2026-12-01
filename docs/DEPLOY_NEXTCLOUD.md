@@ -263,3 +263,7 @@ Avec Call CRM 0.58.69, déployer la révision du worker uniquement. Vérifier qu
 ### Disponibilité d’un modèle WhatsApp
 
 Déployer cette révision de wa-nextcloud sur Call CRM 0.58.69. Envoyer « kayen la cuxy ? » quand le bot a la main, puis choisir l’une des références publiées proposées.
+
+## Call CRM 0.58.70 · Ajouter un fichier au catalogue
+
+Déployer Call CRM avec `crm-deploy deploy <commit> --only callcrm --dry-run`, puis sans `--dry-run`. Dans Administration → Produits · Publication et import, choisir le fichier Stock Consolidé et cliquer sur Ajouter au catalogue. Un classeur peut fournir les prix TTC sans colonnes de mensualités. Vérifier les compteurs et ouvrir une nouvelle fiche produit pour contrôler la mensualité à 60 mois. Après un import ou une modification des prix sous cette version, conserver une version qui lit le nouveau format du catalogue compressé.

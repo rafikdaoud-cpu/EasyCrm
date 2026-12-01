@@ -278,15 +278,12 @@ class WaController extends Controller {
 		if (!is_array($rows) || !$rows) return $this->err('Le listing doit contenir au moins un produit avec mensualité.');
 		$chatbot = Server::get(WaChatbot::class);
 		try {
-			$config = $chatbot->get();
-			$config['listing'] = $rows;
-			$saved = $chatbot->save($config);
+			$result = $chatbot->mergeListing($rows);
 		} catch (\InvalidArgumentException $error) {
 			return $this->err($error->getMessage());
 		}
-		$count = count($saved['listing']);
-		$this->s->audit($this->a->uid(),'products_import',null,$count.' produits · mensualités');
-		return new JSONResponse(['count'=>$count]);
+		$this->s->audit($this->a->uid(),'products_import',null,$result['added'].' ajout(s), '.$result['updated'].' prix complété(s), '.$result['duplicates'].' doublon(s)');
+		return new JSONResponse($result);
 	}
 
 	#[NoAdminRequired]

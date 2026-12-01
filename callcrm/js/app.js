@@ -3438,10 +3438,10 @@ function readProductListing(book,xlsx){
     const reference=fields.indexOf(moto?'ref. chassis (stock)':'reference article');
     const brand=fields.indexOf('marque');
     const family=fields.findIndex(label=>label==='famille de produit'||label==='famille');
-    const purchase=fields.findIndex(label=>/^(?:p\.u\. )?prix achat ht|^p\.u\. achat ht/.test(label));
-    const sale=fields.findIndex(label=>/^prix de vente ttc(?: |$)/.test(label));
+    const purchase=fields.findIndex(label=>/^prix (?:d['’])?achat ht|^p\.u\. achat ht/.test(label));
+    const sale=fields.findIndex(label=>/^prix de vente (?:ttc(?: |$)|\(da\))/.test(label));
     const monthColumns=months.map(n=>fields.findIndex(label=>label===String(n)||label===n+' mois'));
-    if(monthColumns.some(index=>index<0))throw new Error(name+' · Les cinq colonnes de mensualités sont obligatoires.');
+    if(sale<0&&monthColumns.some(index=>index<0))throw new Error(name+' · Colonne TTC ou mensualités nécessaires.');
     for(const [line,row] of rows.slice(headerIndex+1).entries()){
       const values=monthColumns.map(index=>{
         const raw=cell(row,index);
@@ -3450,10 +3450,10 @@ function readProductListing(book,xlsx){
         if(!Number.isFinite(value)||value<0)throw new Error(name+' · Mensualité invalide, ligne '+(headerIndex+line+2)+'.');
         return value>0?value.toFixed(2):'';
       });
-      if(!values.some(Boolean))continue;
+      if(!values.some(Boolean)&&!Number(cell(row,sale).replace(/\s/g,'').replace(',','.')))continue;
       const designation=moto?cell(row,model).replace(/^motocycle(?:\s+mod[èe]le)?\s+/i,''):cell(row,model);
       const ref=moto?designation:cell(row,reference);
-      if(!ref||!designation)throw new Error(name+' · Référence ou désignation absente, ligne '+(headerIndex+line+2)+'.');
+      if(!ref||!designation||['/','-','—'].includes(ref))continue;
       const readPrice=index=>{
         const raw=cell(row,index);
         if(!raw||raw==='—'||raw==='-')return '';
@@ -3502,12 +3502,12 @@ function productsSettingsCard(){
     save.disabled=true;file.disabled=true;
     try{
       const result=await api('/wa/products/import',{method:'POST',body:{listing:draft}});
-      message.textContent=result.count+' ligne(s) importée(s). Les statuts de publication sont conservés.';
+      message.textContent=result.added+' ajouté(s), '+result.updated+' prix complété(s), '+result.duplicates+' doublon(s) ignoré(s). Total : '+result.count+'.';
       refresh();
       draft=[];preview.replaceChildren();
     }catch(error){message.textContent=error.message;}
     finally{file.disabled=false;save.disabled=!draft.length;}
-  }},'Publier le listing');
+  }},'Ajouter au catalogue');
   file.addEventListener('change',async()=>{
     const input=file.files[0];
     if(!input)return;

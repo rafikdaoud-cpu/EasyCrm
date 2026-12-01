@@ -38,7 +38,13 @@ class WaChatbot {
 			$decoded = $bytes===false ? false : gzdecode($bytes,2000000);
 			if ($decoded===false) throw new \RuntimeException('Listing Excel illisible.');
 			$raw['listing'] = json_decode($decoded,true,512,JSON_THROW_ON_ERROR);
-			unset($raw['listing_zip']);
+			foreach ($raw['listing'] as &$row) {
+				if (!empty($row['derived_payments'])) {
+					self::fillPayments($row);
+					unset($row['derived_payments']);
+				}
+			}
+			unset($row, $raw['listing_zip']);
 		}
 		return array_replace_recursive(['texts'=>self::TEXTS,'catalog'=>[],'listing'=>[],'faq'=>[],'replies'=>$this->defaultReplies()],is_array($raw) ? $raw : []);
 	}
@@ -135,6 +141,62 @@ class WaChatbot {
 		throw new \InvalidArgumentException('Produit indisponible. Actualisez le catalogue.');
 	}
 
+	private static function importReference(string $reference): string {
+		return mb_strtolower(trim(preg_replace('/\s+/u', ' ', $reference)));
+	}
+
+	private static function fillPayments(array &$row): void {
+		foreach (self::FINANCE_TERMS as $term) {
+			$row['m'.$term] = number_format(self::payment((float)$row['sale_ttc'], $term, 8.5), 2, '.', '');
+		}
+	}
+
+	public function mergeListing(array $rows): array {
+		if (!array_is_list($rows) || !$rows || count($rows)>1500) {
+			throw new \InvalidArgumentException('Importez de 1 à 1 500 lignes.');
+		}
+		$config = $this->get();
+		$refs = [];
+		foreach ($config['listing'] as $index=>$row) $refs[self::importReference($row['reference'])][] = $index;
+		$added = $updated = $duplicates = 0;
+		foreach ($rows as $row) {
+			if (!is_array($row)) throw new \InvalidArgumentException('Ligne de listing invalide.');
+			$ref = self::importReference((string)($row['reference'] ?? ''));
+			if ($ref === '' || in_array($ref, ['/', '-', '—'], true)) throw new \InvalidArgumentException('Référence article manquante.');
+			if (isset($refs[$ref])) {
+				$matches = $refs[$ref];
+				if (count($matches) > 1) {
+					$matches = array_values(array_filter($matches, fn($index) =>
+						self::productId($config['listing'][$index]) === self::productId($row)));
+				}
+				if (count($matches) === 1) {
+					$current = &$config['listing'][$matches[0]];
+					$changed = false;
+					foreach (self::PRICE_FIELDS as $field) {
+						if (empty($current[$field]) && !empty($row[$field])) {
+							$current[$field] = number_format(self::number($row[$field], 0.01, 999999999999.99), 2, '.', '');
+							if ($field === 'sale_ttc') self::fillPayments($current);
+							$changed = true;
+						}
+					}
+					unset($current);
+					if ($changed) { $updated++; continue; }
+				}
+				$duplicates++;
+				continue;
+			}
+			if (!empty($row['sale_ttc'])) {
+				$row['sale_ttc'] = number_format(self::number($row['sale_ttc'], 0.01, 999999999999.99), 2, '.', '');
+				self::fillPayments($row);
+			}
+			$refs[$ref] = [count($config['listing'])];
+			$config['listing'][] = $row;
+			$added++;
+		}
+		if ($added || $updated) $this->save($config);
+		return ['count'=>count($config['listing']), 'added'=>$added, 'updated'=>$updated, 'duplicates'=>$duplicates];
+	}
+
 	public function updatePrices(array $ids, mixed $purchase, mixed $sale, mixed $margin): int {
 		if (!$ids || count($ids)>1500 || ($margin === null && count($ids)!==1)) {
 			throw new \InvalidArgumentException('Sélection de produits invalide.');
@@ -159,7 +221,7 @@ class WaChatbot {
 				: self::number($sale,0.01,999999999999.99), 2);
 			if ($cost > 0) $row['purchase_ht'] = number_format($cost,2,'.','');
 			$row['sale_ttc'] = number_format($price,2,'.','');
-			foreach (self::FINANCE_TERMS as $months) $row['m'.$months] = number_format(self::payment($price,$months,8.5),2,'.','');
+			self::fillPayments($row);
 			$updated[$id] = true;
 		}
 		unset($row);
@@ -225,7 +287,21 @@ class WaChatbot {
 				if ($text !== $defaults[$lang]) $clean['replies'][$key][$lang] = $text;
 			}
 		}
-		$listing = gzencode(json_encode($clean['listing'],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),6);
+		// Store calculated payments only when they differ from the reference formula.
+		$packed = $clean['listing'];
+		$paymentKeys = array_map(static fn(int $term): string => 'm'.$term, self::FINANCE_TERMS);
+		$paymentFields = array_flip($paymentKeys);
+		foreach ($packed as &$row) {
+			if (empty($row['sale_ttc'])) continue;
+			$calculated = [];
+			$calculated['sale_ttc'] = $row['sale_ttc'];
+			self::fillPayments($calculated);
+			if (array_intersect_key($row, $paymentFields) === array_intersect_key($calculated, $paymentFields)) {
+				$row = array_diff_key($row, $paymentFields) + ['derived_payments'=>true];
+			}
+		}
+		unset($row);
+		$listing = gzencode(json_encode($packed,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),9);
 		if ($listing===false) throw new \RuntimeException('Compression du listing impossible.');
 		$clean['listing_zip'] = base64_encode($listing);
 		unset($clean['listing']);

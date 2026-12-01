@@ -750,3 +750,7 @@ Le modèle « TWISTER CORAL » du catalogue est reconnu lorsque le client écrit
 ### Disponibilité des modèles et variantes CUXI
 
 Le chatbot reconnaît Cuxy, CUXI et كوكسي. Une question de disponibilité utilise le catalogue publié, demande la variante quand plusieurs fiches correspondent et précise que le stock reste à confirmer pour un modèle identifié. Les références complètes sont prioritaires. Seules les mensualités sont communiquées. Les scénarios CUXI 1, CUXI II et CUXI II + CAISSE, ainsi que le relais humain, ont été vérifiés.
+
+## Call CRM 0.58.70 · Import incrémental des produits
+
+L’import ajoute les références absentes, ignore les doublons côté serveur et complète les prix HT ou TTC manquants. Une référence existante conserve les prix déjà saisis et la publication. Si elle désigne plusieurs produits existants, la désignation départage les fiches. Le fichier Stock Consolidé est reconnu et les mensualités sont calculées au taux de référence de 8,5 % à partir du TTC, sur 60 mois et les quatre autres durées du simulateur. Les mensualités calculables à l’identique peuvent être omises de la représentation compressée. Elles sont reconstituées à la lecture par cette version. Le test sur les classeurs fournis a conservé les 809 fiches du catalogue de référence et ajouté 234 références. Un deuxième import n’ajoute rien.
