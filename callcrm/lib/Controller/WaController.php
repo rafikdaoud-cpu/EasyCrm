@@ -105,17 +105,12 @@ class WaController extends Controller {
 		$data = ['ok'=>true, 'routed'=>$route !== null,
 			'recent_reply'=>!empty($c['last_out_at']) && (int)$c['last_out_at'] > time()-Wa::WINDOW] + $r;
 		if ($c && !$route && ($ev['chatbot'] ?? false) === true) {
-			$chatbot = Server::get(WaChatbot::class);
-			$config = $chatbot->publishedConfig();
-			$last = $this->wa->lastHumanReply((int)$c['id']);
 			$at = (int)($ev['ts']??0);
 			if ($at<=0 || $at>time()+300) $at=time();
-			$delay = (int)$config['resume_minutes'] * 60;
 			$data['stale_inbound'] = (int)$c['last_in_at']>$at;
-			$data['human_reply'] = $last && $at-(int)$last['created_at']<$delay;
+			$data['human_reply'] = $this->wa->humanHasControl((int)$c['id']);
 			if (!$data['human_reply'] && !$data['stale_inbound']) {
-				$data['chatbot'] = $config;
-				if ($last) $data['resume_after'] = (int)$last['id'];
+				$data['chatbot'] = Server::get(WaChatbot::class)->publishedConfig();
 			}
 		}
 		return new JSONResponse($data);

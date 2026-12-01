@@ -3378,8 +3378,6 @@ function chatbotSettingsCard() {
   const labels={product:'Question sur le produit',moto:'Choix Motocycles / Quad',appliance:'Choix Électroménager / Informatique / Téléphonie',furniture:'Choix Meuble / Aménagement / Cuisine',
     agent:'Choix Conseiller',model:'Question sur le modèle',wilaya:'Question sur la wilaya',handoff:'Message de relais'};
   const welcome=h('textarea',{rows:2,maxlength:900,dir:'auto'});
-  const resume=h('input',{type:'time',min:'01:00',max:'23:59',step:60,required:true});
-  const formatResume=minutes=>String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
   const fields={}, replies={};
   let config=null;
   for(const lang of ['fr','ar']){
@@ -3444,9 +3442,7 @@ function chatbotSettingsCard() {
       const answers=Object.fromEntries(Object.entries(replies).map(([key,inputs])=>[key,{
         fr:inputs.fr.value,ar:inputs.ar.value
       }]));
-      if(!resume.checkValidity())throw new Error('Choisissez un délai entre 1 h et 23 h 59.');
-      const [hours,minutes]=resume.value.split(':').map(Number);
-      config=await api('/wa/chatbot',{method:'POST',body:{...config,texts,replies:answers,resume_minutes:60*hours+minutes}});
+      config=await api('/wa/chatbot',{method:'POST',body:{...config,texts,replies:answers}});
       for(const [key,inputs] of Object.entries(replies)){
         for(const lang of ['fr','ar'])inputs[lang].value=config.replies[key][lang];
       }
@@ -3463,7 +3459,6 @@ function chatbotSettingsCard() {
     try{
       config=await api('/wa/chatbot');
       welcome.value=config.texts.welcome;
-      resume.value=formatResume(config.resume_minutes??60);
       for(const [lang,inputs] of Object.entries(fields)){
         for(const [key,input] of Object.entries(inputs)) input.value=config.texts[lang][key];
       }
@@ -3480,8 +3475,7 @@ function chatbotSettingsCard() {
       }
       drawPreview();
       form.replaceChildren(h('label',{},'Accueil bilingue',welcome),
-        h('label',{},'Délai de reprise du chatbot',resume),
-        h('p',{class:'muted'},'De 1 h à 23 h 59 après le dernier message d’un commercial. La reprise se fait au prochain message du client.'),
+        h('p',{class:'muted'},'Le chatbot relance après 23 h sans réponse commerciale, à compter du dernier message du client.'),
         h('div',{class:'g2'},Object.entries(fields).map(([lang,inputs])=>h('fieldset',{},
           h('legend',{},lang==='fr'?'Français':'العربية'),
           Object.entries(inputs).map(([key,input])=>h('label',{style:'display:block'},labels[key],input))))),

@@ -173,6 +173,6 @@ Le chatbot répond aussi aux questions sur la livraison, gratuite dans toutes le
 
 À partir de Call CRM 0.58.37, installer FFmpeg avec l’encodeur libopus dans le PATH du service. Call CRM analyse le fichier reçu avec ClamAV. Le service convertit le vocal en Ogg/Opus, l’envoie à Meta et en conserve une copie dans le dossier WhatsApp du client pour la lecture dans le CRM.
 
-### Reprise après une réponse commerciale
+### Relance après 23 h sans réponse commerciale
 
-Le délai se règle dans Call CRM (Administration → WhatsApp · Chatbot), entre 1 h et 23 h 59, avec 1 h par défaut. La reprise intervient au prochain message écrit du client après le délai et répond en français ou en arabe selon le message. L’accueil de reprise est envoyé une fois par dernier message humain. Le service crée sa table SQLite de suivi au démarrage des traitements.
+Le cron Nextcloud appelle le service pour relancer un client entre 23 h et 24 h après son dernier message, quand aucun commercial n’a répondu. Le texte est sélectionné en français ou en arabe suivant le dernier message. Le service vérifie la fenêtre WhatsApp et conserve le résultat dans SQLite pour éviter les doublons par message entrant. Déployer avec Call CRM 0.58.58 et laisser le cron Nextcloud actif.

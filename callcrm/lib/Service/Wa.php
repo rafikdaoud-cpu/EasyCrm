@@ -157,6 +157,52 @@ class Wa {
 			->setMaxResults(1)->executeQuery()->fetch() ?: null;
 	}
 
+	public const FOLLOWUP_DELAY = 23 * 3600;
+
+	/** Effet du dernier message humain depuis une éventuelle relance du chatbot. */
+	public function humanHasControl(int $convId): bool {
+		$human = $this->lastHumanReply($convId);
+		if (!$human) return false;
+		$followup = $this->latestFollowup($convId);
+		return !$followup || [(int)$human['created_at'],(int)$human['id']] >
+			[(int)$followup['created_at'],(int)$followup['id']];
+	}
+
+	private function latestFollowup(int $convId): ?array {
+		$q = $this->db->getQueryBuilder();
+		return $q->select('id','created_at')->from('callcrm_wa_msg')
+			->where($q->expr()->eq('conv_id',$q->createNamedParameter($convId)))
+			->andWhere($q->expr()->eq('direction',$q->createNamedParameter('out')))
+			->andWhere($q->expr()->eq('user_id',$q->createNamedParameter('auto')))
+			->andWhere($q->expr()->eq('type',$q->createNamedParameter('bot_followup')))
+			->orderBy('created_at','DESC')->addOrderBy('id','DESC')->setMaxResults(1)->executeQuery()->fetch() ?: null;
+	}
+
+	public function followupCandidates(int $now): array {
+		$q = $this->db->getQueryBuilder();
+		$q->select('c.id')->from('callcrm_wa_conv','c')
+			->where($q->expr()->gt('c.last_in_at',$q->createNamedParameter($now-self::WINDOW)))
+			->andWhere($q->expr()->lte('c.last_in_at',$q->createNamedParameter($now-self::FOLLOWUP_DELAY)))
+			->andWhere("NOT EXISTS (SELECT 1 FROM *PREFIX*callcrm_wa_msg m WHERE m.conv_id=c.id AND m.direction='out' AND m.created_at>=c.last_in_at AND ((m.user_id IS NOT NULL AND m.user_id<>'' AND m.user_id<>'auto') OR (m.user_id='auto' AND m.type='bot_followup')))")
+			->orderBy('c.last_in_at','ASC')->setMaxResults(25);
+		return array_map('intval',array_column($q->executeQuery()->fetchAll(),'id'));
+	}
+
+	public function pendingFollowup(int $convId, int $now): ?array {
+		$c = $this->conv($convId);
+		if (!$c || !$c['wa_id']) return null;
+		$q = $this->db->getQueryBuilder();
+		$in = $q->select('id','created_at','body')->from('callcrm_wa_msg')
+			->where($q->expr()->eq('conv_id',$q->createNamedParameter($convId)))
+			->andWhere($q->expr()->eq('direction',$q->createNamedParameter('in')))
+			->orderBy('created_at','DESC')->addOrderBy('id','DESC')->setMaxResults(1)->executeQuery()->fetch();
+		if (!$in || $now-(int)$in['created_at']<self::FOLLOWUP_DELAY || $now-(int)$in['created_at']>=self::WINDOW) return null;
+		foreach ([$this->lastHumanReply($convId),$this->latestFollowup($convId)] as $out) {
+			if ($out && (int)$out['created_at']>=(int)$in['created_at']) return null;
+		}
+		return $in+['wa_id'=>$c['wa_id']];
+	}
+
 	public function message(int $id): ?array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')->from('callcrm_wa_msg')->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));

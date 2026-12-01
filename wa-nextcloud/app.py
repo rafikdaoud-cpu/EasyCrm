@@ -148,7 +148,7 @@ def db():
     con.execute("CREATE TABLE IF NOT EXISTS processed (msg_id TEXT PRIMARY KEY, ts INTEGER)")
     con.execute("CREATE TABLE IF NOT EXISTS replied (phone TEXT, day TEXT, PRIMARY KEY (phone, day))")
     con.execute("CREATE TABLE IF NOT EXISTS chatbot (phone TEXT PRIMARY KEY, step TEXT, language TEXT)")
-    con.execute("CREATE TABLE IF NOT EXISTS chatbot_resume (conversation INTEGER PRIMARY KEY, human_message INTEGER NOT NULL, claimed_at INTEGER NOT NULL, sent INTEGER NOT NULL)")
+    con.execute("CREATE TABLE IF NOT EXISTS chatbot_followup (inbound_message INTEGER PRIMARY KEY, claimed_at INTEGER NOT NULL, wamid TEXT, sent_at INTEGER)")
     return con
 
 
@@ -428,36 +428,10 @@ def bot_state(phone):
         return con.execute("SELECT step, language FROM chatbot WHERE phone=?", (phone,)).fetchone()
 
 
-def claim_bot_resume(conversation, human_message):
-    now = int(time.time())
-    with _db_lock, db() as con:
-        # Plusieurs workers Gunicorn peuvent recevoir des messages de la même conversation.
-        con.execute("BEGIN IMMEDIATE")
-        row = con.execute("SELECT human_message, claimed_at, sent FROM chatbot_resume WHERE conversation=?",
-                          (conversation,)).fetchone()
-        if row and row[0] == human_message:
-            if row[2]:
-                return "sent"
-            if row[1] + 120 > now:
-                return "pending"
-        con.execute("INSERT INTO chatbot_resume VALUES (?, ?, ?, 0) ON CONFLICT(conversation) DO UPDATE "
-                    "SET human_message=excluded.human_message, claimed_at=excluded.claimed_at, sent=0",
-                    (conversation, human_message, now))
-        return "claimed"
-
-
-def release_bot_resume(resume):
-    if resume:
-        with _db_lock, db() as con:
-            con.execute("DELETE FROM chatbot_resume WHERE conversation=? AND human_message=? AND sent=0", resume)
-
-
-def set_bot_state(phone, step, language="", resume=None):
+def set_bot_state(phone, step, language=""):
     with _db_lock, db() as con:
         con.execute("INSERT INTO chatbot VALUES (?, ?, ?) ON CONFLICT(phone) DO UPDATE "
                     "SET step=excluded.step, language=excluded.language", (phone, step, language))
-        if resume:
-            con.execute("UPDATE chatbot_resume SET sent=1 WHERE conversation=? AND human_message=?", resume)
 
 
 OPEN_DAYS = {6, 0, 1, 2, 3, 5}  # dimanche au jeudi et samedi (weekday() : lundi = 0) ; vendredi fermé
@@ -876,23 +850,7 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
         return
     if not 0 <= time.time() - event["ts"] < 86400:
         return
-    resume = None
-    human_id, conversation = crm.get("resume_after"), crm.get("conv")
-    claim = claim_bot_resume(conversation, human_id) if human_id and conversation else None
-    if claim == "pending":
-        return
-    if claim == "sent":
-        state = bot_state(phone)
-    if claim == "claimed":
-        resume = (conversation, human_id)
-        body = event["text"]
-        arabic = re.search(r"[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]", body)
-        if arabic:
-            reply = ("resumed", "ar", "شكرًا لتواصلكم معنا. كيف يمكنني مساعدتكم؟", [])
-        else:
-            reply = ("resumed", "fr", "Merci de nous avoir contactés. Comment puis-je vous aider ?", [])
-    else:
-        reply = bot_step(state, choice, event["text"].strip().casefold(), crm.get("chatbot"))
+    reply = bot_step(state, choice, event["text"].strip().casefold(), crm.get("chatbot"))
     if reply is None:
         return
     step, lang, text, buttons = reply
@@ -922,12 +880,10 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
         wamid = wa_send(pnid, payload)
     except Exception:  # noqa: BLE001
         log.warning("Réponse chatbot non envoyée")
-        release_bot_resume(resume)
         return
     if not wamid:
-        release_bot_resume(resume)
         return
-    set_bot_state(phone, step, lang, resume)
+    set_bot_state(phone, step, lang)
     readable = text + (" · " + " / ".join(title for _, title in buttons) if buttons else "")
     crm_post("/inbound", {"wamid": wamid, "wa_id": num, "user_id": uid, "type": "text", "text": readable,
                           "direction": "out", "user": "auto", "ts": int(time.time())})
@@ -1349,6 +1305,58 @@ def encode_voice(data, mime):
     if not output.startswith(b"OggS") or b"OpusHead" not in output[:128] or len(output) < 150:
         raise ValueError("Vocal vide ou incompatible.")
     return output
+
+
+@app.post("/followup")
+def followup():
+    """Envoi planifié par Call CRM, avec dédoublonnage entre workers."""
+    if request.headers.get("X-Forwarded-For") or request.headers.get("X-Forwarded-Host"):
+        abort(404)
+    if not CRM_SECRET or not hmac.compare_digest(request.headers.get("X-CRM-Secret", ""), CRM_SECRET):
+        abort(403)
+    if not CHATBOT_ENABLED or not WA_PHONE_NUMBER_ID:
+        return jsonify(error="Chatbot indisponible"), 409
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Relance invalide"), 400
+    to = data.get("to")
+    message_id, received = data.get("message_id"), data.get("received_at")
+    text, lang = data.get("text"), data.get("language")
+    if (not isinstance(to, str) or not (BSUID_RE.fullmatch(to) or re.fullmatch(r"[0-9]{6,20}", to))
+            or type(message_id) is not int or message_id < 1 or type(received) is not int
+            or lang not in ("ar", "fr") or not isinstance(text, str) or not 1 <= len(text) <= 300):
+        return jsonify(error="Relance invalide"), 400
+    phone = folder_key("" if BSUID_RE.fullmatch(to) else to, to)
+    with phone_lock(phone):
+        now = int(time.time())
+        if not 23 * 3600 <= now - received < 86400:
+            return jsonify(error="Relance hors fenêtre WhatsApp"), 409
+        with _db_lock, db() as con:
+            con.execute("BEGIN IMMEDIATE")
+            con.execute("DELETE FROM chatbot_followup WHERE claimed_at < ?", (now - 172800,))
+            row = con.execute("SELECT claimed_at, wamid, sent_at FROM chatbot_followup WHERE inbound_message=?",
+                              (message_id,)).fetchone()
+            if row and row[1]:
+                return jsonify(wamid=row[1], sent_at=row[2])
+            if row and row[0] + 120 > now:
+                return jsonify(error="Relance en cours"), 409
+            con.execute("INSERT OR REPLACE INTO chatbot_followup (inbound_message, claimed_at) VALUES (?, ?)",
+                        (message_id, now))
+        try:
+            wamid = wa_send(WA_PHONE_NUMBER_ID, {"to": to, "type": "text", "text": {"body": text}})
+            if not wamid:
+                raise RuntimeError("Identifiant de message absent")
+        except Exception:  # noqa: BLE001
+            with _db_lock, db() as con:
+                con.execute("DELETE FROM chatbot_followup WHERE inbound_message=? AND claimed_at=?", (message_id, now))
+            log.warning("Relance WhatsApp non envoyée")
+            return jsonify(error="Relance non envoyée"), 502
+        sent_at = int(time.time())
+        with _db_lock, db() as con:
+            con.execute("UPDATE chatbot_followup SET wamid=?, sent_at=? WHERE inbound_message=?", (wamid, sent_at, message_id))
+            con.execute("INSERT INTO chatbot VALUES (?, 'resumed', ?) ON CONFLICT(phone) DO UPDATE "
+                        "SET step=excluded.step, language=excluded.language", (phone, lang))
+        return jsonify(wamid=wamid, sent_at=sent_at)
 
 
 @app.post("/send")
