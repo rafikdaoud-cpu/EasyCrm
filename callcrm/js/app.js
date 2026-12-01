@@ -1414,7 +1414,8 @@ async function detail(id) {
     h('div', {class:'crm-avatar', 'aria-hidden':'true'}, initials),
     h('div', {class:'crm-hero-main'}, h('div', {class:'crm-hero-title'}, titleName, badge(p.status)), h('div', {class:'crm-meta'}, ...meta,srcBadge(p))),
     h('div', {class:'crm-hero-actions'}, dial, sms, whatsapp,
-      h('button', {type:'button', class:'sim-open crm-btn-ghost', onclick: () => openSim(p)}, '🧮 Simulateur')));
+      h('button', {type:'button', class:'sim-open crm-btn-ghost', onclick: () => openSim(p)}, 'Simulateur cuisine'),
+      canUseBankLoan()?h('button',{type:'button',class:'crm-btn-ghost',onclick:()=>bankLoanPage(p)},'Simulateur bancaire'):''));
   function openClientEditor(){
     if(ro)return;
     selectTab(0);
@@ -1480,7 +1481,7 @@ async function detail(id) {
   const panels=[followPanel];
   const labels=['Suivi'];
   if(waCanSend()&&!me.can.mask){
-    labels.push('Produits');panels.push(h('div',{class:'crm-client-tab-panel crm-client-products-panel'},prospectProductsCard(id,me.can.call||me.can.assign)));
+    labels.push('Produits');panels.push(h('div',{class:'crm-client-tab-panel crm-client-products-panel'},prospectProductsCard(p,me.can.call||me.can.assign)));
   }
   labels.push('Documents');panels.push(h('div',{class:'crm-client-tab-panel'},collectCard(p),documentsCard(p.id)));
   const tabButtons=labels.map((label,i)=>h('button',{type:'button',role:'tab',id:'client-tab-'+i,
@@ -1700,16 +1701,27 @@ function seg(opts, val, on) {
   const paint = v => el.replaceChildren(...opts.map(([k, l]) => h('button', {type: 'button', class: k === v ? 'on' : '', 'aria-pressed': k === v ? 'true' : 'false', onclick: () => { paint(k); on(k); }}, l)));
   paint(val); return el;
 }
+const BANK_LOAN_TERMS = [12, 24, 36, 48, 60];
+const BANK_LOAN_DEFAULT_RATE = 8.5;
+const canUseBankLoan = () => ['admin','superviseur','commercial'].includes(me.role) && !me.can.mask;
+const bankLoanFactor = (monthlyRate, months) => monthlyRate
+  ? -Math.expm1(-months * Math.log1p(monthlyRate)) / monthlyRate : months;
+
+function bankLoanProductAmount(product, months) {
+  // Le catalogue publie les mensualités calculées au taux de référence, en DA.
+  const term = [months, ...BANK_LOAN_TERMS.slice().reverse()].find(n => Number(product['m'+n]) > 0);
+  return term ? Number(product['m'+term]) * bankLoanFactor(BANK_LOAN_DEFAULT_RATE / 1200, term) : 0;
+}
+
 // Formules D29 à D35 du simulateur Al Baraka.
 function bankLoanEstimate({price, down, age, income, coIncome, debts, rate, months, vehicle}) {
   const revenue = income + coIncome;
   const principal = price - down;
   const monthlyRate = rate / 1200;
-  const factor = r => r ? -Math.expm1(-months * Math.log1p(r)) / r : months;
-  const payment = principal / factor(monthlyRate);
+  const payment = principal / bankLoanFactor(monthlyRate, months);
   const maxPayment = Math.max(0, revenue * 0.3 - debts);
   const maxTerm = Math.max(0, Math.min(60, (70 - age) * 12));
-  const maxPrincipal = maxPayment * factor(monthlyRate * 1.19);
+  const maxPrincipal = maxPayment * bankLoanFactor(monthlyRate * 1.19, months);
   const ratio = (payment + debts) / revenue;
   const reasons = [];
   if (age < 19) reasons.push('Âge minimum de 19 ans.');
@@ -1722,7 +1734,8 @@ function bankLoanEstimate({price, down, age, income, coIncome, debts, rate, mont
   return {principal, payment, maxPayment, maxTerm, maxPrincipal, ratio, reasons};
 }
 
-function bankLoanPage() {
+function bankLoanPage(client = null, initialProduct = null) {
+  let product = null;
   const field = (label, attributes) => {
     const input = h('input', {type:'number', min:0, step:'0.01', required:true, ...attributes});
     return {input, label:h('label', {}, h('span', {}, label), input)};
@@ -1734,8 +1747,16 @@ function bankLoanPage() {
   const income = field('Revenu net mensuel (DA)', {min:'0.01'});
   const coIncome = field('Revenu net du co-emprunteur (DA)', {value:0});
   const debts = field('Charges mensuelles en cours (DA)', {value:0});
-  const rate = field('Taux de marge annuel HT (%)', {value:8.5, max:100});
-  const months = field('Durée souhaitée (mois)', {value:60, min:12, max:60, step:1});
+  const rate = field('Taux de marge annuel HT (%)', {value:BANK_LOAN_DEFAULT_RATE, max:100});
+  const months = h('select', {}, BANK_LOAN_TERMS.map(term=>h('option',{value:term,selected:term===60},term+' mois')));
+  const monthsLabel = h('label', {}, h('span', {}, 'Durée souhaitée'), months);
+  const productLabel = h('strong', {dir:'auto'});
+  const manual = h('button', {type:'button', hidden:true, onclick:()=>selectProduct(null)}, 'Saisir le montant');
+  const changeProduct = h('button', {type:'button', onclick:()=>{
+    selectProduct(null);
+    picker.querySelector('input[type=search]').focus();
+  }}, 'Changer de produit');
+  const selected = h('div', {class:'bar', hidden:true}, productLabel, changeProduct, manual);
   const output = h('div', {'aria-live':'polite'});
   const money = new Intl.NumberFormat('fr-DZ', {minimumFractionDigits:2, maximumFractionDigits:2});
   const da = value => money.format(value) + ' DA';
@@ -1746,31 +1767,50 @@ function bankLoanPage() {
   const form = h('form', {class:'card', onsubmit:e=>{
     e.preventDefault();
     const v = item => item.input.valueAsNumber;
-    if (v(down) >= v(price)) {
+    const term = Number(months.value);
+    const amount = product ? bankLoanProductAmount(product, term) : v(price);
+    if (v(down) >= amount) {
       output.replaceChildren(h('p', {class:'err'}, 'L’apport doit être inférieur au prix du bien.'));
       return;
     }
     const [year, month, day] = birth.input.value.split('-').map(Number);
     const age = Number(date.year) - year - (100 * Number(date.month) + Number(date.day) < 100 * month + day ? 1 : 0);
-    const result = bankLoanEstimate({price:v(price), down:v(down), age, income:v(income), coIncome:v(coIncome),
-      debts:v(debts), rate:v(rate), months:v(months), vehicle:type.value==='vehicle'});
+    const result = bankLoanEstimate({price:amount, down:v(down), age, income:v(income), coIncome:v(coIncome),
+      debts:v(debts), rate:v(rate), months:term, vehicle:type.value==='vehicle'});
     output.replaceChildren(h('section', {class:'card'}, h('h3', {}, 'Résultat de la simulation'),
       h('p', {class:result.reasons.length?'err':''}, result.reasons.length?'Financement hors critères':'Financement dans les limites de la simulation'),
       result.reasons.length?h('ul', {}, result.reasons.map(reason=>h('li', {}, reason))):'',
       h('dl', {class:'crm-client-strip-fields'},
         resultRow('Âge', age+' ans'),
         resultRow('Durée maximale', result.maxTerm+' mois'),
-        resultRow('Montant demandé', da(result.principal)),
+        product?'':resultRow('Montant demandé', da(result.principal)),
         resultRow('Mensualité estimée', h('strong', {}, da(result.payment))),
         resultRow('Mensualité maximale', da(result.maxPayment)),
         resultRow('Endettement avec le prêt', money.format(result.ratio*100)+' %'),
-        resultRow('Financement maximal sur '+v(months)+' mois', da(result.maxPrincipal)))));
+        resultRow('Financement maximal sur '+term+' mois', da(result.maxPrincipal)))));
   }}, h('div', {class:'crm-bank-loan-fields'}, h('label', {}, h('span', {}, 'Type de financement'), type),
-    price.label, down.label, birth.label, income.label, coIncome.label, debts.label, rate.label, months.label),
+    price.label, down.label, birth.label, income.label, coIncome.label, debts.label, rate.label, monthsLabel),
     h('button', {type:'submit', class:'primary'}, 'Calculer'));
   form.addEventListener('input', ()=>output.replaceChildren());
-  show(h('h2', {}, 'Simulateur bancaire Al Baraka'), form, output,
-    h('p', {class:'muted'}, 'Simulation indicative hors assurances, sous réserve de l’étude du dossier par la banque.'));
+  const title = h('h2', {id:'crm-bank-loan-title'}, 'Simulateur bancaire Al Baraka');
+  const notice = h('p', {class:'muted'}, 'Simulation indicative hors assurances, sous réserve de l’étude du dossier par la banque.');
+  const selectProduct = row => {
+    product = row;
+    selected.hidden = manual.hidden = !row;
+    picker.hidden = !!row;
+    price.input.disabled = price.label.hidden = !!row;
+    productLabel.textContent = row ? [row.designation,row.reference].filter(Boolean).join(' · ') : '';
+    output.replaceChildren();
+  };
+  if (!client) { show(title, form, output, notice); return; }
+  const picker = productsCard({searchRequired:true, onSelect:row=>{selectProduct(row);birth.input.focus();}});
+  selectProduct(initialProduct);
+  const dialog = h('dialog', {class:'crm-bank-loan-dialog crm-noenhance','aria-labelledby':title.id},
+    h('div',{class:'crm-card-head'},title,h('button',{type:'button',onclick:()=>dialog.close()},'Fermer')),
+    picker, selected, form, output, notice);
+  dialog.addEventListener('close',()=>dialog.remove());
+  root.append(dialog);
+  dialog.showModal();
 }
 
 async function openSim(p) {
@@ -3206,11 +3246,7 @@ function wallSettingsCard() {
 
 function productPayments(row){
   const money=new Intl.NumberFormat('fr-DZ',{maximumFractionDigits:2});
-  return [12,24,36,48,60].filter(month=>row['m'+month])
-    .flatMap((month,index)=>{
-      const amount=money.format(Number(row['m'+month]))+' DA';
-      return [index?' | ':'',month+' mois · ',month===60?h('strong',{},amount):amount];
-    });
+  return row.m60 ? ['60 mois · ', h('strong', {}, money.format(Number(row.m60))+' DA')] : '—';
 }
 
 function productDetails(row){
@@ -3218,7 +3254,7 @@ function productDetails(row){
   return details?h('p',{class:'muted'},details):'';
 }
 
-function productsCard({onAdd,searchRequired=false,manage=false}={}){
+function productsCard({onAdd,onSelect,onSimulate,searchRequired=false,manage=false}={}){
 
   const search=h('input',{type:'search',placeholder:'Rechercher un modèle, une référence ou une marque…','aria-label':'Rechercher un produit'});
   const family=h('select',{'aria-label':'Famille de produit'},h('option',{value:''},'Toutes les familles'));
@@ -3226,7 +3262,7 @@ function productsCard({onAdd,searchRequired=false,manage=false}={}){
   const publicationMessage=h('p',{class:'muted',role:'status'});
   const pagination=h('div',{class:'bar'});
   const columns=[['reference','Référence'],['designation','Produit'],['brand','Marque'],['family','Famille'],
-    [12,'12 mois'],[24,'24 mois'],[36,'36 mois'],[48,'48 mois'],[60,'60 mois']];
+    ...(manage ? BANK_LOAN_TERMS : [60]).map(term=>[term,term+' mois'])];
   const money=new Intl.NumberFormat('fr-DZ',{maximumFractionDigits:2});
   let offset=0,sequence=0,timer;
   async function load(){
@@ -3246,7 +3282,7 @@ function productsCard({onAdd,searchRequired=false,manage=false}={}){
         'Aucun produit. Vérifiez les filtres ou la publication du catalogue.';
       if(data.rows.length)content.tabIndex=0;else content.removeAttribute('tabindex');
       content.replaceChildren(data.rows.length?h('table',{class:'t'},
-        h('thead',{},h('tr',{},columns.map(([,label])=>h('th',{scope:'col'},label)),manage?h('th',{scope:'col'},'Publié'):onAdd?h('th',{scope:'col'},'Action'):'')),
+        h('thead',{},h('tr',{},columns.map(([,label])=>h('th',{scope:'col'},label)),manage?h('th',{scope:'col'},'Publié'):(onAdd||onSelect||onSimulate)?h('th',{scope:'col'},'Actions'):'')),
         h('tbody',{},data.rows.map(row=>{
           const cells=columns.map(([key])=>{
             if(typeof key!=='number')return h('td',{},row[key]||'—');
@@ -3267,13 +3303,15 @@ function productsCard({onAdd,searchRequired=false,manage=false}={}){
               finally{checkbox.checked=row.published;checkbox.disabled=false;}
             });
             cells.push(h('td',{},checkbox));
-          }else if(onAdd){
-            const add=h('button',{type:'button',onclick:async()=>{
+          }else if(onAdd||onSelect||onSimulate){
+            const add=onAdd?h('button',{type:'button',onclick:async()=>{
               add.disabled=true;
               try{await onAdd(row);add.textContent='Ajouté';}
               catch(error){status.textContent=error.message;add.disabled=false;}
-            }},'Ajouter à la fiche');
-            cells.push(h('td',{},add));
+            }},'Ajouter à la fiche'):'';
+            const select=onSelect?h('button',{type:'button',onclick:()=>onSelect(row)},'Sélectionner'):'';
+            const simulate=onSimulate?h('button',{type:'button',onclick:()=>onSimulate(row)},'Simuler'):'';
+            cells.push(h('td',{},h('div',{class:'bar'},add,select,simulate)));
           }
           return h('tr',{},cells);
         }))):'');
@@ -3293,7 +3331,8 @@ function productsCard({onAdd,searchRequired=false,manage=false}={}){
   return section;
 }
 
-function prospectProductsCard(pid,canAdd){
+function prospectProductsCard(client,canAdd){
+  const pid=client.id;
   const items=h('tbody'),message=h('p',{class:'muted',role:'status'});
   const table=h('table',{class:'t'},h('thead',{},h('tr',{},
     ['Produit','Marque','Famille','Mensualités','Ajouté par'].map(label=>h('th',{scope:'col'},label)))),items);
@@ -3320,7 +3359,7 @@ function prospectProductsCard(pid,canAdd){
     root.querySelector('.cols[data-pid="'+pid+'"] .crm-chronology')?.dispatchEvent(new Event('crm-product-added'));
   };
   load();
-  const search=productsCard({onAdd:canAdd?add:null,searchRequired:true});
+  const search=productsCard({onAdd:canAdd?add:null,onSimulate:canUseBankLoan()?row=>bankLoanPage(client,row):null,searchRequired:true});
   return h('section',{class:'card crm-noenhance','data-client-products':true},search,
     h('h3',{},'Produits de la fiche'),tableRegion,message,more);
 }

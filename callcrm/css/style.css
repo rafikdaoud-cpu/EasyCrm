@@ -1085,3 +1085,7 @@ body[data-theme-dark] #callcrm .crm-page .card.crm-client-strip{background:#2b2d
 #callcrm .crm-bank-loan-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:12px 16px;margin-bottom:14px}
 #callcrm .crm-bank-loan-fields label>span{display:block;margin-bottom:4px}
 #callcrm .crm-bank-loan-fields :is(input,select){width:100%}
+#callcrm .crm-bank-loan-dialog{width:min(900px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow:auto;padding:18px;border:1px solid var(--ui-line);border-radius:var(--ui-r);background:var(--ui-panel);color:var(--color-main-text)}
+#callcrm .crm-bank-loan-dialog::backdrop{background:rgb(0 0 0 / 45%)}
+#callcrm .crm-bank-loan-dialog .crm-table-wrap{max-width:100%;overflow:auto}
+#callcrm .crm-bank-loan-dialog [hidden]{display:none!important}

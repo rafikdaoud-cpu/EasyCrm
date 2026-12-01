@@ -223,3 +223,7 @@ Déployer Call CRM avec `crm-deploy deploy <commit> --only callcrm --dry-run`, p
 ## Call CRM 0.58.65 · Simulateur bancaire
 
 Déployer le commit avec `crm-deploy deploy <commit> --only callcrm --dry-run`, puis sans `--dry-run`. Dans Outils → Simulateur bancaire, vérifier l’exemple de 984 200 DA financés à 8,5 % sur 60 mois, avec 400 000 DA de revenu net et aucune charge. La mensualité attendue est de 20 192,37 DA. Tester ensuite une durée incompatible avec l’âge et des charges portant l’endettement au-delà de 30 %.
+
+## Call CRM 0.58.66 · Simulation depuis une fiche
+
+Déployer `crm-deploy deploy <commit> --only callcrm --dry-run`, puis sans `--dry-run`. Depuis une fiche, ouvrir le simulateur à côté du simulateur cuisine et vérifier la saisie manuelle. Dans Produits, vérifier l’affichage à 60 mois et ouvrir Simuler sur un résultat. Vérifier les cinq durées et les limites d’âge et d’endettement.
