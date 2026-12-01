@@ -3615,20 +3615,24 @@ async function paintWa() {
     waLast = n;
   } catch (e) {}
 }
-async function waLearningPage() {
+async function waLearningPage(kind = 'phrase') {
   ++waView;
   const themes = {price:'Prix ou mensualité', delivery:'Livraison', dossier:'Dossier à fournir',
     duration:'Durée du financement', eligibility:'Conditions d’éligibilité'};
-  const choose = value => h('select', {'aria-label':'Thème'}, Object.entries(themes).map(([k, label]) =>
+  const dictionary = kind === 'word';
+  const meanings = dictionary ? {yes:'Oui', no:'Non', ...themes} : themes;
+  const choose = value => h('select', {'aria-label':dictionary ? 'Sens' : 'Thème'}, Object.entries(meanings).map(([k, label]) =>
     h('option', {value:k, selected:k === value}, label)));
-  const phrase = h('input', {type:'text', maxlength:160, placeholder:'Ex. ch7al la mensualité ?', 'aria-label':'Formulation'});
-  const theme = choose('price');
+  const phrase = h('input', {type:'text', maxlength:dictionary ? 40 : 160, placeholder:dictionary ? 'Ex. wah' : 'Ex. ch7al la mensualité ?', 'aria-label':dictionary ? 'Mot en darija' : 'Formulation'});
+  const defaultMeaning = dictionary ? 'yes' : 'price';
+  const theme = choose(defaultMeaning);
   const status = h('p', {role:'status'});
   const rows = h('div', {}, skel());
   const load = async () => {
     const data = await api('/wa/learning');
-    rows.replaceChildren(...(data.rows.length ? data.rows.map(row => {
-      const selected = choose(row.intent || 'price');
+    const entries = data.rows.filter(row => (row.kind || 'phrase') === kind);
+    rows.replaceChildren(...(entries.length ? entries.map(row => {
+      const selected = choose(row.intent || defaultMeaning);
       const update = async (publish, button) => {
         button.disabled = true;
         try {
@@ -3640,7 +3644,7 @@ async function waLearningPage() {
       const labels = {pending:'À valider', published:'Publiée', dismissed:'Écartée'};
       return h('div', {class:'row'},
         h('div', {style:'flex:1;overflow-wrap:anywhere'}, h('strong', {dir:'auto'}, row.phrase),
-          h('div', {class:'muted'}, [labels[row.status], themes[row.intent], row.count ? row.count + ' occurrence(s)' : '',
+          h('div', {class:'muted'}, [labels[row.status], meanings[row.intent], row.count ? row.count + ' occurrence(s)' : '',
             row.author_name].filter(Boolean).join(' · '))),
         data.review && row.status !== 'dismissed' ? h('div', {class:'bar'}, selected,
           h('button', {onclick:e => update(true, e.currentTarget)}, row.status === 'published' ? 'Mettre à jour' : 'Publier'),
@@ -3653,7 +3657,7 @@ async function waLearningPage() {
     const button = e.currentTarget.querySelector('button');
     button.disabled = true;
     try {
-      await api('/wa/learning', {method:'POST', body:{phrase:phrase.value.trim(), intent:theme.value}});
+      await api('/wa/learning', {method:'POST', body:{phrase:phrase.value.trim(), intent:theme.value, kind}});
       phrase.value = '';
       status.textContent = 'Proposition enregistrée.';
       await load();
@@ -3661,7 +3665,10 @@ async function waLearningPage() {
     finally { button.disabled = false; }
   }}, phrase, theme, h('button', {type:'submit', class:'primary'}, 'Proposer'));
   show(h('div', {class:'bar'}, h('button', {onclick:() => waList()}, '← WhatsApp'), h('h2', {}, 'Améliorer le chatbot')),
-    h('p', {class:'muted'}, 'Proposez une formulation sans nom, numéro ni référence de dossier.'), form, status, rows);
+    h('div', {class:'bar'}, [['phrase', 'Formulations'], ['word', 'Dictionnaire']].map(([key, label]) =>
+      h('button', {class:key === kind ? 'primary' : '', 'aria-pressed':String(key === kind), onclick:() => waLearningPage(key)}, label))),
+    h('p', {class:'muted'}, dictionary ? 'Proposez un mot en darija et choisissez son sens.' :
+      'Proposez une formulation sans nom, numéro ni référence de dossier.'), form, status, rows);
   try { await load(); } catch (e) { status.textContent = e.message; }
 }
 async function waList(off = 0, keep) {
@@ -3693,7 +3700,7 @@ async function waList(off = 0, keep) {
   let t; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { off = 0; load(); }, 350); });
   if (u) u.addEventListener('change', () => { off = 0; load(); });
   show(h('div', {class:'bar'}, h('h2', {}, '💬 WhatsApp'),
-    ['commercial','superviseur','admin'].includes(me.role) ? h('button', {onclick:waLearningPage}, 'Améliorer le chatbot') : ''), tabs, h('div', {class:'bar'}, q, u || ''), box);
+    ['commercial','superviseur','admin'].includes(me.role) ? h('button', {onclick:() => waLearningPage()}, 'Améliorer le chatbot') : ''), tabs, h('div', {class:'bar'}, q, u || ''), box);
   load(); paintWa();
   const myView = ++waView;
   const iv = setInterval(() => { if (waView !== myView || !document.body.contains(box)) return clearInterval(iv); load(); }, 20000);

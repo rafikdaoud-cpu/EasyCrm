@@ -203,3 +203,7 @@ Les règles locales et les contributions validées fonctionnent directement. Pou
 ## Call CRM 0.58.60 · Correctif des suggestions WhatsApp
 
 Déployer Call CRM avec `crm-deploy deploy <commit> --only callcrm --dry-run`, puis retirer `--dry-run` si la simulation réussit. Dans WhatsApp → Améliorer le chatbot, ressaisir la formulation qui avait échoué, vérifier sa présence dans la liste, puis la publier avec un compte superviseur ou administrateur.
+
+## Call CRM 0.58.61 · Dictionnaire de darija
+
+Déployer Call CRM et wa-nextcloud avec `crm-deploy deploy <commit> --dry-run`, puis retirer `--dry-run` si la simulation réussit. Proposer `wah` avec le sens Oui depuis l’onglet Dictionnaire, publier depuis un compte superviseur et tester `Wah !` dans une conversation sans prise en charge humaine. Tester aussi `la` avec le sens Non. Aucune clé d’IA n’est requise pour le dictionnaire.

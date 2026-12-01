@@ -911,6 +911,17 @@ def bot_learned_reply(state, choice, body, config):
         return reply, None
     aliases = {bot_key(alias): intent for alias, intent in config.get("aliases", {}).items()}
     intent = aliases.get(normalized)
+    dictionary = {bot_key(word): meaning for word, meaning in config.get("dictionary", {}).items()}
+    meaning = dictionary.get(normalized)
+    if not intent and meaning in ("yes", "no"):
+        if state and state[0] == "waiting_agent":
+            return reply, None
+        arabic = bool(re.search(r"[\u0600-\u06ff]", body)) or bool(state and state[1] == "ar")
+        lang = "ar" if arabic else "fr"
+        text = "كيف نقدروا نعاونوكم؟" if arabic else "Comment pouvons-nous t’aider ?"
+        return ("faq", lang, text, []), None
+    word_intents = {meaning for word, meaning in dictionary.items()
+                    if word and meaning in BOT_INTENTS and f" {word} " in f" {normalized} "}
     local_intent = next((k for k, terms in BOT_DARIJA.items() if bot_matches_phrase(normalized, terms)), None)
     # Leave known answers and explicit consultant requests alone.
     if not intent and reply and reply[0] not in ("waiting_agent", "product", "language") and not (
@@ -919,7 +930,7 @@ def bot_learned_reply(state, choice, body, config):
     if reply and reply[0] == "waiting_agent" and bot_matches_phrase(normalized, ("commercial", "مستشار", "conseiller")):
         return reply, None
     if not intent:
-        intent = local_intent
+        intent = next(iter(word_intents)) if len(word_intents) == 1 else local_intent
     question = "?" in body or "؟" in body or bool(re.match(
         r"^(?:comment|combien|quel|ou|est ce|wach|wesh|chhal|bchhal|bch7al|ch7al|win|kifach|واش|وش|وين|كيفاش|شحال|بشحال|قداه|كم|هل)\b",
         normalized))

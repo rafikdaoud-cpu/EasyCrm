@@ -113,7 +113,9 @@ class WaController extends Controller {
 			if (!$data['human_reply'] && !$data['stale_inbound']) {
 				$data['chatbot'] = Server::get(WaChatbot::class)->publishedConfig();
 				$data['chatbot']['learning_enabled'] = true;
-				$data['chatbot']['aliases'] = Server::get(WaLearning::class)->aliases();
+				$learning = Server::get(WaLearning::class);
+				$data['chatbot']['aliases'] = $learning->aliases();
+				$data['chatbot']['dictionary'] = $learning->dictionary();
 			}
 		}
 		return new JSONResponse($data);
@@ -308,7 +310,8 @@ class WaController extends Controller {
 		if (!$this->canReply()) return $this->deny();
 		try {
 			$id = Server::get(WaLearning::class)->submit((string)$this->request->getParam('phrase', ''),
-				(string)$this->request->getParam('intent', ''), $this->a->uid());
+				(string)$this->request->getParam('intent', ''), $this->a->uid(),
+				(string)$this->request->getParam('kind', 'phrase'));
 		} catch (\InvalidArgumentException $e) {
 			return $this->err($e->getMessage());
 		}

@@ -684,3 +684,9 @@ Vérifications locales : scénarios prix, durée, dossier, livraison, suivi du m
 ## Call CRM 0.58.60 · Enregistrement des suggestions WhatsApp
 
 Nextcloud impose 64 caractères aux clés de configuration. La clé d’une suggestion utilise désormais le préfixe de 12 caractères et 48 caractères de son empreinte SHA-256. Le regroupement par formulation normalisée et les opérations de publication utilisent toujours le même identifiant. Les soumissions refusées par Nextcloud doivent être saisies à nouveau.
+
+## Call CRM 0.58.61 · Dictionnaire de darija
+
+Dans WhatsApp → Améliorer le chatbot → Dictionnaire, les commerciaux proposent des mots courts comme `wah` → Oui ou `la` → Non. Les superviseurs et administrateurs les publient, les corrigent ou les retirent avec les mêmes contrôles et la même trace d’audit que les formulations. Les entrées utilisent le même format de clé de 60 caractères, avec un espace de hachage distinct. Les formulations existantes restent lisibles.
+
+Les mots publiés peuvent aussi désigner un thème existant, comme le prix ou la livraison. Oui et Non sont reconnus sur un message entier. En dehors d’une étape guidée, le bot demande ce dont le client a besoin. Une réponse à une étape guidée conserve son interprétation habituelle. Une prise en charge humaine reste prioritaire. Les vérifications Python ont couvert les mots courts, les thèmes prix et livraison, la suite d’une demande de prix et le relais humain. La syntaxe JavaScript a été vérifiée. La suite Nextcloud nécessite PHP, absent du workspace.
