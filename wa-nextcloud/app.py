@@ -31,7 +31,7 @@ import sys
 import threading
 import time
 import unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta
 from logging.handlers import RotatingFileHandler
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
@@ -445,10 +445,40 @@ def business_open(now=None):
 
 def closed_notice(lang):
     if lang == "ar":
-        return ("مستشارونا متواجدون من الأحد إلى الخميس من 8:30 إلى 16:30، ويوم السبت من 8:30 إلى 16:30 بفريق مخفّض. "
+        return ("شكرًا على رسالتكم. نحن مغلقون حاليًا. مستشارونا متواجدون من الأحد إلى الخميس من 8:30 إلى 16:30، ويوم السبت من 8:30 إلى 16:30 بفريق مخفّض. "
                 "سنرد عليكم عند استئناف العمل.")
-    return ("Nos conseillers sont disponibles du dimanche au jeudi de 8h30 à 16h30, et le samedi de 8h30 à 16h30 "
+    return ("Merci pour ton message. Nous sommes actuellement fermés. Nos conseillers sont disponibles du dimanche au jeudi de 8h30 à 16h30, et le samedi de 8h30 à 16h30 "
             "avec une équipe réduite. Nous vous répondrons dès la reprise.")
+
+
+def send_closed_notice(phone, num, uid, value, event, now=None):
+    now = now or datetime.now(ZoneInfo("Africa/Algiers"))
+    if business_open(now) or not (num or uid) or not 0 <= now.timestamp() - event["ts"] < 86400:
+        return False
+    next_open = now.date()
+    if (now.hour, now.minute) >= (16, 30):
+        next_open += timedelta(days=1)
+    while next_open.weekday() not in OPEN_DAYS:
+        next_open += timedelta(days=1)
+    period = next_open.isoformat()
+    key = "closed:" + phone
+    with _db_lock, db() as con:
+        claim = con.execute("INSERT OR IGNORE INTO replied VALUES (?, ?)", (key, period))
+        if claim.rowcount != 1:
+            return False
+    state = bot_state(phone)
+    language = "ar" if re.search(r"[\u0600-\u06ff]", event.get("text", "")) else (state[1] if state else "")
+    text = closed_notice(language)
+    pnid = value.get("metadata", {}).get("phone_number_id") or WA_PHONE_NUMBER_ID
+    wamid = send_text(pnid, num or uid, text)
+    if not wamid:
+        with _db_lock, db() as con:
+            con.execute("DELETE FROM replied WHERE phone=? AND day=?", (key, period))
+        return False
+    crm_post("/inbound", {"wamid": wamid, "wa_id": num, "user_id": uid, "type": "text", "text": text,
+                          "direction": "out", "user": "auto", "ts": int(time.time())})
+    log.info("Accusé WhatsApp hors horaires envoyé")
+    return True
 
 
 BOT_CATEGORIES = {"moto": "Motos", "appliance": "Électroménager", "furniture": "Meuble"}
@@ -1057,8 +1087,6 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
     if reply is None:
         return
     step, lang, text, buttons = reply
-    if step == "waiting_agent" and not business_open():
-        text = text + "\n\n" + closed_notice(lang)
     previous = state[0] if state else None
     said = {}
     if previous == "product" and step == "model":
@@ -1177,13 +1205,16 @@ def handle_message(msg, value, direction="in"):
         event["chatbot"] = True
     crm = crm_post("/inbound", event, response=CHATBOT_ENABLED)
     mark_processed(msg_id)
+    closed_sent = False
     if CHATBOT_ENABLED and (num or uid):
         if direction == "in":
+            if not isinstance(crm, dict) or not crm.get("stale_inbound"):
+                closed_sent = send_closed_notice(phone, num, uid, value, event)
             reply_with_bot(phone, num, uid, value, event, choice, crm)
         else:
             set_bot_state(phone, "done")
 
-    if (direction == "in" and mtype in MEDIA_TYPES and AUTO_REPLY
+    if (direction == "in" and mtype in MEDIA_TYPES and AUTO_REPLY and not closed_sent
             and not (CHATBOT_ENABLED and bot_state(phone) == ("done", ""))
             and should_reply_today(phone)):
         pnid = value.get("metadata", {}).get("phone_number_id") or WA_PHONE_NUMBER_ID

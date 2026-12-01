@@ -235,3 +235,7 @@ Déployer `crm-deploy deploy <commit> --only callcrm --dry-run`, puis sans `--dr
 ## Call CRM 0.58.68 · Simulation WhatsApp et prix TTC
 
 Déployer les deux composants avec `crm-deploy deploy <commit> --dry-run`, puis sans `--dry-run`. Publier une fois le fichier Excel contenant « Prix de vente TTC » depuis Administration → Produits → Publication et import. Pour un seul produit, renseigner le TTC dans Modifier les prix. Vérifier par WhatsApp « Mensualité [référence] sur 5 ans ? », puis « Faire une simulation ». Tester aussi une référence dont le TTC est absent et une demande de prix comptant.
+
+## WhatsApp · Accusé de fermeture
+
+Déployer le worker avec `crm-deploy deploy <commit> --only wa --dry-run`, puis sans `--dry-run`. Après la fermeture, écrire à l’entreprise depuis une conversation prise en charge et vérifier l’accusé. Un deuxième message dans la même période ne doit pas générer un deuxième accusé. Le service doit avoir `CHATBOT_ENABLED=1`.
