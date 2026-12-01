@@ -3134,7 +3134,10 @@ function wallSettingsCard() {
 function productPayments(row){
   const money=new Intl.NumberFormat('fr-DZ',{maximumFractionDigits:2});
   return [12,24,36,48,60].filter(month=>row['m'+month])
-    .map(month=>month+' mois · '+money.format(Number(row['m'+month]))+' DA').join(' | ');
+    .flatMap((month,index)=>{
+      const amount=money.format(Number(row['m'+month]))+' DA';
+      return [index?' | ':'',month+' mois · ',month===60?h('strong',{},amount):amount];
+    });
 }
 
 function productDetails(row){
@@ -3172,8 +3175,11 @@ function productsCard({onAdd,searchRequired=false,manage=false}={}){
       content.replaceChildren(data.rows.length?h('table',{class:'t'},
         h('thead',{},h('tr',{},columns.map(([,label])=>h('th',{scope:'col'},label)),manage?h('th',{scope:'col'},'Publié'):onAdd?h('th',{scope:'col'},'Action'):'')),
         h('tbody',{},data.rows.map(row=>{
-          const cells=columns.map(([key])=>h('td',typeof key==='number'?{class:'crm-num'}:{},
-            typeof key==='number'?(row['m'+key]?money.format(Number(row['m'+key]))+' DA':'—'):(row[key]||'—')));
+          const cells=columns.map(([key])=>{
+            if(typeof key!=='number')return h('td',{},row[key]||'—');
+            const amount=row['m'+key]?money.format(Number(row['m'+key]))+' DA':'—';
+            return h('td',{class:'crm-num'},key===60&&row.m60?h('strong',{},amount):amount);
+          });
           if(manage){
             const checkbox=h('input',{type:'checkbox',checked:row.published,'aria-label':'Publié · '+row.designation+' ('+row.reference+')'});
             checkbox.addEventListener('change',async()=>{

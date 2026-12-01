@@ -211,3 +211,7 @@ Déployer Call CRM et wa-nextcloud avec `crm-deploy deploy <commit> --dry-run`, 
 ## Call CRM 0.58.62 et EasyCrm 1.9.4 · Présentation de la fiche client
 
 Pour le VPS CSM Taksit, déployer le commit de la fiche avec `crm-deploy deploy <commit> --only callcrm --dry-run`, puis retirer `--dry-run` si la simulation réussit. Vérifier le classement sous l’en-tête sur écran large et étroit. Dans Produits, saisir une référence, vérifier l’absence des deux barres de personnalisation et tester l’ajout à la fiche. Pour EasyCrm Nextcloud, utiliser le paquet 1.9.4 pour la mise en page du classement d’appel.
+
+## Call CRM 0.58.63 · Mensualité à 60 mois
+
+Ce déploiement Call CRM inclut les changements de présentation de la fiche en 0.58.62. Vérifier qu’une recherche de produit et son ajout à une fiche mettent le montant à 60 mois en gras lorsqu’il existe.

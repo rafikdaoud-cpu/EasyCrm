@@ -694,3 +694,7 @@ Les mots publiés peuvent aussi désigner un thème existant, comme le prix ou l
 ## Call CRM 0.58.62 et EasyCrm 1.9.4 · Fiche client
 
 Le classement d’appel apparaît juste sous l’en-tête de la fiche, avant les autres blocs. Les résultats occupent toute la largeur et reviennent à la ligne lorsque l’espace est réduit. Dans l’onglet Produits de Call CRM, la recherche s’affiche directement en premier. Les tableaux de recherche et des produits ajoutés n’affichent plus les commandes de personnalisation génériques. Le catalogue conserve sa pagination serveur et les produits ajoutés conservent « Afficher les précédents ». La syntaxe des deux fichiers JavaScript a été vérifiée. La suite Nextcloud n’a pas pu démarrer faute de PHP dans le workspace.
+
+## Call CRM 0.58.63 · Mensualité à 60 mois
+
+Le montant à 60 mois est en gras dans le catalogue, les produits ajoutés à la fiche et leur chronologie. Les mensualités absentes et les autres durées conservent leur présentation.
