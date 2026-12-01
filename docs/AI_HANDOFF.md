@@ -760,3 +760,7 @@ L’import ajoute les références absentes, ignore les doublons côté serveur 
 L’administrateur peut renseigner le lien HTTPS d’une fiche produit sur csmtaksit.dz ou eshop.csmtaksit.dz dans Administration → Produits. Un classeur Référence Article / Lien produit (ou SKU / URL) complète les liens manquants par référence. Les références non reconnues sont comptées. Les liens déjà renseignés restent en place et se modifient individuellement. La clé catalogue préexistante reste indépendante du lien.
 
 Les résultats du catalogue et de la fiche proposent Voir sur le site. Dans la fiche, Envoyer sur WhatsApp ouvre le composeur interne avec le nom et l’URL préremplis dans la fenêtre de messagerie de 24 heures. Le commercial confirme l’envoi. Les API continuent à contrôler les permissions et la fenêtre. L’import de liens, le contrôle du domaine et les tests WhatsApp de la fiche ont été vérifiés localement.
+
+## Call CRM 0.58.72 · Liens produits Multibanks
+
+Les liens HTTPS de `multibanks.csmtaksit.dz` sont acceptés à l’import et dans l’édition administrateur. La validation reste limitée aux hôtes exacts autorisés.

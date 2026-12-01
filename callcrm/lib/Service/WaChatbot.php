@@ -155,9 +155,9 @@ class WaChatbot {
 		if ($url === '') return '';
 		$parts = parse_url($url);
 		if (strlen($url)>1024 || !filter_var($url,FILTER_VALIDATE_URL) || ($parts['scheme'] ?? '') !== 'https'
-			|| !in_array(strtolower($parts['host'] ?? ''), ['csmtaksit.dz','www.csmtaksit.dz','eshop.csmtaksit.dz'], true)
+			|| !in_array(strtolower($parts['host'] ?? ''), ['csmtaksit.dz','www.csmtaksit.dz','eshop.csmtaksit.dz','multibanks.csmtaksit.dz'], true)
 			|| isset($parts['user']) || isset($parts['pass']) || isset($parts['port'])) {
-			throw new \InvalidArgumentException('Utilisez un lien HTTPS de csmtaksit.dz ou eshop.csmtaksit.dz.');
+			throw new \InvalidArgumentException('Utilisez un lien HTTPS de CSM Taksit, de sa boutique ou de Multibanks.');
 		}
 		return $url;
 	}

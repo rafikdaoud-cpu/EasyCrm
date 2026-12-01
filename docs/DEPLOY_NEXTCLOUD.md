@@ -271,3 +271,7 @@ Déployer Call CRM avec `crm-deploy deploy <commit> --only callcrm --dry-run`, p
 ## Call CRM 0.58.71 · Liens de la boutique
 
 Déployer Call CRM uniquement. Pour plusieurs produits, importer un classeur avec les colonnes Référence Article et Lien produit dans Administration → Produits · Publication et import. Pour une seule fiche, ouvrir Lien du produit dans le tableau d’administration. Depuis une fiche client, rechercher le produit et vérifier les actions Voir sur le site et Envoyer sur WhatsApp. Le partage en message libre demande une fenêtre WhatsApp ouverte.
+
+## Call CRM 0.58.72 · Import des liens Multibanks
+
+Déployer Call CRM avant d’importer le classeur avec les liens Multibanks. Dans Administration → Produits → Publication et import, ajouter le classeur tel quel et vérifier Voir sur le site depuis une référence renseignée.
