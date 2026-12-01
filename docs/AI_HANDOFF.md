@@ -710,3 +710,9 @@ Outils → Simulateur bancaire propose un calcul local distinct du simulateur cu
 ## Call CRM 0.58.66 · Simulation bancaire depuis la fiche client
 
 Le bouton Simulateur bancaire ouvre la simulation dans la fiche, à côté du simulateur cuisine. Le commercial peut saisir un montant ou prendre un produit publié depuis la recherche de la fenêtre ou via Simuler dans Produits. Le calcul utilise la mensualité de la durée sélectionnée au taux de référence 8,5 %, ou une autre mensualité disponible pour estimer le montant lorsque la durée choisie manque. Le prix du produit n’est pas affiché dans la simulation. Le simulateur propose exclusivement 12, 24, 36, 48 et 60 mois, avec 60 mois par défaut. Le catalogue commercial, les produits ajoutés et leur chronologie affichent seulement le montant à 60 mois. L’interface d’administration conserve les cinq durées pour les imports.
+
+## Call CRM 0.58.67 · Tarification administrateur et simulation TTC
+
+L’import Excel lit le prix d’achat HT et le prix de vente TTC dans les onglets électroménager et motos. L’API de simulation calcule la mensualité sur le TTC enregistré et retourne la mensualité seule. Les prix restent dans la configuration privée et sont exclus du catalogue commercial, des fiches et de la configuration transmise au chatbot. Un produit antérieur sans TTC demande une mise à jour par l’administrateur.
+
+Dans Administration → Produits, les colonnes Achat HT et Vente TTC et l’action Modifier les prix sont réservées à l’administrateur. La marge peut être saisie pour un produit ou appliquée à la sélection. La formule du classeur applique la marge à l’achat HT, puis 19 % de TVA. Chaque changement met à jour les cinq mensualités du catalogue au taux de référence de 8,5 %. L’import du fichier fourni a été vérifié sur 809 produits, dont 19 modèles ou variantes de moto. Le test PHP ciblé a vérifié le calcul, l’édition individuelle, le lot et l’absence des prix dans la configuration du chatbot.

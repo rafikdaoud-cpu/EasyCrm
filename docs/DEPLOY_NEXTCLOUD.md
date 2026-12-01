@@ -227,3 +227,7 @@ Déployer le commit avec `crm-deploy deploy <commit> --only callcrm --dry-run`, 
 ## Call CRM 0.58.66 · Simulation depuis une fiche
 
 Déployer `crm-deploy deploy <commit> --only callcrm --dry-run`, puis sans `--dry-run`. Depuis une fiche, ouvrir le simulateur à côté du simulateur cuisine et vérifier la saisie manuelle. Dans Produits, vérifier l’affichage à 60 mois et ouvrir Simuler sur un résultat. Vérifier les cinq durées et les limites d’âge et d’endettement.
+
+## Call CRM 0.58.67 · Import TTC et édition des prix
+
+Déployer `crm-deploy deploy <commit> --only callcrm --dry-run`, puis sans `--dry-run`. Dans Administration → Produits · Publication et import, choisir le classeur fourni et cliquer sur Publier le listing. Les statuts de publication restent associés aux références et désignations. Vérifier Achat HT et Vente TTC avec un administrateur, puis tester Modifier les prix et une application de marge à une sélection de test. Depuis un compte commercial, vérifier la mensualité dans Produits et la simulation en 12 à 60 mois. Les anciens produits dépourvus de TTC doivent être réimportés ou complétés.

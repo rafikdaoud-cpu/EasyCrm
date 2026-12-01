@@ -437,13 +437,13 @@ test('client workspace opens on Suivi and preserves editing, classification and 
   const dom=new JSDOM('<main></main>',{url:'https://crm.example.test'});
   const {document,Node,CustomEvent}=dom.window, root=document.querySelector('main');
   const prospect={id:7,lastname:'Test',phone:'0550123456',status:'interesse',created_at:1};
-  const requests=[], rated=[];
+  const requests=[], rated=[], financing=[];
   const ctx=vm.createContext({
     document,Node,CustomEvent,window:dom.window,root,Date,API:'/api',
-    me:{can:{call:true},sms:{enabled:true},fields:[{key:'lastname',label:'Nom',builtin:true},{key:'remarque',label:'Commentaire',builtin:true,type:'textarea'}]},
+    me:{role:'commercial',can:{call:true},sms:{enabled:true},fields:[{key:'lastname',label:'Nom',builtin:true},{key:'remarque',label:'Commentaire',builtin:true,type:'textarea'}]},
     ST:{interesse:'Intéressé',rappel:'À rappeler'},STD:{rappel:{callback:true}},RES:['interesse','rappel'],STC:{},
     ficheList:{ids:[]},KINDS:{},tab:'nouveaux',callBusy:{pid:null,until:0},ficheKeys:null,dirtyChecks:new Map(),
-    qualityEval:r=>rated.push(r.id),fmt:String,inkOn:()=>'',nm:p=>p.lastname,srcBadge:()=>'',badge:k=>document.createTextNode(k),
+    qualityEval:r=>rated.push(r.id),bankLoanPage:p=>financing.push(p.id),fmt:String,inkOn:()=>'',nm:p=>p.lastname,srcBadge:()=>'',badge:k=>document.createTextNode(k),
     canLeave:()=>true,sessionBar:()=>'',waCanContact:()=>true,waCanSend:()=>true,waOf:()=>null,
     show:(...nodes)=>root.replaceChildren(...nodes),watchEdits:()=>{},callDone:()=>{},
     chronology:()=>document.createElement('details'),clientNextAppointment:()=>'',attemptsBox:()=>'',
@@ -459,12 +459,15 @@ test('client workspace opens on Suivi and preserves editing, classification and 
     }
   });
   vm.runInContext(part('const h =','async function api(')+part('const fval =','// Agenda, client chronicle')+
-    part('function clientWorkspace(','function agenda(')+part('async function detail(','/* ───────── Appels manqués'),ctx);
+    part('const canUseBankLoan =','const bankLoanFactor =')+part('function clientWorkspace(','function agenda(')+part('async function detail(','/* ───────── Appels manqués'),ctx);
   await vm.runInContext('detail(7)',ctx);
   const tabs=[...root.querySelectorAll('[role=tab]')],panels=[...root.querySelectorAll('[role=tabpanel]')];
   assert.deepEqual(tabs.map(tab=>tab.textContent),['Suivi','Produits','Documents']);
   assert.deepEqual(panels.map(panel=>panel.hidden),[false,true,true]);
   const info=root.querySelector('.crm-client-strip');
+  assert.ok(info.previousElementSibling.classList.contains('crm-outcome'));
+  [...root.querySelectorAll('.crm-hero-actions button')].find(b=>b.textContent==='Simulateur bancaire').click();
+  assert.deepEqual(financing,[7]);
   assert.equal(info.nextElementSibling.getAttribute('role'),'tablist');
   assert.equal(root.querySelector('.crm-info-edit').hidden,false);
   assert.equal(info.querySelector('.crm-info-toggle'),null);

@@ -4,6 +4,8 @@ namespace OCA\CallCrm\Service;
 use OCP\IConfig;
 
 class WaChatbot {
+	private const FINANCE_TERMS = [12, 24, 36, 48, 60];
+	private const PRICE_FIELDS = ['purchase_ht', 'sale_ttc'];
 	private const HIDDEN_PRODUCT_PREFIX = 'product_hidden_';
 	private const TEXTS = [
 		'welcome' => 'Bonjour • مرحباً بكم في CSM Taksit. Choisissez votre langue / اختاروا اللغة.',
@@ -16,7 +18,7 @@ class WaChatbot {
 	];
 	private const COLUMNS = [
 		'listing'=>['supplier'=>150,'brand'=>120,'family'=>120,'reference'=>120,'designation'=>500,
-			'm12'=>24,'m24'=>24,'m36'=>24,'m48'=>24,'m60'=>24],
+			'purchase_ht'=>24,'sale_ttc'=>24,'m12'=>24,'m24'=>24,'m36'=>24,'m48'=>24,'m60'=>24],
 		'catalog'=>['model'=>120,'aliases'=>300,'price'=>24,'availability'=>100,'updated'=>10],
 		'faq'=>['question_fr'=>300,'question_ar'=>300,'answer_fr'=>1200,'answer_ar'=>1200],
 	];
@@ -81,8 +83,9 @@ class WaChatbot {
 	public function publishedConfig(): array {
 		$config = $this->get();
 		$hidden = $this->hiddenProducts();
-		$config['listing'] = array_values(array_filter($config['listing'],
-			static fn(array $row): bool => !isset($hidden[self::productId($row)])));
+		$config['listing'] = array_values(array_map(
+			static fn(array $row): array => array_diff_key($row, array_flip(self::PRICE_FIELDS)),
+			array_filter($config['listing'], static fn(array $row): bool => !isset($hidden[self::productId($row)]))));
 		return $config;
 	}
 
@@ -92,6 +95,67 @@ class WaChatbot {
 			if (($product['key'] ?? null)===$key) return $product;
 		}
 		return null;
+	}
+
+	private static function number(mixed $value, float $min, float $max): float {
+		if (!is_numeric($value) || !is_finite((float)$value) || (float)$value < $min || (float)$value > $max) {
+			throw new \InvalidArgumentException('Montant ou taux invalide.');
+		}
+		return (float)$value;
+	}
+
+	private static function payment(float $capital, int $months, float $annualRate): float {
+		$rate = $annualRate / 1200;
+		return $capital / ($rate > 0 ? -expm1(-$months * log1p($rate)) / $rate : $months);
+	}
+
+	public function productPayment(string $key, int $months, mixed $rate, mixed $down): float {
+		if (!in_array($months,self::FINANCE_TERMS,true)) throw new \InvalidArgumentException('Durée invalide.');
+		$annualRate = self::number($rate,0,100);
+		$deposit = self::number($down,0,999999999999.99);
+		$hidden = $this->hiddenProducts();
+		foreach ($this->get()['listing'] as $row) {
+			$item = self::publicProduct($row);
+			if (($item['key'] ?? null) !== $key || isset($hidden[self::productId($row)])) continue;
+			$price = (float)($row['sale_ttc'] ?? 0);
+			if ($price <= 0) throw new \InvalidArgumentException('Prix TTC absent. Demandez à un administrateur de renseigner ce produit.');
+			if ($deposit >= $price) throw new \InvalidArgumentException('L’apport doit être inférieur au prix du bien.');
+			return self::payment($price-$deposit,$months,$annualRate);
+		}
+		throw new \InvalidArgumentException('Produit indisponible. Actualisez le catalogue.');
+	}
+
+	public function updatePrices(array $ids, mixed $purchase, mixed $sale, mixed $margin): int {
+		if (!$ids || count($ids)>1500 || ($margin === null && count($ids)!==1)) {
+			throw new \InvalidArgumentException('Sélection de produits invalide.');
+		}
+		foreach ($ids as $id) {
+			if (!is_string($id) || !preg_match('/^[a-f0-9]{48}$/D',$id)) throw new \InvalidArgumentException('Référence de produit invalide.');
+		}
+		$selected = array_fill_keys($ids,true);
+		$marginRate = $margin === null ? null : self::number($margin,0,10000);
+		$config = $this->get();
+		foreach ($config['listing'] as &$row) {
+			$id = self::productId($row);
+			if (!isset($selected[$id])) continue;
+			$cost = $purchase === null
+				? (float)($row['purchase_ht'] ?? 0)
+				: self::number($purchase,0.01,999999999999.99);
+			if ($marginRate !== null && $cost <= 0) {
+				throw new \InvalidArgumentException('Prix d’achat HT manquant pour '.$row['designation'].'.');
+			}
+			// Comme le classeur : marge sur achat HT, puis TVA de 19 %.
+			$price = round($marginRate !== null ? $cost * (1 + $marginRate / 100) * 1.19
+				: self::number($sale,0.01,999999999999.99), 2);
+			if ($cost > 0) $row['purchase_ht'] = number_format($cost,2,'.','');
+			$row['sale_ttc'] = number_format($price,2,'.','');
+			foreach (self::FINANCE_TERMS as $months) $row['m'.$months] = number_format(self::payment($price,$months,8.5),2,'.','');
+			$updated[$id] = true;
+		}
+		unset($row);
+		if (count($updated ?? []) !== count($selected)) throw new \InvalidArgumentException('Un produit sélectionné a disparu. Actualisez le catalogue.');
+		$this->save($config);
+		return count($selected);
 	}
 
 	public function save(array $draft): array {
@@ -119,10 +183,10 @@ class WaChatbot {
 					$values[$key] = self::text($row[$key] ?? '',$limit,$sheet.' · ligne '.($index+2).' · '.$key,$optional);
 				}
 				if ($sheet==='listing') {
-					foreach (['m12','m24','m36','m48','m60'] as $month) {
+					foreach (array_merge(self::PRICE_FIELDS, ['m12','m24','m36','m48','m60']) as $month) {
 						$amount = str_replace(',','.',preg_replace('/\s+/u','',$values[$month]));
 						if ($amount!=='' && (!preg_match('/^\d{1,12}(?:\.\d{1,2})?$/D',$amount) || (float)$amount<=0)) {
-							throw new \InvalidArgumentException('Listing · ligne '.($index+2).' · mensualité invalide.');
+							throw new \InvalidArgumentException('Listing · ligne '.($index+2).' · prix ou mensualité invalide.');
 						}
 						$values[$month] = $amount;
 					}

@@ -151,6 +151,8 @@ return ['routes' => [
 	['name' => 'wa#file', 'url' => '/api/wa/file/{mid}', 'verb' => 'GET'],
 	['name' => 'wa#importProducts', 'url' => '/api/wa/products/import', 'verb' => 'POST'],
 	['name' => 'wa#setProductPublished', 'url' => '/api/wa/products/publication', 'verb' => 'POST'],
+	['name' => 'wa#productPayment', 'url' => '/api/wa/products/payment', 'verb' => 'POST'],
+	['name' => 'wa#updateProductPrices', 'url' => '/api/wa/products/prices', 'verb' => 'POST'],
 	['name' => 'wa#products', 'url' => '/api/wa/products', 'verb' => 'GET'],
 	['name' => 'wa#learning', 'url' => '/api/wa/learning', 'verb' => 'GET'],
 	['name' => 'wa#proposeLearning', 'url' => '/api/wa/learning', 'verb' => 'POST'],

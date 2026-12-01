@@ -1707,18 +1707,12 @@ const canUseBankLoan = () => ['admin','superviseur','commercial'].includes(me.ro
 const bankLoanFactor = (monthlyRate, months) => monthlyRate
   ? -Math.expm1(-months * Math.log1p(monthlyRate)) / monthlyRate : months;
 
-function bankLoanProductAmount(product, months) {
-  // Le catalogue publie les mensualités calculées au taux de référence, en DA.
-  const term = [months, ...BANK_LOAN_TERMS.slice().reverse()].find(n => Number(product['m'+n]) > 0);
-  return term ? Number(product['m'+term]) * bankLoanFactor(BANK_LOAN_DEFAULT_RATE / 1200, term) : 0;
-}
-
 // Formules D29 à D35 du simulateur Al Baraka.
-function bankLoanEstimate({price, down, age, income, coIncome, debts, rate, months, vehicle}) {
+function bankLoanEstimate({price, down, age, income, coIncome, debts, rate, months, vehicle, productPayment = null}) {
   const revenue = income + coIncome;
-  const principal = price - down;
+  const principal = productPayment === null ? price - down : productPayment * bankLoanFactor(rate / 1200, months);
   const monthlyRate = rate / 1200;
-  const payment = principal / bankLoanFactor(monthlyRate, months);
+  const payment = productPayment ?? principal / bankLoanFactor(monthlyRate, months);
   const maxPayment = Math.max(0, revenue * 0.3 - debts);
   const maxTerm = Math.max(0, Math.min(60, (70 - age) * 12));
   const maxPrincipal = maxPayment * bankLoanFactor(monthlyRate * 1.19, months);
@@ -1735,7 +1729,7 @@ function bankLoanEstimate({price, down, age, income, coIncome, debts, rate, mont
 }
 
 function bankLoanPage(client = null, initialProduct = null) {
-  let product = null;
+  let product = null, simulation = 0;
   const field = (label, attributes) => {
     const input = h('input', {type:'number', min:0, step:'0.01', required:true, ...attributes});
     return {input, label:h('label', {}, h('span', {}, label), input)};
@@ -1764,19 +1758,32 @@ function bankLoanPage(client = null, initialProduct = null) {
   const date = Object.fromEntries(formatter.formatToParts(new Date()).map(part => [part.type, part.value]));
   birth.input.max = [date.year,date.month,date.day].join('-');
   const resultRow = (label, value) => h('div', {}, h('dt', {}, label), h('dd', {}, value));
-  const form = h('form', {class:'card', onsubmit:e=>{
+  const form = h('form', {class:'card', onsubmit:async e=>{
     e.preventDefault();
+    const current = ++simulation, selectedProduct = product;
     const v = item => item.input.valueAsNumber;
     const term = Number(months.value);
-    const amount = product ? bankLoanProductAmount(product, term) : v(price);
-    if (v(down) >= amount) {
+    if (!product && v(down) >= v(price)) {
       output.replaceChildren(h('p', {class:'err'}, 'L’apport doit être inférieur au prix du bien.'));
       return;
     }
     const [year, month, day] = birth.input.value.split('-').map(Number);
     const age = Number(date.year) - year - (100 * Number(date.month) + Number(date.day) < 100 * month + day ? 1 : 0);
-    const result = bankLoanEstimate({price:amount, down:v(down), age, income:v(income), coIncome:v(coIncome),
-      debts:v(debts), rate:v(rate), months:term, vehicle:type.value==='vehicle'});
+    const inputs = {price:v(price), down:v(down), age, income:v(income), coIncome:v(coIncome),
+      debts:v(debts), rate:v(rate), months:term, vehicle:type.value==='vehicle'};
+    let productPayment = null;
+    if (selectedProduct) {
+      output.textContent = 'Calcul de la mensualité…';
+      try {
+        const quote = await api('/wa/products/payment',{method:'POST',body:{key:selectedProduct.key, months:term, rate:inputs.rate, down:inputs.down}});
+        productPayment = quote.payment;
+      } catch (error) {
+        if(current===simulation)output.replaceChildren(h('p',{class:'err'},error.message));
+        return;
+      }
+      if(current!==simulation)return;
+    }
+    const result = bankLoanEstimate({...inputs, productPayment});
     output.replaceChildren(h('section', {class:'card'}, h('h3', {}, 'Résultat de la simulation'),
       h('p', {class:result.reasons.length?'err':''}, result.reasons.length?'Financement hors critères':'Financement dans les limites de la simulation'),
       result.reasons.length?h('ul', {}, result.reasons.map(reason=>h('li', {}, reason))):'',
@@ -1791,11 +1798,12 @@ function bankLoanPage(client = null, initialProduct = null) {
   }}, h('div', {class:'crm-bank-loan-fields'}, h('label', {}, h('span', {}, 'Type de financement'), type),
     price.label, down.label, birth.label, income.label, coIncome.label, debts.label, rate.label, monthsLabel),
     h('button', {type:'submit', class:'primary'}, 'Calculer'));
-  form.addEventListener('input', ()=>output.replaceChildren());
+  form.addEventListener('input', ()=>{++simulation;output.replaceChildren();});
   const title = h('h2', {id:'crm-bank-loan-title'}, 'Simulateur bancaire Al Baraka');
   const notice = h('p', {class:'muted'}, 'Simulation indicative hors assurances, sous réserve de l’étude du dossier par la banque.');
   const selectProduct = row => {
     product = row;
+    ++simulation;
     selected.hidden = manual.hidden = !row;
     picker.hidden = !!row;
     price.input.disabled = price.label.hidden = !!row;
@@ -3262,9 +3270,52 @@ function productsCard({onAdd,onSelect,onSimulate,searchRequired=false,manage=fal
   const publicationMessage=h('p',{class:'muted',role:'status'});
   const pagination=h('div',{class:'bar'});
   const columns=[['reference','Référence'],['designation','Produit'],['brand','Marque'],['family','Famille'],
+    ...(manage ? [['purchase_ht','Achat HT (DA)'],['sale_ttc','Vente TTC (DA)']] : []),
     ...(manage ? BANK_LOAN_TERMS : [60]).map(term=>[term,term+' mois'])];
   const money=new Intl.NumberFormat('fr-DZ',{maximumFractionDigits:2});
   let offset=0,sequence=0,timer;
+  const selectedIds = new Set();
+  const count = h('span', {class:'muted'}, '0 produit sélectionné');
+  const marginInput = label=>h('input',{type:'number',inputmode:'decimal',min:0,step:'0.01',placeholder:label,'aria-label':label});
+  const bulkMargin = manage ? marginInput('Marge sur achat HT (%)') : null;
+  const bulkButton = manage ? h('button',{type:'submit',disabled:true},'Appliquer à la sélection') : null;
+  const refreshSelection = () => {
+    if (!bulkButton) return;
+    bulkButton.disabled = !selectedIds.size;
+    count.textContent = selectedIds.size+' produit(s) sélectionné(s)';
+  };
+  const updatePrices = async (body, button, bulk=false) => {
+    button.disabled=true;
+    try {
+      const result=await api('/wa/products/prices',{method:'POST',body});
+      if (bulk) selectedIds.clear();
+      await load();
+      publicationMessage.textContent=result.count+' produit(s) mis à jour.';
+    } catch (error) { publicationMessage.textContent=error.message; }
+    finally { button.disabled=false; refreshSelection(); }
+  };
+  const bulkForm = manage ? h('form',{class:'bar',onsubmit:e=>{
+    e.preventDefault();
+    if (!selectedIds.size || bulkMargin.value==='') return;
+    if (confirm('Appliquer cette marge à '+selectedIds.size+' produit(s) ?')) {
+      updatePrices({ids:[...selectedIds],margin:bulkMargin.value},bulkButton,true);
+    }
+  }},bulkMargin,bulkButton,count) : '';
+  const priceEditor = row => {
+    const purchase = marginInput('Achat HT (DA)'), sale = marginInput('Vente TTC (DA)'), margin = marginInput('Marge (%)');
+    purchase.value=row.purchase_ht||'';
+    sale.value=row.sale_ttc||'';
+    const selection = h('input',{type:'checkbox',checked:selectedIds.has(row.id),'aria-label':'Sélectionner '+row.designation,
+      onchange:e=>{if(e.target.checked)selectedIds.add(row.id);else selectedIds.delete(row.id);refreshSelection();}});
+    const save = h('button',{type:'submit'},'Enregistrer');
+    return h('div',{},selection,' ',h('details',{},h('summary',{},'Modifier les prix'),
+      h('form',{class:'bar',onsubmit:e=>{
+        e.preventDefault();
+        updatePrices({ids:[row.id],purchase_ht:purchase.value||null,sale_ttc:sale.value,
+          margin:margin.value||null},save);
+      }},h('label',{},'Achat HT',purchase),h('label',{},'Vente TTC',sale),
+        h('label',{},'Marge facultative (%)',margin),save)));
+  };
   async function load(){
     const request=++sequence;
     if(searchRequired && !search.value.trim() && !family.value){
@@ -3282,7 +3333,7 @@ function productsCard({onAdd,onSelect,onSimulate,searchRequired=false,manage=fal
         'Aucun produit. Vérifiez les filtres ou la publication du catalogue.';
       if(data.rows.length)content.tabIndex=0;else content.removeAttribute('tabindex');
       content.replaceChildren(data.rows.length?h('table',{class:'t'},
-        h('thead',{},h('tr',{},columns.map(([,label])=>h('th',{scope:'col'},label)),manage?h('th',{scope:'col'},'Publié'):(onAdd||onSelect||onSimulate)?h('th',{scope:'col'},'Actions'):'')),
+        h('thead',{},h('tr',{},columns.map(([,label])=>h('th',{scope:'col'},label)),manage?[h('th',{scope:'col'},'Publié'),h('th',{scope:'col'},'Tarification')]:(onAdd||onSelect||onSimulate)?h('th',{scope:'col'},'Actions'):'')),
         h('tbody',{},data.rows.map(row=>{
           const cells=columns.map(([key])=>{
             if(typeof key!=='number')return h('td',{},row[key]||'—');
@@ -3302,7 +3353,7 @@ function productsCard({onAdd,onSelect,onSimulate,searchRequired=false,manage=fal
               }catch(error){publicationMessage.textContent=error.message;}
               finally{checkbox.checked=row.published;checkbox.disabled=false;}
             });
-            cells.push(h('td',{},checkbox));
+            cells.push(h('td',{},checkbox),h('td',{},priceEditor(row)));
           }else if(onAdd||onSelect||onSimulate){
             const add=onAdd?h('button',{type:'button',onclick:async()=>{
               add.disabled=true;
@@ -3325,7 +3376,7 @@ function productsCard({onAdd,onSelect,onSimulate,searchRequired=false,manage=fal
   family.addEventListener('change',reset);
   const section=h('section',{class:'card'},h('div',{class:'bar'},search,family),
     h('p',{class:'muted'},manage?'Chaque case enregistre immédiatement la publication du produit.':'Mensualités indicatives en DA. Le montant peut varier selon le dossier.'),
-    status,manage?publicationMessage:'',content,pagination);
+    status,bulkForm,manage?publicationMessage:'',content,pagination);
   section.addEventListener('crm-products-refresh',reset);
   if(!manage)load();
   return section;
@@ -3364,7 +3415,7 @@ function prospectProductsCard(client,canAdd){
     h('h3',{},'Produits de la fiche'),tableRegion,message,more);
 }
 
-const productImportHeaders=['Fournisseur','Marque','Famille de Produit','Référence Article','Désignation Article',
+const productImportHeaders=['Fournisseur','Marque','Famille de Produit','Référence Article','Désignation Article','Prix Achat HT (DA)','Prix de Vente TTC (DA)',
   '12 Mois','24 Mois','36 Mois','48 Mois','60 Mois'];
 
 function readProductListing(book,xlsx){
@@ -3387,6 +3438,8 @@ function readProductListing(book,xlsx){
     const reference=fields.indexOf(moto?'ref. chassis (stock)':'reference article');
     const brand=fields.indexOf('marque');
     const family=fields.findIndex(label=>label==='famille de produit'||label==='famille');
+    const purchase=fields.findIndex(label=>/^(?:p\.u\. )?prix achat ht|^p\.u\. achat ht/.test(label));
+    const sale=fields.findIndex(label=>/^prix de vente ttc(?: |$)/.test(label));
     const monthColumns=months.map(n=>fields.findIndex(label=>label===String(n)||label===n+' mois'));
     if(monthColumns.some(index=>index<0))throw new Error(name+' · Les cinq colonnes de mensualités sont obligatoires.');
     for(const [line,row] of rows.slice(headerIndex+1).entries()){
@@ -3401,14 +3454,21 @@ function readProductListing(book,xlsx){
       const designation=moto?cell(row,model).replace(/^motocycle(?:\s+mod[èe]le)?\s+/i,''):cell(row,model);
       const ref=moto?designation:cell(row,reference);
       if(!ref||!designation)throw new Error(name+' · Référence ou désignation absente, ligne '+(headerIndex+line+2)+'.');
-      const item={supplier:'',brand:cell(row,brand),
+      const readPrice=index=>{
+        const raw=cell(row,index);
+        if(!raw||raw==='—'||raw==='-')return '';
+        const number=Number(raw.replace(/\s/g,'').replace(',','.'));
+        if(!Number.isFinite(number)||number<0)throw new Error(name+' · Prix invalide, ligne '+(headerIndex+line+2)+'.');
+        return number>0?number.toFixed(2):'';
+      };
+      const item={supplier:'',brand:cell(row,brand)||(moto?'VMS':''),purchase_ht:readPrice(purchase),sale_ttc:readPrice(sale),
         family:cell(row,family)||(moto?'Motos':''),reference:ref,designation};
       months.forEach((month,index)=>{item['m'+month]=values[index];});
       if(moto){
         const key=normal(designation);
         if(motorcycles.has(key)){
           const existing=motorcycles.get(key);
-          if(months.some(month=>existing['m'+month]!==item['m'+month])){
+          if(months.some(month=>existing['m'+month]!==item['m'+month])||existing.sale_ttc!==item.sale_ttc){
             throw new Error('Mensualités différentes pour le modèle moto '+designation+'. Vérifiez le fichier.');
           }
           existing.brand ||= item.brand;
@@ -3457,9 +3517,9 @@ function productsSettingsCard(){
       if(!xlsx)throw new Error('Lecteur Excel indisponible.');
       if(input.size>1048576)throw new Error('Le classeur doit faire 1 Mo maximum.');
       draft=readProductListing(xlsx.read(await input.arrayBuffer(),{type:'array'}),xlsx);
-      const columns=['reference','designation','brand','family','m12','m24','m36','m48','m60'];
+      const columns=['reference','designation','brand','family','purchase_ht','sale_ttc','m12','m24','m36','m48','m60'];
       preview.append(h('table',{class:'t'},
-        h('thead',{},h('tr',{},['Référence','Produit','Marque','Famille','12 mois','24 mois','36 mois','48 mois','60 mois'].map(label=>h('th',{scope:'col'},label)))),
+        h('thead',{},h('tr',{},['Référence','Produit','Marque','Famille','Achat HT','Vente TTC','12 mois','24 mois','36 mois','48 mois','60 mois'].map(label=>h('th',{scope:'col'},label)))),
         h('tbody',{},draft.slice(0,10).map(row=>h('tr',{},columns.map(key=>h('td',{},row[key]||'—')))))));
       const motos=draft.filter(row=>row.family==='Motos').length;
       message.textContent=draft.length+' ligne(s) prêtes à publier, dont '+motos+' modèles ou variantes de motos. Aperçu des 10 premières lignes.';

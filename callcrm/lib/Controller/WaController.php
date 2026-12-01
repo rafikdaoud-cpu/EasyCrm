@@ -216,7 +216,7 @@ class WaController extends Controller {
 			$id = WaChatbot::productId($item);
 			$published = !isset($hidden[$id]);
 			if (!$published && !$manage) continue;
-			if ($manage) $item += ['id'=>$id,'published'=>$published];
+			if ($manage) $item += ['id'=>$id,'published'=>$published,'purchase_ht'=>$row['purchase_ht'] ?? '', 'sale_ttc'=>$row['sale_ttc'] ?? ''];
 			if ($item['family']!=='') $families[$item['family']] = true;
 			if ($family!=='' && $item['family']!==$family) continue;
 			$search = $normalize(implode(' ',[$item['reference'],$item['designation'],$item['brand'],$item['family']]));
@@ -228,6 +228,32 @@ class WaController extends Controller {
 		usort($rows,static fn($a,$b)=>strnatcasecmp($a['designation'],$b['designation']) ?: strnatcasecmp($a['reference'],$b['reference']));
 		$offset = max(0,(int)$this->request->getParam('offset',0));
 		return new JSONResponse(['rows'=>array_slice($rows,$offset,50),'total'=>count($rows),'families'=>array_values($families)]);
+	}
+
+	#[NoAdminRequired]
+	public function productPayment(): JSONResponse {
+		if (!$this->canReply() || !$this->a->can('view') || $this->a->can('mask')) return $this->deny();
+		try {
+			$payment = Server::get(WaChatbot::class)->productPayment(
+				(string)$this->request->getParam('key',''), (int)$this->request->getParam('months',0),
+				$this->request->getParam('rate'), $this->request->getParam('down'));
+			return new JSONResponse(['payment'=>$payment]);
+		} catch (\InvalidArgumentException $error) {
+			return $this->err($error->getMessage());
+		}
+	}
+
+	#[NoAdminRequired]
+	public function updateProductPrices(): JSONResponse {
+		if ($this->a->role()!=='admin') return $this->deny();
+		try {
+			$count = Server::get(WaChatbot::class)->updatePrices((array)$this->request->getParam('ids',[]),
+				$this->request->getParam('purchase_ht'), $this->request->getParam('sale_ttc'), $this->request->getParam('margin'));
+		} catch (\InvalidArgumentException $error) {
+			return $this->err($error->getMessage());
+		}
+		$this->s->audit($this->a->uid(),'product_prices',null,$count.' produit(s) mis à jour');
+		return new JSONResponse(['count'=>$count]);
 	}
 
 	#[NoAdminRequired]
