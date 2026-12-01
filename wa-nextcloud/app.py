@@ -445,10 +445,10 @@ def business_open(now=None):
 
 def closed_notice(lang):
     if lang == "ar":
-        return ("شكرًا على رسالتكم. نحن مغلقون حاليًا. مستشارونا متواجدون من الأحد إلى الخميس من 8:30 إلى 16:30، ويوم السبت من 8:30 إلى 16:30 بفريق مخفّض. "
-                "سنرد عليكم عند استئناف العمل.")
-    return ("Merci pour ton message. Nous sommes actuellement fermés. Nos conseillers sont disponibles du dimanche au jeudi de 8h30 à 16h30, et le samedi de 8h30 à 16h30 "
-            "avec une équipe réduite. Nous vous répondrons dès la reprise.")
+        return ("رسالة آلية. شكرًا على رسالتكم. نحن مغلقون حاليًا. مستشارونا متواجدون من الأحد إلى الخميس من 8:30 إلى 16:30، ويوم السبت من 8:30 إلى 16:30 بفريق مخفّض. "
+                "تقدروا تسقسيوا الروبوت دُرك أو تستناو مستشار عند استئناف العمل.")
+    return ("Message automatique. Merci pour ton message. Nous sommes actuellement fermés. Nos conseillers sont disponibles du dimanche au jeudi de 8h30 à 16h30, et le samedi de 8h30 à 16h30 "
+            "avec une équipe réduite. Tu peux poser une question au chatbot ou attendre un conseiller.")
 
 
 def send_closed_notice(phone, num, uid, value, event, now=None):
@@ -469,13 +469,23 @@ def send_closed_notice(phone, num, uid, value, event, now=None):
     state = bot_state(phone)
     language = "ar" if re.search(r"[\u0600-\u06ff]", event.get("text", "")) else (state[1] if state else "")
     text = closed_notice(language)
+    labels = ("اسأل الروبوت", "انتظار مستشار") if language == "ar" else ("Poser une question", "Attendre un agent")
+    buttons = [{"type": "reply", "reply": {"id": "crm_" + key, "title": title}}
+               for key, title in zip(("closed_bot", "closed_agent"), labels)]
     pnid = value.get("metadata", {}).get("phone_number_id") or WA_PHONE_NUMBER_ID
-    wamid = send_text(pnid, num or uid, text)
+    try:
+        wamid = wa_send(pnid, {"to": num or uid, "type": "interactive", "interactive": {
+            "type": "button", "body": {"text": text}, "action": {"buttons": buttons}}})
+    except Exception:
+        log.warning("Accusé WhatsApp hors horaires non envoyé")
+        wamid = ""
     if not wamid:
         with _db_lock, db() as con:
             con.execute("DELETE FROM replied WHERE phone=? AND day=?", (key, period))
         return False
-    crm_post("/inbound", {"wamid": wamid, "wa_id": num, "user_id": uid, "type": "text", "text": text,
+    set_bot_state(phone, "closed_choice", language or "fr")
+    crm_post("/inbound", {"wamid": wamid, "wa_id": num, "user_id": uid, "type": "text",
+                          "text": text + " · " + " / ".join(labels),
                           "direction": "out", "user": "auto", "ts": int(time.time())})
     log.info("Accusé WhatsApp hors horaires envoyé")
     return True
@@ -1069,19 +1079,43 @@ def bot_learned_reply(state, choice, body, config):
     return reply, phrase if question else None
 
 
+CLOSED_BOT_PREFIX = "closed_bot:"
+
+
+def closed_bot_requested(state, choice):
+    return bool(state and (state[0].startswith(CLOSED_BOT_PREFIX) or
+                           (state[0] in ("closed_choice", "closed_wait") and choice == "closed_bot")))
+
+
 def reply_with_bot(phone, num, uid, value, event, choice, crm):
     if not isinstance(crm, dict) or not crm.get("created") or crm.get("stale_inbound"):
         return
     state = bot_state(phone)
+    step, language = state or ("", "")
+    opted_in = closed_bot_requested(state, choice)
     recent_human = crm.get("human_reply", state is None and crm.get("recent_reply"))
-    if crm.get("routed") or recent_human:
+    if crm.get("routed") or (recent_human and not opted_in and step not in ("closed_choice", "closed_wait")):
         set_bot_state(phone, "done")
         return
     if event["type"] not in ("text", "interactive") or not (num or uid):
         return
     if not 0 <= time.time() - event["ts"] < 86400:
         return
-    reply, unresolved = bot_learned_reply(state, choice, event["text"].strip().casefold(), crm.get("chatbot") or {})
+    if (step in ("closed_choice", "closed_wait") or opted_in) and choice in ("closed_bot", "closed_agent"):
+        if choice == "closed_agent":
+            set_bot_state(phone, "closed_wait", language)
+            prompt = "سنرد عليكم عند استئناف العمل." if language == "ar" else "Un conseiller reprendra ton message à la réouverture."
+            reply = ("closed_wait", language, prompt, [])
+        else:
+            prompt = "واش هو سؤالك؟" if language == "ar" else "Quelle est ta question ?"
+            reply = ("faq", language, prompt, [])
+        unresolved = None
+    else:
+        if step in ("closed_choice", "closed_wait") or choice in ("closed_bot", "closed_agent"):
+            return
+        if opted_in:
+            state = (step[len(CLOSED_BOT_PREFIX):], language)
+        reply, unresolved = bot_learned_reply(state, choice, event["text"].strip().casefold(), crm.get("chatbot") or {})
     if unresolved and (crm.get("chatbot") or {}).get("learning_enabled") and env("DARIJA_COLLECT_ENABLED", "0") == "1":
         crm_post("/learning/collect", {"phrase": unresolved}, queue_on_fail=False)
     if reply is None:
@@ -1114,6 +1148,8 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
         return
     if not wamid:
         return
+    if opted_in and step != "closed_wait":
+        step = "closed_wait" if step == "waiting_agent" else CLOSED_BOT_PREFIX + step
     set_bot_state(phone, step, lang)
     readable = text + (" · " + " / ".join(title for _, title in buttons) if buttons else "")
     crm_post("/inbound", {"wamid": wamid, "wa_id": num, "user_id": uid, "type": "text", "text": readable,
@@ -1203,19 +1239,22 @@ def handle_message(msg, value, direction="in"):
     hist_append(f"{folder}/historique.txt", line)
     if CHATBOT_ENABLED and direction == "in":
         event["chatbot"] = True
+        if closed_bot_requested(bot_state(phone), choice):
+            event["chatbot_requested"] = True
     crm = crm_post("/inbound", event, response=CHATBOT_ENABLED)
     mark_processed(msg_id)
     closed_sent = False
     if CHATBOT_ENABLED and (num or uid):
         if direction == "in":
-            if not isinstance(crm, dict) or not crm.get("stale_inbound"):
+            if choice not in ("closed_bot", "closed_agent") and (not isinstance(crm, dict) or not crm.get("stale_inbound")):
                 closed_sent = send_closed_notice(phone, num, uid, value, event)
-            reply_with_bot(phone, num, uid, value, event, choice, crm)
+            if not closed_sent:
+                reply_with_bot(phone, num, uid, value, event, choice, crm)
         else:
             set_bot_state(phone, "done")
 
     if (direction == "in" and mtype in MEDIA_TYPES and AUTO_REPLY and not closed_sent
-            and not (CHATBOT_ENABLED and bot_state(phone) == ("done", ""))
+            and not (CHATBOT_ENABLED and (bot_state(phone) or ("", ""))[0] in ("done", "closed_choice", "closed_wait"))
             and should_reply_today(phone)):
         pnid = value.get("metadata", {}).get("phone_number_id") or WA_PHONE_NUMBER_ID
         wamid = send_text(pnid, num or uid, AUTO_REPLY_TEXT)

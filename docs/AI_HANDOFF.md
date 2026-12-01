@@ -726,3 +726,7 @@ Le parcours Simuler un financement demande le modèle, la durée (12, 24, 36, 48
 ## WhatsApp · Accusé de fermeture
 
 Sur un message entrant hors horaires, le service WhatsApp envoie un accusé de fermeture en français ou en arabe, même si le conseiller a la main. Un seul accusé est envoyé par conversation jusqu’à la prochaine ouverture, d’après les horaires WhatsApp actuels en heure d’Alger. L’envoi est journalisé dans le CRM comme message automatique et ne modifie ni la prise en charge ni le délai de relance. En cas d’échec d’envoi, un nouvel entrant peut déclencher une nouvelle tentative. Les vérifications Python ont couvert les horaires limites, le week-end, la conversation en pause et la déduplication.
+
+## Call CRM 0.58.69 · Choix dans l’accusé de fermeture WhatsApp
+
+L’accusé de fermeture se présente comme un message automatique et propose deux boutons en français ou en arabe. Poser une question autorise le chatbot sur cette conversation et lui donne accès à la configuration publique même après un ancien échange humain. Attendre un agent confirme l’attente et suspend les réponses interactives. Un nouvel envoi humain ou un routage annule l’autorisation locale. Les messages sont enregistrés comme automatiques. Le choix ne modifie pas la règle existante de relance. Les tests locaux ont vérifié le choix, le retour à l’attente, le routage et la déduplication.

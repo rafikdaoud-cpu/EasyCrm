@@ -239,3 +239,7 @@ Déployer les deux composants avec `crm-deploy deploy <commit> --dry-run`, puis 
 ## WhatsApp · Accusé de fermeture
 
 Déployer le worker avec `crm-deploy deploy <commit> --only wa --dry-run`, puis sans `--dry-run`. Après la fermeture, écrire à l’entreprise depuis une conversation prise en charge et vérifier l’accusé. Un deuxième message dans la même période ne doit pas générer un deuxième accusé. Le service doit avoir `CHATBOT_ENABLED=1`.
+
+## Call CRM 0.58.69 · Boutons de choix hors horaires
+
+Déployer Call CRM et wa-nextcloud avec `crm-deploy deploy <commit> --dry-run`, puis sans `--dry-run`. Hors horaires, tester sur une conversation sans accusé depuis la dernière fermeture. Vérifier les deux boutons, une question après le choix du chatbot et l’absence de réponse interactive après le choix du conseiller. Vérifier également qu’un envoi du conseiller reprend la main.

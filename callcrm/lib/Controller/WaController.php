@@ -110,7 +110,7 @@ class WaController extends Controller {
 			if ($at<=0 || $at>time()+300) $at=time();
 			$data['stale_inbound'] = (int)$c['last_in_at']>$at;
 			$data['human_reply'] = $this->wa->humanHasControl((int)$c['id']);
-			if (!$data['human_reply'] && !$data['stale_inbound']) {
+			if ((!$data['human_reply'] || ($ev['chatbot_requested'] ?? false) === true) && !$data['stale_inbound']) {
 				$data['chatbot'] = Server::get(WaChatbot::class)->publishedConfig(true);
 				$data['chatbot']['learning_enabled'] = true;
 				$learning = Server::get(WaLearning::class);
