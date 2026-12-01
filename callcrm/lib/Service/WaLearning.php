@@ -46,7 +46,8 @@ class WaLearning {
 		$folded = preg_replace('/\p{M}+/u', '', $folded);
 		$normalized = trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', $folded));
 		if ($normalized === '') throw new \InvalidArgumentException('La formulation doit contenir des mots.');
-		$id = hash('sha256', $normalized);
+		// Nextcloud limite les clés de configuration à 64 caractères, préfixe compris.
+		$id = substr(hash('sha256', $normalized), 0, 48);
 		$rows = $this->rows();
 		$row = $rows[$id] ?? ['phrase'=>$phrase, 'count'=>0, 'intent'=>null, 'author'=>null, 'status'=>'pending'];
 		if ($uid !== null && ($row['status'] !== 'pending' || ($row['author'] !== null && $row['author'] !== $uid))) {
