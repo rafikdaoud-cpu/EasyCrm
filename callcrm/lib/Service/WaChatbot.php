@@ -80,12 +80,22 @@ class WaChatbot {
 		return null;
 	}
 
-	public function publishedConfig(): array {
+	public function publishedConfig(bool $forWhatsApp = false): array {
 		$config = $this->get();
 		$hidden = $this->hiddenProducts();
-		$config['listing'] = array_values(array_map(
-			static fn(array $row): array => array_diff_key($row, array_flip(self::PRICE_FIELDS)),
-			array_filter($config['listing'], static fn(array $row): bool => !isset($hidden[self::productId($row)]))));
+		$listing = [];
+		foreach ($config['listing'] as $row) {
+			if (isset($hidden[self::productId($row)])) continue;
+			if ($forWhatsApp) {
+				$price = (float)($row['sale_ttc'] ?? 0);
+				foreach (self::FINANCE_TERMS as $term) {
+					$row['m'.$term] = $price > 0 ? number_format(self::payment($price,$term,8.5),2,'.','') : '';
+				}
+			}
+			$listing[] = array_diff_key($row, array_flip(self::PRICE_FIELDS));
+		}
+		$config['listing'] = $listing;
+		if ($forWhatsApp) unset($config['catalog']);
 		return $config;
 	}
 

@@ -231,3 +231,7 @@ Déployer `crm-deploy deploy <commit> --only callcrm --dry-run`, puis sans `--dr
 ## Call CRM 0.58.67 · Import TTC et édition des prix
 
 Déployer `crm-deploy deploy <commit> --only callcrm --dry-run`, puis sans `--dry-run`. Dans Administration → Produits · Publication et import, choisir le classeur fourni et cliquer sur Publier le listing. Les statuts de publication restent associés aux références et désignations. Vérifier Achat HT et Vente TTC avec un administrateur, puis tester Modifier les prix et une application de marge à une sélection de test. Depuis un compte commercial, vérifier la mensualité dans Produits et la simulation en 12 à 60 mois. Les anciens produits dépourvus de TTC doivent être réimportés ou complétés.
+
+## Call CRM 0.58.68 · Simulation WhatsApp et prix TTC
+
+Déployer les deux composants avec `crm-deploy deploy <commit> --dry-run`, puis sans `--dry-run`. Publier une fois le fichier Excel contenant « Prix de vente TTC » depuis Administration → Produits → Publication et import. Pour un seul produit, renseigner le TTC dans Modifier les prix. Vérifier par WhatsApp « Mensualité [référence] sur 5 ans ? », puis « Faire une simulation ». Tester aussi une référence dont le TTC est absent et une demande de prix comptant.
