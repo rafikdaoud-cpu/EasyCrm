@@ -698,3 +698,7 @@ Le classement d’appel apparaît juste sous l’en-tête de la fiche, avant les
 ## Call CRM 0.58.63 · Mensualité à 60 mois
 
 Le montant à 60 mois est en gras dans le catalogue, les produits ajoutés à la fiche et leur chronologie. Les mensualités absentes et les autres durées conservent leur présentation.
+
+## Call CRM 0.58.64 · Droit d’archiver par profil
+
+Le droit « Archiver et réactiver des fiches » apparaît dans Administration → Droits des profils. Il commande les archives et les actions sur une fiche ou une sélection. Le serveur vérifie le droit et conserve le périmètre de chaque utilisateur. Par défaut, les administrateurs et superviseurs le conservent et les profils personnalisés héritent du modèle. Les administrateurs gardent ce droit. La suite Nextcloud nécessite PHP, absent du workspace.

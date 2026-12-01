@@ -46,7 +46,7 @@ class ApiController extends Controller {
 	}
 	private function scope(): ?string { return $this->a->can('all') ? null : $this->a->uid(); }
 	private function canArchive(): bool {
-		return $this->a->can('view') && in_array($this->a->role(),['admin','superviseur'],true);
+		return $this->a->can('view') && $this->a->can('archive');
 	}
 
 	#[NoAdminRequired]

@@ -56,6 +56,7 @@ class Access {
 	}
 	private const CAN = [
 		'import' => ['admin', 'superviseur'], 'invite' => ['admin'], 'teams' => ['admin'], 'fields' => ['admin'], 'labels' => ['admin'], 'delete' => ['admin'],
+		'archive' => ['admin', 'superviseur'],
 		'assign' => ['admin', 'superviseur'], 'create' => ['admin', 'superviseur', 'commercial'], 'call' => ['admin', 'commercial'],
 		'all' => ['admin', 'superviseur', 'lecture'], 'audit' => ['admin', 'superviseur'],
 		'export' => ['admin', 'superviseur', 'commercial', 'lecture'], 'export_phone' => ['admin', 'superviseur'], 'mask' => [],
@@ -100,6 +101,7 @@ class Access {
 		'export' => ['Exporter en Excel', 'Téléchargement des listes et du journal.'],
 		'export_phone' => ['Exporter les numéros', 'Sinon l’export se fait sans numéro de téléphone.'],
 		'audit' => ['Consulter le journal d’audit', 'Historique des actions sensibles.'],
+		'archive' => ['Archiver et réactiver des fiches', 'Consulter les archives, archiver et réactiver les fiches de son périmètre, individuellement ou par sélection.'],
 		'delete' => ['Supprimer des fiches', 'Suppression définitive d’un prospect.'],
 		'labels' => ['Modifier les libellés', 'Libellés des champs.'],
 		'fields' => ['Configurer le CRM', 'Champs, statuts, réglages, simulateur.'],

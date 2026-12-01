@@ -215,3 +215,7 @@ Pour le VPS CSM Taksit, déployer le commit de la fiche avec `crm-deploy deploy 
 ## Call CRM 0.58.63 · Mensualité à 60 mois
 
 Ce déploiement Call CRM inclut les changements de présentation de la fiche en 0.58.62. Vérifier qu’une recherche de produit et son ajout à une fiche mettent le montant à 60 mois en gras lorsqu’il existe.
+
+## Call CRM 0.58.64 · Droit d’archiver par profil
+
+Déployer Call CRM avec `crm-deploy deploy <commit> --only callcrm --dry-run`, puis retirer `--dry-run` si la simulation réussit. Dans Administration → Droits des profils, tester l’activation du droit pour un profil de test et recharger la session correspondante. Vérifier l’archivage individuel et groupé, la réactivation et le refus pour une fiche hors périmètre. Désactiver ensuite le droit et vérifier que les actions disparaissent après rechargement.
