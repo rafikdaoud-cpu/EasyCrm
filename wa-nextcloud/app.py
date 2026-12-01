@@ -739,6 +739,20 @@ def bot_configured_reply(config, key, lang, default):
     return default if bot_has_amount(answer) else answer
 
 
+def bot_moto_catalog_reply(question):
+    words = set(question.split())
+    if not words.intersection({"moto", "motos", "motocycle", "motocycles", "دراجة", "دراجات", "موتو", "موتورات"}):
+        return None
+    if words.intersection(PRICE_WORDS) or bot_finance_term(question) is not None:
+        return None
+    darija = ("kayen", "kayan", "kayna", "3andkom", "3andkoum", "كاين", "كاينة", "كاينين", "عندكم")
+    if not bot_matches_phrase(question, darija + ("vous avez", "avez vous", "vous vendez", "vous proposez")):
+        return None
+    if bot_matches_phrase(question, darija) or re.search(r"[\u0600-\u06ff]", question):
+        return ("price", "ar", "إيه، نقترحوا الدراجات النارية بالتقسيط. واش هو الموديل اللي يهمّكم؟ نقدروا نعطوكم القسط الشهري.", [])
+    return ("price", "fr", "Oui, nous proposons des motos en plusieurs fois. Quel modèle t’intéresse ? Je peux te donner la mensualité indicative.", [])
+
+
 def bot_service_reply(body, lang, config):
     question = bot_key(body)
     words = set(question.split())
@@ -891,6 +905,10 @@ def bot_step(state, choice, body, config=None):
     special = bot_finance_flow(state, choice, body, config)
     if special:
         return special
+    if not choice and (not state or state[0] in ("language", "product", "price", "faq", "waiting_agent", "resumed")):
+        catalogue = bot_moto_catalog_reply(bot_key(body))
+        if catalogue:
+            return catalogue
     if state and state[0] == "resumed":
         state = None
     if state is None or state[0] == "language":

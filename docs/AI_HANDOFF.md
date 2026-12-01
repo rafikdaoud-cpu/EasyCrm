@@ -734,3 +734,7 @@ L’accusé de fermeture se présente comme un message automatique et propose de
 ### Langue de l’accusé de fermeture
 
 Le texte entrant détermine la langue du message automatique et de ses boutons. L’écriture arabe ou les expressions reconnues en darija latine produisent une réponse en arabe. Un texte en alphabet latin sans expression reconnue produit une réponse en français, même après une conversation en arabe. Pour un message sans texte exploitable, le service reprend la langue précédente ou le français par défaut. Les cas de changement de langue et de message sans texte ont été vérifiés localement.
+
+### Questions WhatsApp sur le catalogue moto
+
+Le chatbot reconnaît « kayen les motos ? », « كاين موتو؟ » et « Vous avez des motos ? ». Il confirme que les motos sont proposées en plusieurs fois, demande le modèle et peut ensuite indiquer la mensualité du catalogue. La réponse ne confirme pas le stock d’une référence. Le relais humain reste prioritaire. Les cas français, darija, recherche du modèle et prise en charge humaine ont été vérifiés localement.

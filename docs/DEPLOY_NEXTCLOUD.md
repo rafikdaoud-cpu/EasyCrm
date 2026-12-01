@@ -247,3 +247,7 @@ Déployer Call CRM et wa-nextcloud avec `crm-deploy deploy <commit> --dry-run`, 
 ### Langue de l’accusé de fermeture WhatsApp
 
 Après la version 0.58.69, cette révision ne nécessite de redéployer que wa-nextcloud. Hors horaires, essayer un premier message en français et un premier message en arabe depuis deux conversations qui n’ont pas encore reçu l’accusé dans la période en cours.
+
+### Questions WhatsApp sur le catalogue moto
+
+Si Call CRM 0.58.69 est installé, déployer cette révision avec `crm-deploy deploy <commit> --only wa --dry-run`, puis sans `--dry-run`. Dans une conversation où le chatbot a la main, envoyer « kayen les motos ? », puis une référence publiée du catalogue qui possède un TTC configuré.
