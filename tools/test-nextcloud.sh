@@ -16,6 +16,7 @@ node tests/bank-compare-ui.cjs
 node tests/amount-input.cjs
 node tests/transcript-ui.cjs
 node tests/statuses-right-ui.cjs
+node tests/source-stats-ui.cjs
 "${WA_PYTHON:-python3}" tests/wa-bot.py
 "$PHP_BIN" tests/wa-learning.php
 "$PHP_BIN" tests/quality-wa.php

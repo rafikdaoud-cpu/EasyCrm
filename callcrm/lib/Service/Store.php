@@ -540,6 +540,15 @@ class Store {
 		if (!empty($f['to'])) { $qb->andWhere($qb->expr()->lt('last_call_at', $qb->createNamedParameter((int)$f['to'], IQueryBuilder::PARAM_INT))); }
 		return $qb->executeQuery()->fetchAll();
 	}
+	/** Dossiers par source, commercial et statut (mêmes filtres que « Dossiers par statut »). */
+	public function sourceCounts(?string $uid, array $f = []): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('source', 'assigned_to', 'status')->selectAlias($qb->func()->count('*'), 'n')->from('callcrm_prospects', 'p')->groupBy('source', 'assigned_to', 'status');
+		$this->where($qb, $uid, $f);
+		if (!empty($f['from'])) { $qb->andWhere($qb->expr()->gte('last_call_at', $qb->createNamedParameter((int)$f['from'], IQueryBuilder::PARAM_INT))); }
+		if (!empty($f['to'])) { $qb->andWhere($qb->expr()->lt('last_call_at', $qb->createNamedParameter((int)$f['to'], IQueryBuilder::PARAM_INT))); }
+		return $qb->executeQuery()->fetchAll();
+	}
 	public function callCounts(?string $uid, array $f = []): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('c.user_id', 'c.result')->selectAlias($qb->func()->count('*'), 'n')->from('callcrm_calls', 'c')

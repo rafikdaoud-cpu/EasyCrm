@@ -2586,6 +2586,36 @@ function callDashboardCard() {
   load(); return card;
 }
 
+/** Clients par source et par commercial pour un statut (Qualifié par défaut) : mêmes filtres que « Dossiers par statut ». */
+const SOURCE_LABELS = {import:'Import', formulaire:'Formulaire du site', appel:'Appel entrant', manuel:'Saisie manuelle', whatsapp:'WhatsApp', '':'Non renseignée'};
+function sourceStats(rows, nameOf) {
+  const keys = Object.keys(STD).filter(k => STD[k].active !== false);
+  const def = keys.find(k => /qualifi/i.test(ST[k] || '')) || (keys.includes('interesse') ? 'interesse' : keys[0]);
+  const pick = h('select', {'aria-label':'Statut', onchange:() => draw()}, keys.map(k => h('option', {value:k, selected:k === def}, ST[k] || k)));
+  const out = h('div');
+  const srcName = s => SOURCE_LABELS[s ?? ''] || s;
+  const draw = () => {
+    const sel = rows.filter(r => r.status === pick.value), bySrc = {}, byAgent = {}, all = {};
+    rows.forEach(r => { all[r.source || ''] = (all[r.source || ''] || 0) + Number(r.n); });
+    sel.forEach(r => { const s = r.source || '', u = r.assigned_to || ''; bySrc[s] = (bySrc[s] || 0) + Number(r.n); ((byAgent[u] = byAgent[u] || {})[s] = (byAgent[u][s] || 0) + Number(r.n)); });
+    const total = Object.values(bySrc).reduce((a, n) => a + n, 0), sources = Object.keys(bySrc).sort((a, b) => bySrc[b] - bySrc[a]);
+    const pct = (a, b) => b ? Math.round(100 * a / b) + ' %' : '—';
+    if (!total) { out.replaceChildren(h('p', {class:'muted'}, 'Aucun dossier « ' + (ST[pick.value] || pick.value) + ' » avec ces filtres.')); return; }
+    const num = (v, sort) => h('td', {class:'crm-num', 'data-sort':sort ?? v}, String(v));
+    out.replaceChildren(
+      h('h4', {}, ST[pick.value] + ' par source'),
+      h('div', {class:'crm-table-wrap'}, h('table', {class:'t'}, h('thead', {}, h('tr', {}, ['Source', ST[pick.value], 'Part', 'Taux sur les dossiers de la source'].map(x => h('th', {scope:'col'}, x)))),
+        h('tbody', {}, sources.map(s => h('tr', {}, h('td', {}, srcName(s)), num(bySrc[s]), num(pct(bySrc[s], total), bySrc[s] / total), num(pct(bySrc[s], all[s]), bySrc[s] / (all[s] || 1))))),
+        h('tfoot', {}, h('tr', {}, h('th', {scope:'row'}, 'Total'), num(total), num('100 %', 1), h('td'))))),
+      h('h4', {}, ST[pick.value] + ' par source et par commercial'),
+      h('div', {class:'crm-table-wrap'}, h('table', {class:'t'}, h('thead', {}, h('tr', {}, ['Commercial', ...sources.map(srcName), 'Total'].map(x => h('th', {scope:'col'}, x)))),
+        h('tbody', {}, Object.entries(byAgent).sort((a, b) => Object.values(b[1]).reduce((x, y) => x + y, 0) - Object.values(a[1]).reduce((x, y) => x + y, 0))
+          .map(([u, m]) => h('tr', {}, h('td', {}, u ? nameOf(u) : 'Non attribué'), ...sources.map(s => num(m[s] || 0)), num(Object.values(m).reduce((a, n) => a + n, 0))))))));
+  };
+  draw();
+  return h('section', {class:'card stats-panel'}, h('div', {class:'bar'}, h('h3', {}, 'Clients par source'), pick),
+    h('p', {class:'muted'}, 'Dossiers actuellement au statut choisi (Qualifié par défaut), par source d’arrivée et par commercial attribué, avec les filtres ci-dessus (période du dernier appel, commerciaux, groupes, catégories).'), out);
+}
 async function stats() {
   const nameOf = u => (me.commerciaux.find(c => c.uid === u) || {name:u}).name;
   const box = h('div', {}, skel()), kpis = h('div', {class:'stats-kpis', 'aria-live':'polite'}), overview = h('div'), team = h('div'), teamTable = h('div');
@@ -2682,7 +2712,7 @@ async function stats() {
           h('section', {class:'card stats-panel'}, h('h3', {}, 'Résultats des appels'), h('p', {class:'muted'}, 'Tous les résultats de la période, rappels compris ; plusieurs appels sur un dossier comptent séparément.'), bars(resultEntries, k => STC[k] || '#3b82f6')),
           h('section', {class:'card stats-panel'}, h('h3', {}, 'Appels par heure'), hbox),
           h('section', {class:'card stats-panel'}, h('h3', {}, 'Motifs de refus'), bars(reasonEntries, () => '#f97316')),
-          h('section', {class:'card stats-panel'}, h('h3', {}, 'Dossiers par statut'), statusChart(s.status))));
+          h('section', {class:'card stats-panel'}, h('h3', {}, 'Dossiers par statut'), statusChart(s.status))), sourceStats(s.sources || [], nameOf));
       const perfRows = Object.entries(perf).map(([u, o]) => ({u, name:nameOf(u), today:Number((s.today || {})[u] || 0), ...o, rc:o.n ? o.ct / o.n : 0, ri:o.ct ? o.it / o.ct : 0}));
       const cols = [['name','Commercial'],['today', goal ? 'Aujourd’hui / objectif' : 'Aujourd’hui'],['n','Appels'],['ct','Contacts'],['rc','Taux de contact'],['it','Intéressés'],['ri','Taux d’intérêt']];
       const best = k => Math.max(0, ...perfRows.map(r => r[k]));
