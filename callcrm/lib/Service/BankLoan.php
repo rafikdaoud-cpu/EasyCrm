@@ -17,7 +17,11 @@ class BankLoan {
 	/** champ => [minimum, maximum] */
 	private const NUM = ['rate' => [0, 100], 'ttc' => [0.5, 3], 'debt' => [1, 100], 'minSalary' => [0, 10000000], 'minMonths' => [1, 60], 'maxMonths' => [1, 60],
 		'fees' => [0, 10000000], 'filePercent' => [0, 100], 'fileMin' => [0, 10000000], 'fileMax' => [0, 10000000], 'guarantee' => [0, 100],
-		'insurance' => [0, 10], 'accountYearly' => [0, 10000000]];
+		'insurance' => [0, 10], 'accountYearly' => [0, 10000000],
+		'minAge' => [18, 99], 'maxAge' => [18, 99], 'minAmount' => [0, 1000000000], 'maxAmount' => [0, 1000000000], 'maxSalary' => [0, 10000000],
+		'minDown' => [0, 99], 'seniority' => [0, 600]];
+	/** Valeur d'un champ absent (anciennes listes enregistrées). */
+	private const DEFAULT = ['ttc' => 1, 'minAge' => 19, 'maxAge' => 70];
 	private static function cfg(): IConfig { return \OCP\Server::get(IConfig::class); }
 
 	public static function all(): array {
@@ -28,14 +32,15 @@ class BankLoan {
 	/** Valeurs complètes et bornées (les champs absents valent 0). */
 	private static function clean(array $b): array {
 		$out = ['id' => (string)($b['id'] ?? ''), 'name' => (string)($b['name'] ?? '')];
-		foreach (self::NUM as $k => [$lo, $hi]) { $out[$k] = (float)($b[$k] ?? ($k === 'ttc' ? 1 : 0)); }
-		$out['minMonths'] = (int)$out['minMonths']; $out['maxMonths'] = (int)$out['maxMonths'];
+		foreach (self::NUM as $k => [$lo, $hi]) { $out[$k] = (float)($b[$k] ?? self::DEFAULT[$k] ?? 0); }
+		foreach (['minMonths', 'maxMonths', 'minAge', 'maxAge', 'seniority'] as $k) { $out[$k] = (int)$out[$k]; }
+		$out['other'] = (string)($b['other'] ?? '');
 		return $out;
 	}
 
 	/** Mensualité totale (crédit au taux TTC + assurance + tenue de compte) d'un prix TTC, null si la durée est hors conditions. */
 	public static function monthly(array $b, float $price, int $months): ?float {
-		if ($price <= 0 || $months < $b['minMonths'] || $months > $b['maxMonths']) { return null; }
+		if ($price <= 0 || $months < $b['minMonths'] || $months > $b['maxMonths'] || $price < ($b['minAmount'] ?? 0) || (!empty($b['maxAmount']) && $price > $b['maxAmount'])) { return null; }
 		$rate = $b['rate'] * $b['ttc'] / 1200;
 		$credit = $price / ($rate > 0 ? -expm1(-$months * log1p($rate)) / $rate : $months);
 		return round($credit + $price * $b['insurance'] / 100 + $b['accountYearly'] / 12, 2);
@@ -53,11 +58,14 @@ class BankLoan {
 			$ids[$id] = true;
 			$row = ['id' => $id, 'name' => $name];
 			foreach (self::NUM as $k => [$lo, $hi]) {
-				$v = $b[$k] ?? ($k === 'ttc' ? 1 : 0);
+				$v = $b[$k] ?? self::DEFAULT[$k] ?? 0;
 				if (!is_numeric($v) || (float)$v < $lo || (float)$v > $hi) { throw new \InvalidArgumentException($name . ' : valeur invalide pour « ' . $k . ' ».'); }
 				$row[$k] = round((float)$v, 4);
 			}
-			$row['minMonths'] = (int)$row['minMonths']; $row['maxMonths'] = (int)$row['maxMonths'];
+			foreach (['minMonths', 'maxMonths', 'minAge', 'maxAge', 'seniority'] as $k) { $row[$k] = (int)$row[$k]; }
+			$row['other'] = mb_substr(trim(str_replace("\r", '', (string)($b['other'] ?? ''))), 0, 1000);
+			if ($row['minAge'] >= $row['maxAge']) { throw new \InvalidArgumentException($name . ' : âge minimum supérieur ou égal à l’âge maximum.'); }
+			if ($row['maxAmount'] && $row['maxAmount'] < $row['minAmount']) { throw new \InvalidArgumentException($name . ' : montant maximum inférieur au minimum.'); }
 			if ($row['minMonths'] > $row['maxMonths']) { throw new \InvalidArgumentException($name . ' : durée minimale supérieure à la durée maximale.'); }
 			if ($row['fileMax'] && $row['fileMax'] < $row['fileMin']) { throw new \InvalidArgumentException($name . ' : frais de dossier maximum inférieur au minimum.'); }
 			$out[] = $row;

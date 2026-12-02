@@ -1738,17 +1738,22 @@ function bankLoanEstimate({price, down, age, income, coIncome, debts, rate, mont
   const principal = productPayment === null ? price - down : productPayment * bankLoanFactor(monthlyRate, months);
   const payment = productPayment ?? principal / bankLoanFactor(monthlyRate, months);
   const maxPayment = Math.max(0, revenue * debt - debts);
-  const maxTerm = Math.max(0, Math.min(bank ? bank.maxMonths : 60, (70 - age) * 12));
+  const minAge = bank?.minAge || 19, maxAge = bank?.maxAge || 70;
+  const maxTerm = Math.max(0, Math.min(bank ? bank.maxMonths : 60, (maxAge - age) * 12));
   const maxPrincipal = maxPayment * bankLoanFactor(bank ? monthlyRate : monthlyRate * 1.19, months);
   const extra = bankLoanCosts(bank, principal);
   const ratio = (payment + extra.monthly + debts) / revenue;
   const reasons = [];
-  if (age < 19) reasons.push('Âge minimum de 19 ans.');
+  if (age < minAge) reasons.push('Âge minimum de ' + minAge + ' ans.');
   if (months > maxTerm) reasons.push(maxTerm < 12 ? 'La limite d’âge ne permet pas un financement sur 12 mois.' :
     (bank && maxTerm === bank.maxMonths ? 'Durée maximale de la banque : ' : 'La durée maximale liée à l’âge est de ') + maxTerm + ' mois.');
   const minRevenue = bank && bank.minSalary ? bank.minSalary : (vehicle ? 40000 : 25000);
   if (revenue < minRevenue) reasons.push('Revenu net total inférieur à ' + minRevenue.toLocaleString('fr-DZ') + ' DA.');
   if (bank && months < bank.minMonths) reasons.push('Durée minimale de la banque : ' + bank.minMonths + ' mois.');
+  if (bank?.minAmount && principal < bank.minAmount) reasons.push('Montant financé minimum : ' + bank.minAmount.toLocaleString('fr-DZ') + ' DA.');
+  if (bank?.maxAmount && principal > bank.maxAmount) reasons.push('Montant financé maximum : ' + bank.maxAmount.toLocaleString('fr-DZ') + ' DA.');
+  if (bank?.maxSalary && income > bank.maxSalary) reasons.push('Salaire supérieur au plafond de la banque (' + bank.maxSalary.toLocaleString('fr-DZ') + ' DA).');
+  if (bank?.minDown && productPayment === null && down < price * bank.minDown / 100) reasons.push('Apport minimum : ' + bank.minDown.toLocaleString('fr-DZ') + ' % du prix.');
   if (ratio > debt) reasons.push('Endettement supérieur à ' + Math.round(debt * 100) + ' %.');
   if (principal > maxPrincipal) reasons.push('Montant demandé supérieur au financement maximal indicatif.');
   return {principal, payment, maxPayment, maxTerm, maxPrincipal, ratio, reasons, extra};
@@ -1759,13 +1764,19 @@ function bankLoanConditions(b) {
   const pct = v => v.toLocaleString('fr-DZ', {maximumFractionDigits:4}) + ' %';
   const da = v => v.toLocaleString('fr-DZ', {maximumFractionDigits:2}) + ' DA';
   const items = ['Taux : ' + pct(b.rate) + ' HT, soit ' + pct(Math.round(b.rate * b.ttc * 1000) / 1000) + ' TTC',
+    'Âge : ' + (b.minAge || 19) + ' ans minimum, ' + (b.maxAge || 70) + ' ans maximum à la dernière échéance',
     'Durée : ' + b.minMonths + ' à ' + b.maxMonths + ' mois', 'Endettement maximum : ' + pct(b.debt)];
+  if (b.minAmount || b.maxAmount) items.push('Montant financé : ' + (b.minAmount ? 'de ' + da(b.minAmount) + ' ' : '') + (b.maxAmount ? 'jusqu’à ' + da(b.maxAmount) : 'sans plafond'));
   if (b.minSalary) items.push('Salaire minimum : ' + da(b.minSalary));
+  if (b.maxSalary) items.push('Salaire maximum : ' + da(b.maxSalary));
+  if (b.minDown) items.push('Apport minimum : ' + pct(b.minDown) + ' du prix');
+  if (b.seniority) items.push('Ancienneté dans l’emploi : ' + b.seniority + ' mois minimum');
   if (b.fees) items.push('Frais fixes : ' + da(b.fees));
   if (b.filePercent) items.push('Frais de dossier : ' + pct(b.filePercent) + ' du montant' + (b.fileMin ? ', minimum ' + da(b.fileMin) : '') + (b.fileMax ? ', maximum ' + da(b.fileMax) : ''));
   if (b.guarantee) items.push('Garantie : ' + pct(b.guarantee) + ' du montant');
   if (b.insurance) items.push('Assurance : ' + pct(b.insurance) + ' du capital par mois');
   if (b.accountYearly) items.push('Tenue de compte : ' + da(b.accountYearly) + ' par an');
+  for (const line of String(b.other || '').split('\n')) if (line.trim()) items.push(line.trim());
   return [h('strong', {}, 'Conditions ' + b.name.split(' – ')[0]), h('ul', {}, items.map(x => h('li', {}, x)))];
 }
 
@@ -1792,13 +1803,14 @@ function bankComparePage() {
       return {bank, r, monthly:r.payment + r.extra.monthly, total:(r.payment + r.extra.monthly) * term + r.extra.upfront};
     }).sort((a, b) => (a.r.reasons.length > 0) - (b.r.reasons.length > 0) || a.monthly - b.monthly);
     output.replaceChildren(rows.length ? h('div', {class:'crm-table-wrap'}, h('table', {class:'t'},
-      h('thead', {}, h('tr', {}, ['Banque', 'Mensualité totale', 'dont assurance et compte', 'Frais au départ', 'Total à rembourser', 'Taux TTC', 'Endettement', 'Résultat'].map(x => h('th', {scope:'col'}, x)))),
+      h('thead', {}, h('tr', {}, ['Banque', 'Mensualité totale', 'dont assurance et compte', 'Frais au départ', 'Total à rembourser', 'Taux TTC', 'Endettement', 'Résultat', 'Conditions'].map(x => h('th', {scope:'col'}, x)))),
       h('tbody', {}, rows.map(({bank, r, monthly, total}) => h('tr', {},
         h('td', {}, bank.name.split(' – ')[0]), h('td', {class:'crm-num'}, h('strong', {}, da(monthly))), h('td', {class:'crm-num'}, r.extra.monthly ? da(r.extra.monthly) : '—'),
         h('td', {class:'crm-num'}, r.extra.upfront ? da(r.extra.upfront) : '—'), h('td', {class:'crm-num'}, da(total)),
         h('td', {class:'crm-num'}, (Math.round(bank.rate * bank.ttc * 1000) / 1000).toLocaleString('fr-DZ') + ' %'),
         h('td', {class:'crm-num'}, money.format(r.ratio * 100) + ' %'),
-        h('td', {}, r.reasons.length ? h('span', {class:'err'}, r.reasons.join(' ')) : '✔ Dans les conditions')))))) :
+        h('td', {}, r.reasons.length ? h('span', {class:'err'}, r.reasons.join(' ')) : '✔ Dans les conditions'),
+        h('td', {}, h('details', {class:'crm-bank-conditions'}, h('summary', {}, 'Voir'), ...bankLoanConditions(bank).slice(1)))))))) :
       h('p', {class:'muted'}, 'Aucune banque configurée (Administration).'));
   };
   const form = h('form', {class:'card', onsubmit:e => { e.preventDefault(); run(); }},
@@ -2059,7 +2071,10 @@ function simHistory(sims) {
 const BANK_LOAN_FIELDS = [['rate','Taux HT (%)','0.01'],['ttc','Multiplicateur TTC (1,19 = TVA 19 %)','0.0001'],['debt','Endettement max (%)','0.01'],
   ['minSalary','Salaire minimum (DA)','1'],['minMonths','Durée min (mois)','1'],['maxMonths','Durée max (mois)','1'],['fees','Frais fixes TTC (DA)','1'],
   ['filePercent','Frais de dossier (% TTC)','0.001'],['fileMin','Dossier minimum (DA)','1'],['fileMax','Dossier maximum (DA, 0 = sans)','1'],
-  ['guarantee','Garantie (% du montant)','0.001'],['insurance','Assurance (% du capital / mois)','0.0001'],['accountYearly','Tenue de compte (DA / an)','1']];
+  ['guarantee','Garantie (% du montant)','0.001'],['insurance','Assurance (% du capital / mois)','0.0001'],['accountYearly','Tenue de compte (DA / an)','1'],
+  ['minAge','Âge minimum (ans)','1'],['maxAge','Âge max. à la dernière échéance (ans)','1'],['minAmount','Montant financé minimum (DA)','1'],
+  ['maxAmount','Montant financé maximum (DA, 0 = sans)','1'],['maxSalary','Salaire maximum (DA, 0 = sans)','1'],['minDown','Apport minimum (% du prix)','0.01'],
+  ['seniority','Ancienneté minimum dans l’emploi (mois)','1']];
 function bankLoanSettingsCard() {
   const box = h('div', {class:'card'}, h('h3', {}, 'Banques du simulateur bancaire'), h('div', {class:'skel'}));
   api('/bank-loan/banks').then(r => {
@@ -2071,12 +2086,13 @@ function bankLoanSettingsCard() {
       h('div', {class:'bar'}, h('label', {}, 'Nom de la banque ', h('input', {value:b.name, maxlength:60, required:true, oninput:e=>{ b.name = e.target.value; }})),
         h('button', {type:'button', 'aria-label':'Supprimer ' + (b.name || 'la banque'), onclick:()=>{ if (confirm('Retirer « ' + (b.name || 'cette banque') + ' » du simulateur ?')) { rows.splice(n, 1); paint(); } }}, '✕ Retirer')),
       h('div', {class:'g2'}, BANK_LOAN_FIELDS.map(([k, label, step]) => h('label', {}, label + ' ',
-        h('input', {type:'number', min:0, step, value:b[k] ?? (k==='ttc' ? 1 : 0), oninput:e=>{ b[k] = e.target.valueAsNumber || 0; }})))))));
+        h('input', {type:'number', min:0, step, value:b[k] ?? (k==='ttc' ? 1 : 0), oninput:e=>{ b[k] = e.target.valueAsNumber || 0; }})))),
+      h('label', {}, 'Autres conditions (une par ligne : statut, domiciliation, pièces…) ', h('textarea', {rows:3, maxlength:1000, oninput:e=>{ b.other = e.target.value; }}, b.other || '')))));
     paint();
     box.replaceChildren(h('h3', {}, 'Banques du simulateur bancaire'),
       h('p', {class:'muted'}, 'Liste proposée aux commerciaux dans le simulateur bancaire, avec les conditions affichées et appliquées au calcul. Le taux est saisi hors taxes ; le multiplicateur TTC ajoute la TVA (1,19).'),
       list,
-      h('div', {class:'bar'}, h('button', {type:'button', onclick:()=>{ rows.push({name:'', rate:0, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:60}); paint(); }}, '＋ Ajouter une banque'),
+      h('div', {class:'bar'}, h('button', {type:'button', onclick:()=>{ rows.push({name:'', rate:0, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:60, minAge:19, maxAge:70}); paint(); }}, '＋ Ajouter une banque'),
         h('button', {class:'primary', onclick: async () => {
           out.textContent = '…';
           try { const saved = await api('/bank-loan/banks', {method:'POST', body:{banks:rows}}); rows.splice(0, rows.length, ...saved.banks.map(b => ({...b}))); paint(); out.textContent = '✔ Banques enregistrées.'; }

@@ -28,6 +28,12 @@ ok(BankLoan::monthly($bea, 300000, 36)==9529.45, 'BEA 300 000 DA / 36 mois = 9 5
 ok(BankLoan::monthly(array_replace($bea, ['maxMonths'=>36]), 300000, 60)===null, 'durée hors conditions : pas de mensualité');
 ok(BankLoan::monthly(['rate'=>9.8,'ttc'=>1.19,'minMonths'=>12,'maxMonths'=>60,'insurance'=>0.027,'accountYearly'=>1200], 300000, 36)==round(9915.93+81+100,2), 'assurance et tenue de compte ajoutées');
 ok(BankLoan::monthly($bea, 0, 60)===null, 'prix absent : pas de mensualité');
+ok($def[0]['minAge']===19 && $def[0]['maxAge']===70 && $def[0]['maxAmount']==0 && $def[0]['other']==='', 'conditions par défaut : 19 à 70 ans, sans plafond');
+$c = BankLoan::save([['name'=>'Cond', 'rate'=>8, 'ttc'=>1, 'debt'=>30, 'minMonths'=>12, 'maxMonths'=>60, 'minAge'=>21, 'maxAge'=>65, 'minAmount'=>50000, 'maxAmount'=>1000000, 'minDown'=>10, 'seniority'=>6, 'other'=>"CDI\r\nDomiciliation"]])[0];
+ok($c['minAge']===21 && $c['maxAge']===65 && $c['seniority']===6 && $c['minDown']==10.0 && $c['other']==="CDI\nDomiciliation", 'conditions enregistrées');
+ok(BankLoan::monthly($c, 2000000, 60)===null && BankLoan::monthly($c, 20000, 60)===null && BankLoan::monthly($c, 300000, 60)!==null, 'montant hors limites : pas de mensualité');
+throws(fn()=>BankLoan::save([['name'=>'X', 'rate'=>8, 'ttc'=>1, 'debt'=>30, 'minMonths'=>12, 'maxMonths'=>60, 'minAge'=>70, 'maxAge'=>65]]), 'âge', 'âges inversés refusés');
+throws(fn()=>BankLoan::save([['name'=>'X', 'rate'=>8, 'ttc'=>1, 'debt'=>30, 'minMonths'=>12, 'maxMonths'=>60, 'minAmount'=>500000, 'maxAmount'=>1000]]), 'montant', 'montants inversés refusés');
 echo $fail ? "$fail échec(s) sur $n\n" : "callcrm: $n bank loan checks passed\n";
 exit($fail ? 1 : 0);
 }

@@ -21,6 +21,10 @@ test('callcrm: bank comparator ranks banks with their own conditions',async()=>{
  assert.match(rows[2][7],/Durée maximale de la banque : 36 mois/);
  assert.match(rows[1][3],/10[\s ]170,00 DA/,'frais au départ AGB : dossier 3 570 + garantie 6 600');
  assert.match(rows[0][7],/Dans les conditions/);
+ assert.match(rows[0][8],/Âge : 19 ans minimum, 70 ans maximum/,'colonne Conditions (âge par défaut)');
+ banks[1].maxAmount=200000;banks[1].minAge=40;banks[1].other='CDI exigé';set('Prix du bien','300001');await wait(400);
+ const bea=[...doc.querySelectorAll('tbody tr')].map(tr=>[...tr.children].map(td=>td.textContent)).find(r=>r[0]==='BEA');
+ assert.match(bea[7],/Âge minimum de 40 ans/);assert.match(bea[7],/Montant financé maximum : 200[\s\u202f ]000 DA/);assert.match(bea[8],/CDI exigé/);
  dom.window.close();
 });
 test('callcrm: client fiche values are reused by the bank simulator',()=>{
