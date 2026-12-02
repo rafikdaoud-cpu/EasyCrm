@@ -12,6 +12,7 @@ for edition in callcrm nextcloud; do
   node "$edition/tests/announcements-ui.cjs"
 done
 node tests/transfers-ui.cjs
+node tests/bank-compare-ui.cjs
 node tests/admin-panels-ui.cjs
 node tests/callcrm-wall-ui.cjs
 node tests/yeastar-settings-ui.cjs

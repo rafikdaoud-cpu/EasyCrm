@@ -23,6 +23,11 @@ throws(fn()=>BankLoan::save([['name'=>'X', 'rate'=>8, 'ttc'=>1, 'debt'=>30, 'min
 throws(fn()=>BankLoan::save([['name'=>'X', 'rate'=>8, 'ttc'=>1, 'debt'=>30, 'minMonths'=>12, 'maxMonths'=>60, 'fileMin'=>5000, 'fileMax'=>1000]]), 'dossier', 'plafond de dossier < minimum refusé');
 throws(fn()=>BankLoan::save('x'), 'invalide', 'liste invalide refusée');
 ok(BankLoan::all()==$saved, 'une erreur ne modifie pas la liste');
+$bea = ['rate'=>7.5,'ttc'=>1.19,'minMonths'=>12,'maxMonths'=>60,'insurance'=>0,'accountYearly'=>0];
+ok(BankLoan::monthly($bea, 300000, 36)==9529.45, 'BEA 300 000 DA / 36 mois = 9 529,45 DA (simulateur BEA)');
+ok(BankLoan::monthly(array_replace($bea, ['maxMonths'=>36]), 300000, 60)===null, 'durée hors conditions : pas de mensualité');
+ok(BankLoan::monthly(['rate'=>9.8,'ttc'=>1.19,'minMonths'=>12,'maxMonths'=>60,'insurance'=>0.027,'accountYearly'=>1200], 300000, 36)==round(9915.93+81+100,2), 'assurance et tenue de compte ajoutées');
+ok(BankLoan::monthly($bea, 0, 60)===null, 'prix absent : pas de mensualité');
 echo $fail ? "$fail échec(s) sur $n\n" : "callcrm: $n bank loan checks passed\n";
 exit($fail ? 1 : 0);
 }

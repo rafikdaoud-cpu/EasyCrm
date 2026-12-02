@@ -209,6 +209,7 @@ class WaController extends Controller {
 		};
 		$words = preg_split('/\s+/u',$normalize($query),-1,PREG_SPLIT_NO_EMPTY) ?: [];
 		$rows = [];
+		$prices = [];
 		$families = [];
 		foreach ($listing as $row) {
 			$item = WaChatbot::publicProduct($row);
@@ -222,12 +223,20 @@ class WaController extends Controller {
 			$search = $normalize(implode(' ',[$item['reference'],$item['designation'],$item['brand'],$item['family']]));
 			foreach ($words as $word) if (!str_contains($search,$word)) continue 2;
 			$rows[] = $item;
+			$prices[$id] = (float)($row['sale_ttc'] ?? 0);
 		}
 		$families = array_keys($families);
 		natcasesort($families);
 		usort($rows,static fn($a,$b)=>strnatcasecmp($a['designation'],$b['designation']) ?: strnatcasecmp($a['reference'],$b['reference']));
 		$offset = max(0,(int)$this->request->getParam('offset',0));
-		return new JSONResponse(['rows'=>array_slice($rows,$offset,50),'total'=>count($rows),'families'=>array_values($families)]);
+		$page = array_slice($rows,$offset,50);
+		$banks = $manage ? [] : \OCA\CallCrm\Service\BankLoan::all();
+		// Mensualité totale sur 60 mois pour chaque banque du simulateur (prix TTC, sans apport).
+		foreach ($page as &$item) {
+			if ($banks) { $price = $prices[WaChatbot::productId($item)] ?? 0; $item['banks60'] = []; foreach ($banks as $b) { $item['banks60'][$b['id']] = \OCA\CallCrm\Service\BankLoan::monthly($b, $price, 60); } }
+		}
+		unset($item);
+		return new JSONResponse(['rows'=>$page,'total'=>count($rows),'families'=>array_values($families),'banks'=>array_map(fn($b)=>['id'=>$b['id'],'name'=>$b['name']],$banks)]);
 	}
 
 	#[NoAdminRequired]

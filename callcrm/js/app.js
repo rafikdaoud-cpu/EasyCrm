@@ -889,7 +889,7 @@ function nav() {
   t.push(['dossiers','Dossiers Clients']);
   if (['admin','superviseur','commercial'].includes(me.role)) t.push(['produits','Produits']);
   t.push(['wa','WhatsApp']);
-  t.push(['sim','Simulateur cuisine'], ['bank-loan','Simulateur bancaire']);
+  t.push(['sim','Simulateur cuisine'], ['bank-loan','Simulateur bancaire'], ['bank-compare','Comparateur bancaire']);
   t.push(['stats',me.can.all ? 'Statistiques' : 'Mes statistiques']);
   if (me.can.import || me.can.scripts || me.can.quality_grid) t.push(['admin','Administration']);
   if (['admin','superviseur','commercial'].includes(me.role) && !me.can.mask) t.push(['call-history','Historique des appels']);
@@ -913,7 +913,7 @@ function nav() {
       h('span', {}, h('strong', {}, who), h('small', {class:'muted'}, role))),
     h('div', {class:'crm-credit muted'}, 'By Rafik DAOUD'));
 }
-function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='produits'){show(h('h2',{},'Produits'),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
+function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
 /** Onglets des états de dossiers (au-dessus de la liste). */
 function dossierTabs() {
   const states = TABS.slice(); if (me.can.all) states.push(['tous','Tous']);
@@ -1767,6 +1767,50 @@ function bankLoanConditions(b) {
   if (b.insurance) items.push('Assurance : ' + pct(b.insurance) + ' du capital par mois');
   if (b.accountYearly) items.push('Tenue de compte : ' + da(b.accountYearly) + ' par an');
   return [h('strong', {}, 'Conditions ' + b.name.split(' – ')[0]), h('ul', {}, items.map(x => h('li', {}, x)))];
+}
+
+// Comparateur bancaire : la même simulation pour toutes les banques, triée par mensualité totale (éligibles d'abord).
+function bankComparePage() {
+  const field = (label, attributes) => { const input = h('input', {type:'number', min:0, step:'0.01', required:true, ...attributes}); return {input, label:h('label', {}, h('span', {}, label), input)}; };
+  const type = h('select', {}, h('option', {value:'consumption'}, 'Consommation'), h('option', {value:'vehicle'}, 'Véhicule'));
+  const price = field('Prix du bien (DA)', {min:'0.01'}), down = field('Apport personnel (DA)', {value:0});
+  const birth = field('Date de naissance', {type:'date', min:'1900-01-01', step:1});
+  const income = field('Revenu net mensuel (DA)', {min:'0.01'}), coIncome = field('Revenu net du co-emprunteur (DA)', {value:0}), debts = field('Charges mensuelles en cours (DA)', {value:0});
+  const months = h('select', {}, BANK_LOAN_TERMS.map(term => h('option', {value:term, selected:term===60}, term + ' mois')));
+  const output = h('div', {'aria-live':'polite'});
+  const money = new Intl.NumberFormat('fr-DZ', {minimumFractionDigits:2, maximumFractionDigits:2});
+  const da = v => money.format(v) + ' DA';
+  const today = new Date();
+  birth.input.max = today.toISOString().slice(0, 10);
+  let banks = [];
+  const run = () => {
+    if (!form.checkValidity()) { output.replaceChildren(h('p', {class:'muted'}, 'Remplissez le formulaire : la comparaison se calcule seule.')); return; }
+    const v = item => item.input.valueAsNumber;
+    if (v(down) >= v(price)) { output.replaceChildren(h('p', {class:'err'}, 'L’apport doit être inférieur au prix du bien.')); return; }
+    const [y, m, d] = birth.input.value.split('-').map(Number);
+    const age = today.getFullYear() - y - ((today.getMonth() + 1) * 100 + today.getDate() < m * 100 + d ? 1 : 0);
+    const term = Number(months.value);
+    const rows = banks.map(bank => {
+      const r = bankLoanEstimate({price:v(price), down:v(down), age, income:v(income), coIncome:v(coIncome), debts:v(debts), rate:bank.rate, months:term, vehicle:type.value==='vehicle', bank});
+      return {bank, r, monthly:r.payment + r.extra.monthly, total:(r.payment + r.extra.monthly) * term + r.extra.upfront};
+    }).sort((a, b) => (a.r.reasons.length > 0) - (b.r.reasons.length > 0) || a.monthly - b.monthly);
+    output.replaceChildren(rows.length ? h('div', {class:'crm-table-wrap'}, h('table', {class:'t'},
+      h('thead', {}, h('tr', {}, ['Banque', 'Mensualité totale', 'dont assurance et compte', 'Frais au départ', 'Total à rembourser', 'Taux TTC', 'Endettement', 'Résultat'].map(x => h('th', {scope:'col'}, x)))),
+      h('tbody', {}, rows.map(({bank, r, monthly, total}) => h('tr', {},
+        h('td', {}, bank.name.split(' – ')[0]), h('td', {class:'crm-num'}, h('strong', {}, da(monthly))), h('td', {class:'crm-num'}, r.extra.monthly ? da(r.extra.monthly) : '—'),
+        h('td', {class:'crm-num'}, r.extra.upfront ? da(r.extra.upfront) : '—'), h('td', {class:'crm-num'}, da(total)),
+        h('td', {class:'crm-num'}, (Math.round(bank.rate * bank.ttc * 1000) / 1000).toLocaleString('fr-DZ') + ' %'),
+        h('td', {class:'crm-num'}, money.format(r.ratio * 100) + ' %'),
+        h('td', {}, r.reasons.length ? h('span', {class:'err'}, r.reasons.join(' ')) : '✔ Dans les conditions')))))) :
+      h('p', {class:'muted'}, 'Aucune banque configurée (Administration).'));
+  };
+  const form = h('form', {class:'card', onsubmit:e => { e.preventDefault(); run(); }},
+    h('div', {class:'crm-bank-loan-fields'}, h('label', {}, h('span', {}, 'Type de financement'), type), price.label, down.label, birth.label, income.label, coIncome.label, debts.label,
+      h('label', {}, h('span', {}, 'Durée souhaitée'), months)));
+  let timer = 0;
+  form.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 300); });
+  show(h('h2', {}, 'Comparateur bancaire'), form, output, h('p', {class:'muted'}, 'Simulation indicative avec les conditions de chaque banque (taux TTC, frais, assurance), sous réserve de l’étude du dossier par la banque.'));
+  api('/bank-loan/banks').then(r => Array.isArray(r.banks) ? r.banks : BANK_LOAN_BANKS).catch(() => BANK_LOAN_BANKS).then(list => { banks = list; run(); }).catch(() => run());
 }
 
 function bankLoanPage(client = null, initialProduct = null) {
@@ -3518,8 +3562,9 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
       status.textContent=data.total ? (offset+1)+'–'+(offset+data.rows.length)+' sur '+data.total+' produit(s)' :
         'Aucun produit. Vérifiez les filtres ou la publication du catalogue.';
       if(data.rows.length)content.tabIndex=0;else content.removeAttribute('tabindex');
+      const bankCols=manage?[]:(data.banks||[]);
       content.replaceChildren(data.rows.length?h('table',{class:'t'},
-        h('thead',{},h('tr',{},columns.map(([,label])=>h('th',{scope:'col'},label)),manage?[h('th',{scope:'col'},'Publié'),h('th',{scope:'col'},'Tarification')]:h('th',{scope:'col'},'Actions'))),
+        h('thead',{},h('tr',{},columns.map(([,label])=>h('th',{scope:'col'},label)),bankCols.map(b=>h('th',{scope:'col'},b.name.split(' – ')[0]+' · 60 mois')),manage?[h('th',{scope:'col'},'Publié'),h('th',{scope:'col'},'Tarification')]:h('th',{scope:'col'},'Actions'))),
         h('tbody',{},data.rows.map(row=>{
           const cells=columns.map(([key])=>{
             if(key==='availability')return h('td',{},productAvailabilityLabel(row));
@@ -3527,6 +3572,7 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
             const amount=row['m'+key]?money.format(Number(row['m'+key]))+' DA':'—';
             return h('td',{class:'crm-num'},key===60&&row.m60?h('strong',{},amount):amount);
           });
+          bankCols.forEach(b=>{ const m=(row.banks60||{})[b.id]; cells.push(m==null?h('td',{class:'crm-num',title:'Pas de financement sur 60 mois chez cette banque'},'—'):h('td',{class:'crm-num'},money.format(m)+' DA')); });
           if(manage){
             const checkbox=h('input',{type:'checkbox',checked:row.published,'aria-label':'Publié · '+row.designation+' ('+row.reference+')'});
             checkbox.addEventListener('change',async()=>{

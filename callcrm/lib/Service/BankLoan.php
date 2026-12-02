@@ -33,6 +33,14 @@ class BankLoan {
 		return $out;
 	}
 
+	/** Mensualité totale (crédit au taux TTC + assurance + tenue de compte) d'un prix TTC, null si la durée est hors conditions. */
+	public static function monthly(array $b, float $price, int $months): ?float {
+		if ($price <= 0 || $months < $b['minMonths'] || $months > $b['maxMonths']) { return null; }
+		$rate = $b['rate'] * $b['ttc'] / 1200;
+		$credit = $price / ($rate > 0 ? -expm1(-$months * log1p($rate)) / $rate : $months);
+		return round($credit + $price * $b['insurance'] / 100 + $b['accountYearly'] / 12, 2);
+	}
+
 	public static function save($in): array {
 		if (!is_array($in) || count($in) > 40) { throw new \InvalidArgumentException('Liste de banques invalide.'); }
 		$out = []; $ids = [];
