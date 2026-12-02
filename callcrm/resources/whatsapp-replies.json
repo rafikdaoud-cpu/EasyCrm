@@ -6,7 +6,7 @@
   },
   "amount": {
     "label": "Montant finançable",
-    "fr": "Le total de tes achats doit être compris entre 50 000 et 4 000 000 DA. Tu peux regrouper plusieurs produits.",
+    "fr": "Le total de vos achats doit être compris entre 50 000 et 4 000 000 DA. Vous pouvez regrouper plusieurs produits.",
     "ar": "يجب أن يتراوح مجموع مشترياتك بين 50 000 دج و4 000 000 دج. يمكنك جمع عدة منتجات."
   },
   "fees": {
@@ -21,7 +21,7 @@
   },
   "simulation": {
     "label": "Simulation",
-    "fr": "La simulation est indicative. Le financement reste soumis à l’étude de ton dossier et à l’accord de la banque.",
+    "fr": "La simulation est indicative. Le financement reste soumis à l’étude de votre dossier et à l’accord de la banque.",
     "ar": "المحاكاة إرشادية. يبقى التمويل خاضعًا لدراسة ملفك وموافقة البنك."
   },
   "cash": {
@@ -31,7 +31,7 @@
   },
   "tracking": {
     "label": "Suivi de commande",
-    "fr": "Dans ton espace client, tu peux consulter la référence et les étapes de traitement de ta commande, les pièces manquantes ou à remplacer et les messages de ton conseiller.",
+    "fr": "Dans votre espace client, vous pouvez consulter la référence et les étapes de traitement de votre commande, les pièces manquantes ou à remplacer et les messages de votre conseiller.",
     "ar": "يمكنك متابعة طلبك في فضاء العميل: مرجع الطلب، مراحل المعالجة، الوثائق الناقصة أو المطلوب استبدالها، ورسائل مستشارك."
   },
   "eligibility": {
@@ -51,12 +51,12 @@
   },
   "consultant": {
     "label": "Contacter un conseiller",
-    "fr": "Tu peux joindre un conseiller au 0553 553 553. Le service est gratuit et sans engagement.",
+    "fr": "Vous pouvez joindre un conseiller au 0553 553 553. Le service est gratuit et sans engagement.",
     "ar": "يمكنكم الاتصال بمركز الاتصال على 0553 553 553. الخدمة مجانية ودون التزام."
   },
   "send_docs": {
     "label": "Question sur l’envoi de pièces",
-    "fr": "Quel document souhaites-tu transmettre ?",
+    "fr": "Quel document souhaitez-vous transmettre ?",
     "ar": "ما الوثيقة التي ترغب في إرسالها؟"
   },
   "dossier_prompt": {
@@ -101,12 +101,12 @@
   },
   "showroom": {
     "label": "Showrooms (adresse)",
-    "fr": "Nous avons deux showrooms : à Dely Brahim (Alger) et à Blida. Pour l’adresse exacte et les horaires, appelle le 0553 553 553.",
+    "fr": "Nous avons deux showrooms : à Dely Brahim (Alger) et à Blida. Pour l’adresse exacte et les horaires, appelez le 0553 553 553.",
     "ar": "عندنا صالتي عرض: في دالي إبراهيم (الجزائر العاصمة) وفي البليدة. للعنوان الدقيق والمواعيد، اتصلوا على 0553 553 553."
   },
   "callback": {
     "label": "Délai de rappel",
-    "fr": "Un conseiller te contactera dès que possible pendant les heures d’ouverture : du dimanche au jeudi de 8 h 30 à 16 h 30, et le samedi avec une équipe réduite. Tu peux aussi appeler le 0553 553 553.",
+    "fr": "Un conseiller vous contactera dès que possible pendant les heures d’ouverture : du dimanche au jeudi de 8 h 30 à 16 h 30, et le samedi avec une équipe réduite. Vous pouvez aussi appeler le 0553 553 553.",
     "ar": "سيتصل بكم أحد مستشارينا في أقرب وقت خلال ساعات العمل: من الأحد إلى الخميس من 8:30 إلى 16:30، ويوم السبت بفريق مخفض. يمكنكم أيضاً الاتصال على 0553 553 553."
   }
 }

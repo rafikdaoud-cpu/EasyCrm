@@ -703,6 +703,10 @@ Le montant à 60 mois est en gras dans le catalogue, les produits ajoutés à la
 
 Le droit « Archiver et réactiver des fiches » apparaît dans Administration → Droits des profils. Il commande les archives et les actions sur une fiche ou une sélection. Le serveur vérifie le droit et conserve le périmètre de chaque utilisateur. Par défaut, les administrateurs et superviseurs le conservent et les profils personnalisés héritent du modèle. Les administrateurs gardent ce droit. La suite Nextcloud nécessite PHP, absent du workspace.
 
+## wa-nextcloud + Call CRM 0.58.89 · Prix du robot = mensualité Al Baraka, phrases validées, vouvoiement
+
+`WaChatbot::publishedConfig(true)` (catalogue envoyé au robot) calcule m12…m60 avec `BankLoan::monthly` de la banque Al Baraka du simulateur bancaire (`WaChatbot::babBank()` : id `albaraka`, sinon nom contenant « Baraka » ; repli 8,5 % sans TVA si absente) : taux × TVA + assurance + tenue de compte. Robot : `bot_quote_text` (phrases validées par l'utilisateur le 02/12/2026, ne pas modifier sans son accord) — « Pour le [modèle], la mensualité est d’environ [montant] DA par mois sur [durée] mois, avec notre banque partenaire Al Baraka. Ce montant est une estimation, proche du montant réel… La banque vous confirmera le montant exact lors de l’étude de votre dossier. » (et l'arabe), puis la ligne du 0553 553 553 ; sous les listes, `BOT_LIST_NOTE`. Autre durée demandée : même phrase. Tout le robot vouvoie (consigne utilisateur), y compris les réponses par défaut de `resources/whatsapp-replies.json`. Simulation de financement : endettement comparé directement à la mensualité Al Baraka. « coral 36 mois » n'est plus collé en « coral36 ». Tests : `tests/wa-bot.py`, `tests/bank-loan.php`.
+
 ## wa-nextcloud + Call CRM 0.58.88 · Robot WhatsApp amélioré à partir des conversations réelles
 
 Relevé des 123 réponses automatiques (oc_callcrm_wa_msg, 21/10–02/12/2026) ; chaque échec réel est devenu un cas de `tests/wa-bot.py`.

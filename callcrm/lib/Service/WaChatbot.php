@@ -90,12 +90,16 @@ class WaChatbot {
 		$config = $this->get();
 		$hidden = $this->hiddenProducts();
 		$listing = [];
+		// Robot WhatsApp : mensualité de la banque Al Baraka (BAB) réglée dans Administration → Banques du simulateur bancaire
+		// (taux × TVA + assurance + tenue de compte), comme le simulateur bancaire ; à défaut, l'ancien calcul à 8,5 %.
+		$bab = $forWhatsApp ? self::babBank() : null;
 		foreach ($config['listing'] as $row) {
 			if (isset($hidden[self::productId($row)])) continue;
 			if ($forWhatsApp) {
 				$price = (float)($row['sale_ttc'] ?? 0);
 				foreach (self::FINANCE_TERMS as $term) {
-					$row['m'.$term] = $price > 0 ? number_format(self::payment($price,$term,8.5),2,'.','') : '';
+					$amount = $price <= 0 ? null : ($bab ? BankLoan::monthly($bab, $price, $term) : self::payment($price, $term, 8.5));
+					$row['m'.$term] = $amount === null ? '' : number_format($amount, 2, '.', '');
 				}
 			}
 			$listing[] = array_diff_key($row, array_flip(self::PRICE_FIELDS));
@@ -103,6 +107,14 @@ class WaChatbot {
 		$config['listing'] = $listing;
 		if ($forWhatsApp) unset($config['catalog']);
 		return $config;
+	}
+
+	/** Banque Al Baraka du simulateur bancaire (identifiant « albaraka » ou nom contenant « Baraka »), null si absente. */
+	public static function babBank(): ?array {
+		try { $banks = BankLoan::all(); } catch (\Throwable $e) { return null; }
+		foreach ($banks as $b) { if ($b['id'] === 'albaraka') return $b; }
+		foreach ($banks as $b) { if (stripos($b['name'], 'baraka') !== false) return $b; }
+		return null;
 	}
 
 	public function findProduct(string $key): ?array {

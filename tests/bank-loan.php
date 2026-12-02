@@ -3,6 +3,7 @@
 namespace OCP { interface IConfig {} class Server { public static $c; public static function get($k) { return self::$c; } } }
 namespace {
 require __DIR__.'/../callcrm/lib/Service/BankLoan.php';
+require_once __DIR__.'/../callcrm/lib/Service/WaChatbot.php';
 use OCA\CallCrm\Service\BankLoan;
 $fail=0;$n=0;
 function ok($c,$m){global $fail,$n;$n++;if(!$c){$fail++;echo "FAIL $m\n";}}
@@ -34,6 +35,10 @@ ok($c['minAge']===21 && $c['maxAge']===65 && $c['seniority']===6 && $c['minDown'
 ok(BankLoan::monthly($c, 2000000, 60)===null && BankLoan::monthly($c, 20000, 60)===null && BankLoan::monthly($c, 300000, 60)!==null, 'montant hors limites : pas de mensualité');
 throws(fn()=>BankLoan::save([['name'=>'X', 'rate'=>8, 'ttc'=>1, 'debt'=>30, 'minMonths'=>12, 'maxMonths'=>60, 'minAge'=>70, 'maxAge'=>65]]), 'âge', 'âges inversés refusés');
 throws(fn()=>BankLoan::save([['name'=>'X', 'rate'=>8, 'ttc'=>1, 'debt'=>30, 'minMonths'=>12, 'maxMonths'=>60, 'minAmount'=>500000, 'maxAmount'=>1000]]), 'montant', 'montants inversés refusés');
+// Robot WhatsApp : mensualité Al Baraka (8,5 % × 1,19 + tenue de compte 1 190 DA/an), comme le simulateur bancaire.
+\OCP\Server::$c = new Config;
+$bab = \OCA\CallCrm\Service\WaChatbot::babBank();
+ok($bab && $bab['id']==='albaraka' && abs(BankLoan::monthly($bab, 636400, 60) - 13656.82) < 0.05, 'robot : banque Al Baraka et mensualité 60 mois');
 echo $fail ? "$fail échec(s) sur $n\n" : "callcrm: $n bank loan checks passed\n";
 exit($fail ? 1 : 0);
 }

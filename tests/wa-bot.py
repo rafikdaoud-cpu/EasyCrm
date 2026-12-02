@@ -26,6 +26,7 @@ cat = {"listing": [dict(zip(("reference", "brand", "family", "availability", "m6
     ("TWISTER CORAL", "VMS", "Motos", "in_stock", "13056.72"), ("BWS", "VMS", "Motos", "out_of_stock", "9000"), ("MEDELY", "VMS", "Motos", "supplier", "9500"),
     ("DFC513FV", "LG", "Lave vaisselle", "in_stock", "3749"), ("MAX-LV1", "MAXWELL", "LAVE VAISSELLE", "in_stock", "1162"),
     ("DW-X", "BEKO", "Lave vaisselle", "supplier", "2000"), ("FRIGO1", "CONDOR", "Réfrigérateur", "", "3000")]]}
+cat["listing"][3]["m36"] = "20500.40"
 def say(q, state=("faq", "ar")):
     r = app.bot_learned_reply(state, "", q.strip().casefold(), cat)[0]
     return r or ("", "", "", [])
@@ -46,4 +47,15 @@ ok("0553 553 553" in say("اذا سجلة على دراجة متا  يتصلون
 ok("نقدًا" in say("وشحال راه تدير بلا تقصيد")[2], "paiement comptant")
 ok(say("Donne moi tout les modèles disponibles", ("faq", "fr"))[0] == "product", "demande générale : menu des produits")
 ok("Alger" in say("Alger", ("wilaya", "fr"))[2] and say("Alger", ("wilaya", "fr"))[0] == "waiting_agent", "wilaya reprise en fin de parcours")
+# Prix : phrases validées (02/12/2026), mensualité Al Baraka sur 60 mois, vouvoiement.
+r = say("Ch7al coral ?", ("faq", "fr"))[2]
+ok("Pour le TWISTER CORAL, la mensualité est d’environ 13\u00a0057 DA par mois sur 60 mois, avec notre banque partenaire Al Baraka." in r
+   and "La banque vous confirmera le montant exact" in r and "0553 553 553" in r, f"prix fr → {r}")
+r = say("شحال coral")[2]
+ok("القسط الشهري حوالي 13\u00a0057 دج لمدة 60 شهرًا، مع البنك الشريك بنك البركة" in r and "سيؤكد لكم البنك المبلغ النهائي" in r, f"prix ar → {r}")
+r = say("ch7al coral 36 mois", ("faq", "fr"))[2]; ok("20\u00a0500 DA par mois sur 36 mois" in r, f"autre durée → {r}")
+ok("La banque confirmera le montant exact" in say("Kayen lave vaisselle ?", ("faq", "fr"))[2], "note sous les listes")
+import re as _re
+texts = open(os.path.join(os.path.dirname(__file__), "..", "wa-nextcloud", "app.py"), encoding="utf-8").read()
+ok(not _re.search(r"\b(tu peux|Tu peux|souhaites-tu|Peux-tu|t’intéresse|ta demande|ton message|ta question)\b", texts), "robot : vouvoiement")
 print(f"{fail} échec(s)" if fail else "wa-nextcloud : bot moto checks passed"); sys.exit(1 if fail else 0)
