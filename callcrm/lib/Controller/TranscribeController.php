@@ -10,7 +10,7 @@ use OCP\IRequest;
 
 /**
  * Transcription des appels. Service Whisper (jeton « Authorization: Bearer … ») : POST /api/transcribe/claim,
- * GET /api/transcribe/{id}/audio, POST /api/transcribe/{id}. Administrateur (droit fields) : état, jeton, arrêt.
+ * GET /api/transcribe/{id}/audio, POST /api/transcribe/{id}. Compte admin.csm.nextcloud seulement : état, jeton, arrêt.
  */
 class TranscribeController extends Controller {
 	public function __construct(IRequest $request, private Access $access, private Store $store, private Transcripts $transcripts, private YeastarRecordings $recordings) {
@@ -50,13 +50,13 @@ class TranscribeController extends Controller {
 
 	#[NoAdminRequired]
 	public function status(): JSONResponse {
-		if (!$this->access->can('fields')) return new JSONResponse(['error' => 'Accès refusé'], 403);
+		if (!Transcripts::isOwner($this->access->uid())) return new JSONResponse(['error' => 'Réservé au compte admin.csm.nextcloud.'], 403);
 		return new JSONResponse($this->transcripts->stats());
 	}
 
 	#[NoAdminRequired]
 	public function token(): JSONResponse {
-		if (!$this->access->can('fields')) return new JSONResponse(['error' => 'Accès refusé'], 403);
+		if (!Transcripts::isOwner($this->access->uid())) return new JSONResponse(['error' => 'Réservé au compte admin.csm.nextcloud.'], 403);
 		if ($this->request->getParam('disable')) {
 			$this->transcripts->disable();
 			$this->store->audit($this->access->uid(), 'transcribe_disable');

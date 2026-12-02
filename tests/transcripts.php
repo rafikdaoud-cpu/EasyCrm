@@ -18,5 +18,6 @@ ok($c['segments'][0]===['ch'=>0,'start'=>0.0,'end'=>2.35,'text'=>'Allô, CSM Tak
 ok($c['text']==='Allô, CSM Taksit نعم'&&$c['model']==='large-v3','texte reconstitué depuis les segments');
 try{Transcripts::clean(['segments'=>[['start'=>'x','end'=>1]]]);ok(false,'segment invalide accepté');}catch(\InvalidArgumentException $e){ok(true,'');}
 ok(count(Transcripts::clean(['segments'=>array_fill(0,6000,['start'=>0,'end'=>1,'text'=>'a'])])['segments'])===5000,'5 000 segments au plus');
+ok(Transcripts::isOwner('Admin.csm.nextcloud')&&!Transcripts::isOwner('admin')&&!Transcripts::isOwner('admin.csm.nextcloud2'),'seul admin.csm.nextcloud gère le service');
 echo $fail?"$fail/$n transcript checks FAILED\n":"callcrm: $n transcript checks passed\n";exit($fail?1:0);
 }

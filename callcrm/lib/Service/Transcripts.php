@@ -12,6 +12,9 @@ use OCP\IDBConnection;
 class Transcripts {
 	public const LEASE = 1800;
 	public const MAX_ATTEMPTS = 3;
+	/** Seul ce compte peut autoriser, renouveler ou arrêter le service (décision de la direction, 03/12/2026). */
+	public const OWNER = 'admin.csm.nextcloud';
+	public static function isOwner(string $uid): bool { return strtolower($uid) === self::OWNER; }
 	public function __construct(private IDBConnection $db, private IConfig $config) {}
 
 	public function enabled(): bool { return $this->config->getAppValue('callcrm', 'transcribe_token_hash', '') !== ''; }

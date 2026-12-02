@@ -4058,7 +4058,7 @@ function admin() {
     me.can.fields ? settingsCard() : '',
     me.can.fields ? simCard() : '',
     me.can.fields ? bankLoanSettingsCard() : '',
-    me.can.fields ? transcribeCard() : '',
+    String(me.uid || '').toLowerCase() === 'admin.csm.nextcloud' ? transcribeCard() : '',
     me.can.assign ? transferCard() : '',
     me.can.assign ? bulkStatusCard() : '',
     me.can.audit ? auditCard() : '',
