@@ -154,9 +154,11 @@ class YeastarRecordingController extends Controller {
     public function audio(int $id): DataDownloadResponse|DataDisplayResponse|JSONResponse {
         $r=$this->recordings->find($id);
         if(!$r || !$this->allowed($r))return new JSONResponse(['error'=>'Audio introuvable'],404);
+        $download=$this->request->getParam('download','0')==='1';
+        if($download && $this->access->role()!=='admin')return new JSONResponse(['error'=>'Téléchargement des enregistrements réservé à l’administrateur.'],403);
         try{$bytes=$this->recordings->bytes($r);}catch(\Throwable $e){return new JSONResponse(['error'=>'Audio indisponible'],404);}
         $name='appel-'.$id.($r['mime']==='audio/wav'?'.wav':'.mp3');
-        $response=$this->request->getParam('download','0')==='1' ? new DataDownloadResponse($bytes,$name,$r['mime']) : new DataDisplayResponse($bytes,200,['Content-Type'=>$r['mime']]);
+        $response=$download ? new DataDownloadResponse($bytes,$name,$r['mime']) : new DataDisplayResponse($bytes,200,['Content-Type'=>$r['mime']]);
         $response->addHeader('Cache-Control','private, no-store');
         $response->addHeader('X-Content-Type-Options','nosniff');
         return $response;

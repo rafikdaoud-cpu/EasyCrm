@@ -61,6 +61,7 @@ test('recordings tab groups calls by number, opens a number, and still offers th
  g[0].open=true;g[0].dispatchEvent(ev('toggle'));await tick();
  assert.equal(new URLSearchParams(requests.at(-1)[0].split('?')[1]).get('phone'),'0770000001');
  assert.equal(g[0].querySelectorAll('.crm-recording').length,1);assert.equal(g[0].querySelector('audio').getAttribute('src'),'/apps/callcrm/api/yeastar/recordings/1/audio');
+ assert.equal(g[0].querySelector('audio').getAttribute('controlslist'),'nodownload','non-admin : pas de téléchargement');assert.ok(![...g[0].querySelectorAll('a')].some(x=>/Télécharger/.test(x.textContent)));
  const n=requests.length;g[0].open=false;g[0].dispatchEvent(ev('toggle'));g[0].open=true;g[0].dispatchEvent(ev('toggle'));await tick();assert.equal(requests.length,n,'loaded once');
  [...document.querySelectorAll('button')].find(b=>b.textContent==='Afficher les numéros suivants').click();await tick();
  assert.equal(new URLSearchParams(requests.at(-1)[0].split('?')[1]).get('offset'),'50');

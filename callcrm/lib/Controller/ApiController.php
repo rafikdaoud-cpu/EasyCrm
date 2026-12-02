@@ -1356,14 +1356,18 @@ class ApiController extends Controller {
 
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
-	public function downloadRecording(int $id): DataDownloadResponse|JSONResponse {
+	public function downloadRecording(int $id): DataDownloadResponse|\OCP\AppFramework\Http\DataDisplayResponse|JSONResponse {
 		$r = $this->s->getRecording($id);
 		if (!$r || !$this->canHear($r)) { return $this->err('Introuvable', Http::STATUS_NOT_FOUND); }
 		try { $data = $this->recFolder()->getFile($r['file'])->getContent(); }
 		catch (\Throwable $e) { return $this->err('Fichier introuvable', Http::STATUS_NOT_FOUND); }
 		$ext = strtolower(pathinfo($r['file'], PATHINFO_EXTENSION));
 		$mime = ['m4a' => 'audio/mp4', 'mp4' => 'audio/mp4', 'mp3' => 'audio/mpeg', 'amr' => 'audio/amr', '3gp' => 'audio/3gpp', 'aac' => 'audio/aac', 'wav' => 'audio/wav', 'ogg' => 'audio/ogg'][$ext] ?? 'application/octet-stream';
-		return new DataDownloadResponse($data, $r['file'], $mime);
+		if ($this->a->role() === 'admin') { return new DataDownloadResponse($data, $r['file'], $mime); }
+		// Écoute seule : pas de fichier joint (téléchargement réservé à l'administrateur).
+		$response = new \OCP\AppFramework\Http\DataDisplayResponse($data, Http::STATUS_OK, ['Content-Type' => $mime]);
+		$response->addHeader('Cache-Control', 'private, no-store');
+		return $response;
 	}
 
 	#[NoAdminRequired]

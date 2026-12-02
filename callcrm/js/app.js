@@ -69,6 +69,12 @@ function setDepth() {
   root.classList.remove('crm-glass'); document.body.classList.remove('crm-glass-on');
   root.classList.add('crm-depth');
 }
+// Enregistrements d'appels : téléchargement réservé à l'administrateur (le serveur refuse aussi le fichier joint).
+const recAudio = attrs => {
+  const a = h('audio', attrs);
+  if (typeof me === 'undefined' || me.role !== 'admin') { a.setAttribute('controlsList', 'nodownload'); a.addEventListener('contextmenu', e => e.preventDefault()); }
+  return a;
+};
 async function api(path, opt = {}) {
   const o = {method: opt.method || 'GET', headers: {requesttoken: tok(), Accept: 'application/json'}};
   if (opt.body instanceof FormData) o.body = opt.body;
@@ -138,7 +144,7 @@ const playRec = async (id, holder) => {
   try {
     const r = await fetch(API + '/recordings/' + id, {headers:{requesttoken: tok()}});
     if (!r.ok) throw new Error('Erreur ' + r.status);
-    const a = h('audio', {controls:true, autoplay:true, style:'width:100%'});
+    const a = recAudio({controls:true, autoplay:true, style:'width:100%'});
     a.src = URL.createObjectURL(await r.blob());
     holder.replaceChildren(a);
   } catch (e) { holder.textContent = e.message; }
@@ -191,7 +197,7 @@ function chronology(pid){
  const more=h('button',{onclick:()=>load(true)},'Afficher les événements précédents');
  const title={call:'Appel',note:'Note',edit:'Fiche modifiée',share:'Accès accordé après un appel entrant',sim:'Simulation enregistrée',assign:'Affectation modifiée',appointment:'Rendez-vous',documents:'Documents client',sms:'SMS envoyé',product:'Produit ajouté',archive:'Archivage du dossier'};
  const render=e=>{const b=e.body||{};let body;
-  if(e.kind==='call')body=[h('strong',{},ST[b.result]||b.result),b.reason?h('p',{},'Motif : '+b.reason):'',b.note?h('p',{},b.note):'',b.callback_at?h('small',{},'Rappel : '+fmt(b.callback_at)):'',e.recording?h('div',{class:'crm-event-audio'},h('audio',{controls:true,preload:'none',src:API+'/yeastar/recordings/'+e.recording.id+'/audio','aria-label':'Écouter l’appel'}),h('small',{class:'muted'},'Enregistrement · '+e.recording.talk+' s de conversation')):''];
+  if(e.kind==='call')body=[h('strong',{},ST[b.result]||b.result),b.reason?h('p',{},'Motif : '+b.reason):'',b.note?h('p',{},b.note):'',b.callback_at?h('small',{},'Rappel : '+fmt(b.callback_at)):'',e.recording?h('div',{class:'crm-event-audio'},recAudio({controls:true,preload:'none',src:API+'/yeastar/recordings/'+e.recording.id+'/audio','aria-label':'Écouter l’appel'}),h('small',{class:'muted'},'Enregistrement · '+e.recording.talk+' s de conversation')):''];
   else if(e.kind==='assign')body=[b.from+' → '+b.to];
   else if(e.kind==='sim')body=[h('strong',{},Math.round(b.total||0).toLocaleString('fr-FR')+' DA'),h('p',{},[b.in?.model,b.in?.w&&b.in?.l?b.in.w+' × '+b.in.l+' m':''].filter(Boolean).join(' · '))];
   else if(e.kind==='product')body=[h('strong',{},b.designation||b.reference||'Produit'),productDetails(b),h('p',{},productPayments(b))];
@@ -599,7 +605,7 @@ function yeastarRecordingsCard(pid=null){
     if(r.error && r.state!=='ready')row.append(h('p',{class:'muted'},r.error));
     if(r.state==='ready'){
      const url=API+'/yeastar/recordings/'+r.id+'/audio';
-     row.append(h('audio',{controls:true,preload:'none',src:url,'aria-label':'Écouter l’appel du '+r.started_at}),h('a',{href:url+'?download=1',download:''},'Télécharger'));
+     row.append(recAudio({controls:true,preload:'none',src:url,'aria-label':'Écouter l’appel du '+r.started_at}),me.role==='admin'?h('a',{href:url+'?download=1',download:''},'Télécharger'):'');
      if(pid!==null&&r.can_evaluate)row.append(h('button',{type:'button',onclick:()=>qualityEval({id:r.id},null)},'Noter l’appel'));
     }
     if(r.state==='failed' && me.can.assign)row.append(h('button',{type:'button',onclick:async e=>{
@@ -746,7 +752,7 @@ function recordingsPage(){
   c.append(h('div',{class:'bar'},h('strong',{},x.started_at||fmt(Number(x.created_at))),h('span',{class:'badge'},x.direction==='inbound'?'Entrant':'Sortant'),h('span',{class:'badge'},callStatus[x.call_status]||x.call_status),h('span',{class:'muted'},'Conversation : '+x.talk_duration+' s')),
    h('p',{},x.prospect_id?clientLink(x.prospect_id,x.client||'Dossier n° '+x.prospect_id):h('span',{class:'muted'},'Aucune fiche rattachée'),' · '+x.phone),
    h('p',{class:'muted'},'Poste '+x.extension+(x.user_id?' · '+(names[x.user_id]||x.user_id):' · non associé à un commercial')+' · '+(status[x.state]||x.state)));
-  if(x.state==='ready'){const url=API+'/yeastar/recordings/'+x.id+'/audio';c.append(h('audio',{controls:true,preload:'none',src:url,'aria-label':'Écouter l’appel du '+x.started_at}),h('a',{href:url+'?download=1',download:''},'Télécharger'));}
+  if(x.state==='ready'){const url=API+'/yeastar/recordings/'+x.id+'/audio';c.append(recAudio({controls:true,preload:'none',src:url,'aria-label':'Écouter l’appel du '+x.started_at}),me.role==='admin'?h('a',{href:url+'?download=1',download:''},'Télécharger'):'');}
   if(x.state==='failed')c.append(h('button',{type:'button',onclick:async e=>{e.currentTarget.disabled=true;try{await api('/yeastar/recordings/'+x.id+'/retry',{method:'POST'});reload();}catch(err){message.textContent=err.message;}}},'Réessayer la récupération'));
   if(!x.prospect_id){const input=h('input',{type:'number',min:1,placeholder:'N° du dossier','aria-label':'Identifiant du dossier client'});
    c.append(h('div',{class:'bar'},input,h('button',{type:'button',onclick:async e=>{const id=Number(input.value);if(!Number.isSafeInteger(id)||id<=0){message.textContent='Indiquez un numéro de dossier valide.';return;}
@@ -1459,7 +1465,7 @@ async function detail(id) {
     if(!ready||!audio.isConnected)return;
     audio.replaceChildren(h('small',{class:'muted'},'Dernier audio disponible · '+(ready.started_at||fmt(Number(ready.created_at)))+
       (ready.user_name?' · '+ready.user_name:'')),
-      h('audio',{controls:true,preload:'none',src:API+'/yeastar/recordings/'+ready.id+'/audio','aria-label':'Écouter le dernier enregistrement disponible'}),
+      recAudio({controls:true,preload:'none',src:API+'/yeastar/recordings/'+ready.id+'/audio','aria-label':'Écouter le dernier enregistrement disponible'}),
       ready.can_evaluate?h('button',{type:'button',onclick:()=>qualityEval({id:ready.id},null)},'Noter l’appel'):'');
   }).catch(()=>{});
   const followup=h('section',{class:'card crm-client-followup'},
@@ -5072,7 +5078,7 @@ async function qualityEval(r,grid,done){
  let cur=null;try{const x=await api('/quality/'+r.id);cur=x.evaluation;grid=x.grid;r=Object.assign({},r,x.recording||{});}catch(e){alert(e.message);return;}
  if(!grid)return;
  const old=cur?Object.fromEntries((cur.scores||[]).map((c,i)=>[c.label,c.value])):{};
- const audio=h('audio',{controls:true,preload:'metadata',src:API+'/yeastar/recordings/'+r.id+'/audio','aria-label':'Enregistrement de l’appel'});
+ const audio=recAudio({controls:true,preload:'metadata',src:API+'/yeastar/recordings/'+r.id+'/audio','aria-label':'Enregistrement de l’appel'});
  const speed=h('select',{'aria-label':'Vitesse',onchange:()=>{audio.playbackRate=Number(speed.value);}},['1','1.25','1.5','2'].map(v=>h('option',{value:v},'×'+v)));
  const total=h('p',{class:'crm-q-total'}),msg=h('p',{class:'err',role:'status'});
  const inputs=grid.criteria.map((c,i)=>{const v=old[c.label]??0;
@@ -5099,7 +5105,7 @@ function myEvaluationsPage(focus){
   const avg=Math.round(r.rows.reduce((a,x)=>a+(Number(x.eliminated)?0:Number(x.score)),0)/r.rows.length);msg.replaceChildren('Moyenne de vos '+r.rows.length+' dernières évaluations : ',qBadge(avg,false));
   rows.append(...r.rows.map(x=>{const det=h('details',{class:'crm-q-row crm-q-mine'+(Number(x.read_at)?'':' is-new'),open:String(x.id)===String(focus)},
     h('summary',{},qBadge(Number(x.score),Number(x.eliminated)),' ',(x.direction==='inbound'?'Appel entrant':'Appel sortant')+' du '+(x.started_at||'')+' · '+qWho(x),Number(x.read_at)?'':h('strong',{class:'crm-q-new'},' · nouveau')),
-    h('audio',{controls:true,preload:'none',src:API+'/yeastar/recordings/'+x.recording_id+'/audio'}),
+    recAudio({controls:true,preload:'none',src:API+'/yeastar/recordings/'+x.recording_id+'/audio'}),
     h('ul',{class:'crm-q-detail'},(x.scores||[]).map(c=>h('li',{},c.eliminatory?(c.value?'⛔ '+c.label:''):c.label+' : '+c.value+' / '+c.max)).filter(li=>li.textContent)),
     x.comment?h('p',{class:'crm-q-comment'},x.comment):'',h('small',{class:'muted'},'Évalué par '+(x.evaluator_name||'le service qualité')+' le '+fmt(Number(x.updated_at))),qAckBox(x));
    det.addEventListener('toggle',()=>{if(det.open&&!Number(x.read_at)){x.read_at=1;det.classList.remove('is-new');det.querySelector('.crm-q-new')?.remove();api('/quality/'+x.id+'/read',{method:'POST'}).catch(()=>{});}});
