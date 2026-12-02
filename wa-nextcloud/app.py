@@ -451,13 +451,19 @@ def closed_notice(lang):
 
 
 def closed_notice_language(text, previous=""):
-    if any(char.isalpha() and "\u0600" <= char <= "\u06ff" for char in text):
+    """Langue de la réponse = celle du message du client (consigne du 03/12/2026) : écriture arabe → arabe,
+    lettres latines (français, darija en lettres latines) → français, sans lettres → langue précédente."""
+    arabic = sum(1 for char in text if char.isalpha() and "\u0600" <= char <= "\u06ff")
+    latin = len(re.findall(r"[a-zà-öø-ÿ]", text, re.I))
+    if arabic and arabic >= latin:
         return "ar"
-    if bot_matches_phrase(bot_key(text), ("salam", "salam alikoum", "wach", "wesh", "kayen", "kayan", "kayna", "bch7al", "bchhal", "ch7al", "kifach")):
-        return "ar"
-    if re.search(r"[a-zà-öø-ÿ]", text, re.I):
+    if latin >= 3 or (latin and previous not in ("fr", "ar")):
         return "fr"
+    # « ok », « K200 », un chiffre ou un emoji : la langue de la conversation continue.
     return previous if previous in ("fr", "ar") else "fr"
+
+
+bot_message_lang = closed_notice_language
 
 
 def send_closed_notice(phone, num, uid, value, event, now=None):
@@ -846,8 +852,6 @@ def bot_product_availability(body, previous_lang, config):
     if not matches and "cuxi" not in bot_product_question(question).split():
         return None
     lang = closed_notice_language(body, previous_lang)
-    if previous_lang == "ar" and bot_product_question(question) == "cuxi":
-        lang = "ar"
     if matches and not any(bot_in_stock(row) for row in matches):
         return "price", lang, bot_unavailable_text(matches, lang, config), []
     matches = [row for row in matches if bot_in_stock(row)]
@@ -998,7 +1002,7 @@ def bot_category_catalog_reply(question, config=None):
               "Électroménager": ("de l’électroménager", "الأجهزة الكهرومنزلية"),
               "Meuble": ("des meubles et de l’aménagement", "الأثاث والتجهيز")}
     fr, ar = labels[category]
-    arabic = bot_matches_phrase(question, darija) or bool(re.search(r"[\u0600-\u06ff]", question))
+    arabic = bot_message_lang(question) == "ar"
     # Motos : modèles EN STOCK du catalogue publié (famille « Motos »), sans les variantes « + CAISSE » / « OPTION ».
     models = []
     if category == "Motos":
@@ -1185,7 +1189,7 @@ def bot_step(state, choice, body, config=None):
         return special
     if not choice and (not state or state[0] in ("language", "product", "price", "faq", "waiting_agent", "resumed")):
         key = bot_key(body)
-        catalogue = (bot_family_reply(key, state[1] if state and state[1] else ("ar" if re.search(r"[\u0600-\u06ff]", body) else "fr"), config)
+        catalogue = (bot_family_reply(key, bot_message_lang(body, state[1] if state else ""), config)
                      or bot_product_availability(body, state[1] if state else "", config) or bot_category_catalog_reply(key, config)
                      or bot_brand_reply(key, state[1] if state and state[1] else "", config))
         if catalogue:
@@ -1195,7 +1199,7 @@ def bot_step(state, choice, body, config=None):
     if state is None or state[0] == "language":
         lang = {"fr": "fr", "français": "fr", "ar": "ar", "العربية": "ar", "عربي": "ar"}.get(choice or body)
         if not lang:
-            detected = "ar" if re.search(r"[\u0600-\u06ff]", body) else "fr"
+            detected = bot_message_lang(body)
             quote = bot_listing_answer(config, body, detected)
             if quote:
                 return ("faq" if quote[1] else "price"), detected, quote[0], []
@@ -1357,11 +1361,14 @@ def bot_classify_intent(phrase):
 
 
 def bot_learned_reply(state, choice, body, config):
+    # La réponse suit la langue du message reçu ; un bouton garde la langue de la conversation.
+    if state and not choice:
+        state = (state[0], bot_message_lang(body, state[1]))
     normalized = bot_key(body)
     local_intent = next((key for key, terms in BOT_DARIJA.items() if bot_matches_phrase(normalized, terms)), None)
     # A delivery or financing question can come while the bot is still waiting for a model.
     if not choice and state and state[0] == "price" and local_intent in {"delivery","duration","dossier","eligibility"}:
-        lang = "ar"
+        lang = bot_message_lang(body, state[1])
         next_step, answer = bot_service_reply(BOT_INTENTS[local_intent], lang, config)
         if next_step == "dossier":
             return bot_dossier_step(lang, choice, body, answer, config), None
@@ -1403,7 +1410,7 @@ def bot_learned_reply(state, choice, body, config):
         intent = bot_classify_intent(phrase)
     if intent in BOT_INTENTS:
         arabic = bool(re.search(r"[\u0600-\u06ff]", body))
-        lang = "ar" if arabic or local_intent == intent else state[1] if state and state[1] else "fr"
+        lang = bot_message_lang(body, state[1] if state else "")
         canonical = BOT_INTENTS[intent]
         if intent == "price":
             quote = bot_listing_answer(config, canonical + " " + body, lang)

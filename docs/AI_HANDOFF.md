@@ -703,6 +703,10 @@ Le montant à 60 mois est en gras dans le catalogue, les produits ajoutés à la
 
 Le droit « Archiver et réactiver des fiches » apparaît dans Administration → Droits des profils. Il commande les archives et les actions sur une fiche ou une sélection. Le serveur vérifie le droit et conserve le périmètre de chaque utilisateur. Par défaut, les administrateurs et superviseurs le conservent et les profils personnalisés héritent du modèle. Les administrateurs gardent ce droit. La suite Nextcloud nécessite PHP, absent du workspace.
 
+## wa-nextcloud · Langue de réponse = langue du message du client
+
+Consigne de l'utilisateur (03/12/2026) : le robot répond en français si le client écrit en français, en arabe s'il écrit en arabe. `closed_notice_language` / `bot_message_lang(text, previous)` : plus de lettres arabes que latines → arabe ; au moins 3 lettres latines → français (la darija en lettres latines, « wach kayen », reçoit donc une réponse en français) ; message très court (« ok », « K200 »), chiffres ou emoji → langue en cours. Appliqué au début de `bot_learned_reply` (la langue de l'étape suit chaque message, un bouton garde la langue de la conversation), au premier message, aux listes de produits, aux réponses apprises et au message hors horaires. Tests : `tests/wa-bot.py`.
+
 ## wa-nextcloud + Call CRM 0.58.90 · Le robot apprend (validation humaine)
 
 - Collecte des formulations non comprises activée en production (`DARIJA_COLLECT_ENABLED=1` dans /home/csmtak11/wa-nextcloud/.env, 03/12/2026) : elles arrivent dans Améliorer le chatbot → Formulations.
