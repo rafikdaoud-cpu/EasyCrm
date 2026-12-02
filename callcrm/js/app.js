@@ -14,7 +14,8 @@ function applyStatuses() {
   KINDS = {nouveaux: {t:'À traiter', status:'nouveau', asc:1}};
   TABS = [['nouveaux', 'À traiter']];
   if (act.some(x => x.callback)) { KINDS.rappels = {t:'À rappeler', rappels:1}; TABS.push(['rappels', 'À rappeler']); }
-  act.filter(x => !x.callback).forEach(x => { KINDS['st_' + x.key] = {t:x.label, status:x.key}; TABS.push(['st_' + x.key, x.label]); });
+  // Un onglet par statut coché « Onglet dans Dossiers clients » (par défaut : sans date de rappel), mêmes filtres et tri que les autres.
+  act.filter(x => x.tab ?? !x.callback).forEach(x => { KINDS['st_' + x.key] = {t:x.label, status:x.key}; TABS.push(['st_' + x.key, x.label]); });
   KINDS.tous = {t:'Tous les prospects', all:1};
   KINDS.archives = {t:'Dossiers archivés', all:1, archived:true};
 }
@@ -2825,9 +2826,11 @@ function statusesEditor() {
       const nt = nw ? '' : h('label', {style:'white-space:nowrap'}, h('input', {type:'checkbox', checked: f.note, onchange: e => { f.note = e.target.checked; }}), ' Note obligatoire');
       const rs = nw ? '' : h('label', {style:'white-space:nowrap'}, h('input', {type:'checkbox', checked: f.reason, onchange: e => { f.reason = e.target.checked; }}), ' Motif obligatoire');
       const ac = nw ? '' : h('label', {style:'white-space:nowrap'}, h('input', {type:'checkbox', checked: f.active, onchange: e => { f.active = e.target.checked; }}), ' Actif');
+      const tb = nw ? '' : h('label', {style:'white-space:nowrap', title:'Le statut a son propre onglet dans Dossiers clients (sinon, avec une date de rappel, il est dans « À rappeler »)'},
+        h('input', {type:'checkbox', checked: f.tab ?? !f.callback, onchange: e => { f.tab = e.target.checked; }}), ' Onglet dans Dossiers clients');
       const mv = d => () => { const j = i + d; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; draw(); };
       const del = f.builtin ? '' : h('button', {title:'Supprimer', onclick: () => { if (confirm('Supprimer la réponse « ' + f.label + ' » ?')) { list.splice(i, 1); draw(); } }}, '🗑');
-      return h('div', {style:'border-top:1px solid var(--color-border);padding:8px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center'}, col, lab, cb, nt, rs, ac,
+      return h('div', {style:'border-top:1px solid var(--color-border);padding:8px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center'}, col, lab, cb, nt, rs, ac, tb,
         h('button', {onclick: mv(-1)}, '↑'), h('button', {onclick: mv(1)}, '↓'), del, !nw ? h('label',{style:'width:100%'},'Motifs de cette réponse (un par ligne)',h('textarea',{rows:3,style:'width:100%',oninput:e=>{f.reason_options=e.target.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);}},(f.reason_options||[]).join('\n'))) : '', nw ? h('span', {class:'muted'}, 'Statut initial (pas une réponse d’appel).') : '');
     }));
   };

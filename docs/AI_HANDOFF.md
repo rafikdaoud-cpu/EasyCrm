@@ -703,6 +703,10 @@ Le montant à 60 mois est en gras dans le catalogue, les produits ajoutés à la
 
 Le droit « Archiver et réactiver des fiches » apparaît dans Administration → Droits des profils. Il commande les archives et les actions sur une fiche ou une sélection. Le serveur vérifie le droit et conserve le périmètre de chaque utilisateur. Par défaut, les administrateurs et superviseurs le conservent et les profils personnalisés héritent du modèle. Les administrateurs gardent ce droit. La suite Nextcloud nécessite PHP, absent du workspace.
 
+## Call CRM 0.58.94 · Onglets Intéressé et Qualifié dans Dossiers clients
+
+Chaque statut a une option « Onglet dans Dossiers clients » (`tab`, Administration → Statuts) : par défaut cochée pour les statuts sans date de rappel (comportement antérieur), décochée pour ceux avec date de rappel, qui restent dans « À rappeler ». Un statut avec date de rappel peut avoir son propre onglet en plus (production, 03/12/2026 : Intéressé). Les onglets `st_<clé>` utilisent le même écran, les mêmes filtres et le même tri que les autres. Test : `tests/statuses-tab.php`.
+
 ## Call CRM 0.58.93 · Enquête de satisfaction WhatsApp
 
 - Migration 1034 : table `callcrm_wa_survey` (conv_id, agent_uid, lang, questions, step, answers JSON, score = moyenne × 100, state pending / done / abandoned, sent_at, updated_at).

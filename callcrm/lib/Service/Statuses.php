@@ -64,8 +64,10 @@ class Statuses {
 					'note' => !empty($f['note']), 'reason' => !empty($f['reason']), 'active' => !array_key_exists('active', $f) || !empty($f['active']), 'builtin' => false, 'result' => true, 'reason_options'=>self::reasonOptions($k,$f)];
 			} else { continue; }
 			$seen[$k] = true;
+			// Onglet propre dans Dossiers clients : réglable ; par défaut les statuts sans date de rappel (les autres vont dans « À rappeler »).
+			$out[array_key_last($out)]['tab'] = array_key_exists('tab', $f) ? !empty($f['tab']) : !$out[array_key_last($out)]['callback'];
 		}
-		foreach (array_keys(self::BUILTIN) as $k) { if (!isset($seen[$k])) { $out[] = self::builtin($k, []); } }
+		foreach (array_keys(self::BUILTIN) as $k) { if (!isset($seen[$k])) { $b = self::builtin($k, []); $out[] = $b + ['tab' => !$b['callback']]; } }
 		return $out;
 	}
 	private static function builtin(string $k, array $f): array {
@@ -104,6 +106,7 @@ class Statuses {
 				$clean[] = ['key' => $k, 'label' => $label, 'color' => $color, 'callback' => !empty($f['callback']), 'note' => !empty($f['note']), 'reason' => !empty($f['reason']), 'active' => !empty($f['active'])];
 			}
 			$clean[array_key_last($clean)]['reason_options']=self::reasonOptions($k,$f);
+			$clean[array_key_last($clean)]['tab'] = array_key_exists('tab', $f) ? !empty($f['tab']) : empty($f['callback']);
 			if (!empty($f['reason']) && !$clean[array_key_last($clean)]['reason_options']) throw new \InvalidArgumentException('Ajoutez au moins un motif pour « '.$label.' ».');
 			$seen[$k] = true;
 		}
