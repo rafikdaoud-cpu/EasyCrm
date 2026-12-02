@@ -34,12 +34,31 @@ class Quality {
 		]];
 	}
 
-	public function grid(): array {
-		$v = json_decode($this->config->getAppValue('callcrm', 'quality_grid', ''), true);
-		return is_array($v) && !empty($v['criteria']) ? $v : self::defaultGrid();
+	/** Grille des conversations WhatsApp (écrit) : modifiable comme celle des appels. */
+	public static function defaultGridWa(): array {
+		$c = fn(string $label, int $max = 2) => ['label' => $label, 'max' => $max, 'eliminatory' => false];
+		return ['criteria' => [
+			$c('Délai de réponse (rapide pendant les heures d’ouverture)'),
+			$c('Politesse et vouvoiement'),
+			$c('Exactitude des informations (mensualité, pièces, conditions)'),
+			$c('Réponse complète à la question du client'),
+			$c('Qualification du besoin (produit, wilaya, situation professionnelle)'),
+			$c('Clarté et orthographe (français ou arabe)', 1),
+			$c('Relance et prochaine étape (rappel, pièces, rendez-vous)'),
+			['label' => 'Fausse information donnée au client', 'max' => 0, 'eliminatory' => true],
+			['label' => 'Comportement impoli ou agressif', 'max' => 0, 'eliminatory' => true],
+			['label' => 'Données personnelles d’un autre client communiquées', 'max' => 0, 'eliminatory' => true],
+		]];
 	}
 
-	public function saveGrid(array $in): array {
+	private static function gridKey(string $kind): string { return $kind === 'wa' ? 'quality_grid_wa' : 'quality_grid'; }
+
+	public function grid(string $kind = 'call'): array {
+		$v = json_decode($this->config->getAppValue('callcrm', self::gridKey($kind), ''), true);
+		return is_array($v) && !empty($v['criteria']) ? $v : ($kind === 'wa' ? self::defaultGridWa() : self::defaultGrid());
+	}
+
+	public function saveGrid(array $in, string $kind = 'call'): array {
 		$out = [];
 		foreach (array_slice((array)($in['criteria'] ?? []), 0, self::MAX_CRITERIA) as $c) {
 			if (!is_array($c)) continue;
@@ -50,7 +69,7 @@ class Quality {
 		}
 		if (!array_filter($out, fn($c) => !$c['eliminatory'])) throw new \InvalidArgumentException('La grille doit contenir au moins un critère noté.');
 		$v = ['criteria' => $out];
-		$this->config->setAppValue('callcrm', 'quality_grid', json_encode($v, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+		$this->config->setAppValue('callcrm', self::gridKey($kind), json_encode($v, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
 		return $v;
 	}
 
@@ -62,7 +81,7 @@ class Quality {
 			->selectAlias('p.assigned_to','dossier_owner')->selectAlias('q.id', 'eval_id')->selectAlias('q.updated_at', 'evaluated_at')
 			->from('callcrm_pbx_recordings', 'r')
 			->leftJoin('r', 'callcrm_prospects', 'p', $q->expr()->eq('p.id', 'r.prospect_id'))
-			->leftJoin('r', 'callcrm_quality', 'q', $q->expr()->eq('q.recording_id', 'r.id'))
+			->leftJoin('r', 'callcrm_quality', 'q', $q->expr()->andX($q->expr()->eq('q.recording_id', 'r.id'), $q->expr()->eq('q.kind', $q->createNamedParameter('call'))))
 			->where($q->expr()->eq('r.state', $q->createNamedParameter('ready')))
 			->andWhere($q->expr()->neq('r.user_id', $q->createNamedParameter('')));
 		TeamScope::actors($q,'r.user_id');
@@ -104,7 +123,8 @@ class Quality {
 
 	public function forRecording(int $rid): ?array {
 		$q = $this->db->getQueryBuilder();
-		$r = $q->select('*')->from('callcrm_quality')->where($q->expr()->eq('recording_id', $q->createNamedParameter($rid, IQueryBuilder::PARAM_INT)))->executeQuery()->fetch();
+		$r = $q->select('*')->from('callcrm_quality')->where($q->expr()->eq('recording_id', $q->createNamedParameter($rid, IQueryBuilder::PARAM_INT)))
+			->andWhere($q->expr()->eq('kind', $q->createNamedParameter('call')))->executeQuery()->fetch();
 		return $r ? self::decode($r) : null;
 	}
 
@@ -123,14 +143,7 @@ class Quality {
 	public function evaluate(int $rid, string $evaluator, array $values, string $comment, ?string $internal = null): array {
 		$rec = $this->recording($rid);
 		if (!$rec || $rec['state'] !== 'ready' || (string)$rec['user_id'] === '') throw new \InvalidArgumentException('Enregistrement introuvable ou sans commercial.');
-		$scores = []; $total = 0; $max = 0; $elim = false;
-		foreach ($this->grid()['criteria'] as $i => $c) {
-			$v = (int)($values[$i] ?? $values[(string)$i] ?? 0);
-			if ($c['eliminatory']) { $v = $v ? 1 : 0; $elim = $elim || $v === 1; }
-			else { $v = max(0, min((int)$c['max'], $v)); $total += $v; $max += (int)$c['max']; }
-			$scores[] = $c + ['value' => $v];
-		}
-		$score = $elim || !$max ? 0 : (int)round(100 * $total / $max);
+		[$scores, $score, $elim] = self::score($this->grid()['criteria'], $values);
 		$now = time(); $old = $this->forRecording($rid);
 		$row = ['agent_uid' => (string)$rec['user_id'], 'evaluator_uid' => $evaluator, 'scores' => json_encode($scores, JSON_UNESCAPED_UNICODE),
 			'score' => $score, 'eliminated' => $elim ? 1 : 0, 'comment' => mb_substr(trim($comment), 0, 4000), 'updated_at' => $now, 'read_at' => 0,
@@ -151,12 +164,130 @@ class Quality {
 		return $this->find($id);
 	}
 
+	/** Points par critère, note sur 100 (0 si un critère éliminatoire est relevé). */
+	public static function score(array $criteria, array $values): array {
+		$scores = []; $total = 0; $max = 0; $elim = false;
+		foreach ($criteria as $i => $c) {
+			$v = (int)($values[$i] ?? $values[(string)$i] ?? 0);
+			if ($c['eliminatory']) { $v = $v ? 1 : 0; $elim = $elim || $v === 1; }
+			else { $v = max(0, min((int)$c['max'], $v)); $total += $v; $max += (int)$c['max']; }
+			$scores[] = $c + ['value' => $v];
+		}
+		return [$scores, $elim || !$max ? 0 : (int)round(100 * $total / $max), $elim];
+	}
+
+	// ---------- Conversations WhatsApp ----------
+
+	/** Conversations où un commercial a écrit pendant la période (7 derniers jours par défaut), avec l'évaluation éventuelle. */
+	public function waItems(array $f, int $offset, int $now): array {
+		$from = ($f['from'] ?? '') !== '' ? strtotime($f['from'] . ' 00:00:00') : $now - 7 * 86400;
+		$to = ($f['to'] ?? '') !== '' ? strtotime($f['to'] . ' 23:59:59') : $now;
+		$args = [$from, $to]; $where = '';
+		if (($f['agent'] ?? '') !== '') { $where = ' AND m.user_id = ?'; $args[] = $f['agent']; }
+		$rows = $this->db->executeQuery('SELECT m.conv_id, m.user_id, COUNT(*) AS messages, MIN(m.created_at) AS first_at, MAX(m.created_at) AS last_at,
+				c.name, c.phone, c.prospect_id, p.firstname, p.lastname, p.assigned_to AS dossier_owner
+			FROM `*PREFIX*callcrm_wa_msg` m JOIN `*PREFIX*callcrm_wa_conv` c ON c.id = m.conv_id
+			LEFT JOIN `*PREFIX*callcrm_prospects` p ON p.id = c.prospect_id
+			WHERE m.direction = \'out\' AND m.user_id IS NOT NULL AND m.user_id NOT IN (\'\', \'auto\') AND m.created_at BETWEEN ? AND ?' . $where . '
+			GROUP BY m.conv_id, m.user_id, c.name, c.phone, c.prospect_id, p.firstname, p.lastname, p.assigned_to ORDER BY last_at DESC LIMIT 2000', $args)->fetchAll();
+		$out = [];
+		foreach ($rows as $r) {
+			if (!TeamScope::canTarget((string)$r['user_id'])) continue;
+			$e = $this->waEvaluation((int)$r['conv_id'], (string)$r['user_id'], (int)$r['first_at']);
+			if (($f['state'] ?? '') === 'todo' && $e) continue;
+			if (($f['state'] ?? '') === 'done' && !$e) continue;
+			$out[] = $r + ['eval_id' => $e['id'] ?? null, 'score' => $e['score'] ?? null, 'eliminated' => $e['eliminated'] ?? null, 'ack' => $e['ack'] ?? null,
+				'evaluator_uid' => $e['evaluator_uid'] ?? null, 'period_from' => $from, 'period_to' => $to];
+		}
+		return ['rows' => array_slice($out, $offset, 50), 'has_more' => count($out) > $offset + 50];
+	}
+
+	/** Tirage au hasard : jusqu'à $n conversations non évaluées par commercial, parmi les 7 derniers jours. */
+	public function waSample(int $n, int $now): array {
+		$n = max(1, min(20, $n)); $rows = []; $pool = [];
+		foreach ($this->waAll(['state' => 'todo'], $now) as $r) $pool[$r['user_id']][] = $r;
+		foreach ($pool as $list) { shuffle($list); $rows = array_merge($rows, array_slice($list, 0, $n)); }
+		return ['rows' => $rows, 'has_more' => false];
+	}
+
+	private function waAll(array $f, int $now): array {
+		$rows = []; $offset = 0;
+		do { $page = $this->waItems($f, $offset, $now); $rows = array_merge($rows, $page['rows']); $offset += 50; } while ($page['has_more'] && $offset < 2000);
+		return $rows;
+	}
+
+	/** Évaluation WhatsApp d'un commercial dans une conversation, dont la période couvre ou suit $since. */
+	public function waEvaluation(int $conv, string $agent, int $since): ?array {
+		$r = $this->db->executeQuery('SELECT * FROM `*PREFIX*callcrm_quality` WHERE kind = \'wa\' AND conv_id = ? AND agent_uid = ? AND period_to >= ? ORDER BY id DESC LIMIT 1',
+			[$conv, $agent, $since])->fetch();
+		return $r ? self::decode($r) : null;
+	}
+
+	/** Messages de la conversation pendant la période (et la veille, pour le contexte), au plus 300. */
+	public function waMessages(int $conv, int $from, int $to): array {
+		return $this->db->executeQuery('SELECT id, direction, type, body, user_id, created_at FROM `*PREFIX*callcrm_wa_msg` WHERE conv_id = ? AND created_at BETWEEN ? AND ?
+			ORDER BY created_at, id LIMIT 300', [$conv, $from - 86400, $to])->fetchAll();
+	}
+
+	public function waConversation(int $conv): ?array {
+		return $this->db->executeQuery('SELECT c.id, c.name, c.phone, c.prospect_id, p.firstname, p.lastname, p.assigned_to AS dossier_owner FROM `*PREFIX*callcrm_wa_conv` c
+			LEFT JOIN `*PREFIX*callcrm_prospects` p ON p.id = c.prospect_id WHERE c.id = ?', [$conv])->fetch() ?: null;
+	}
+
+	/** Note les messages d'un commercial dans une conversation sur une période ; $id = évaluation à revoir. */
+	public function evaluateWa(int $conv, string $agent, int $from, int $to, string $evaluator, array $values, string $comment, ?string $internal, int $id = 0): array {
+		if (!$this->waConversation($conv) || $agent === '' || $from <= 0 || $to < $from) throw new \InvalidArgumentException('Conversation ou période invalide.');
+		[$scores, $score, $elim] = self::score($this->grid('wa')['criteria'], $values);
+		$now = time(); $old = $id ? $this->find($id) : $this->waEvaluation($conv, $agent, $from);
+		if ($old && (($old['kind'] ?? '') !== 'wa' || (int)$old['conv_id'] !== $conv)) throw new \InvalidArgumentException('Évaluation introuvable.');
+		$row = ['agent_uid' => $agent, 'evaluator_uid' => $evaluator, 'scores' => json_encode($scores, JSON_UNESCAPED_UNICODE), 'score' => $score,
+			'eliminated' => $elim ? 1 : 0, 'comment' => mb_substr(trim($comment), 0, 4000), 'updated_at' => $now, 'read_at' => 0, 'ack' => 0, 'ack_comment' => '', 'ack_at' => 0];
+		if ($internal !== null) $row['internal_comment'] = mb_substr(trim($internal), 0, 4000);
+		$q = $this->db->getQueryBuilder();
+		if ($old) {
+			$q->update('callcrm_quality');
+			foreach ($row as $k => $v) $q->set($k, $q->createNamedParameter($v));
+			$q->where($q->expr()->eq('id', $q->createNamedParameter((int)$old['id'], IQueryBuilder::PARAM_INT)))->executeStatement();
+			return $this->find((int)$old['id']);
+		}
+		$q->insert('callcrm_quality');
+		foreach ($row + ['kind' => 'wa', 'recording_id' => 0, 'conv_id' => $conv, 'period_from' => $from, 'period_to' => $to, 'created_at' => $now] as $k => $v)
+			$q->setValue($k, $q->createNamedParameter($v));
+		$q->executeStatement();
+		return $this->find((int)$q->getLastInsertId());
+	}
+
+	// ---------- Objectifs d'évaluation ----------
+
+	/** Objectifs par commercial et par semaine (du dimanche au samedi) : appels et conversations WhatsApp. */
+	public function targets(): array {
+		$v = json_decode($this->config->getAppValue('callcrm', 'quality_targets', ''), true);
+		return ['call' => max(0, min(50, (int)($v['call'] ?? 2))), 'wa' => max(0, min(50, (int)($v['wa'] ?? 2)))];
+	}
+
+	public function saveTargets(int $call, int $wa): array {
+		$v = ['call' => max(0, min(50, $call)), 'wa' => max(0, min(50, $wa))];
+		$this->config->setAppValue('callcrm', 'quality_targets', json_encode($v));
+		return $v;
+	}
+
+	/** Évaluations faites depuis $since, par commercial et par type. */
+	public function doneSince(int $since): array {
+		$out = [];
+		foreach ($this->db->executeQuery('SELECT agent_uid, kind, COUNT(*) AS n FROM `*PREFIX*callcrm_quality` WHERE created_at >= ? GROUP BY agent_uid, kind', [$since])->fetchAll() as $r) {
+			$out[(string)$r['agent_uid']][(string)$r['kind']] = (int)$r['n'];
+		}
+		return $out;
+	}
+
 	/** Évaluations d'un commercial (les plus récentes d'abord), avec l'appel concerné. */
 	public function mine(string $uid, int $offset): array {
 		$q = $this->db->getQueryBuilder();
 		$rows = $q->select('q.id', 'q.recording_id', 'q.score', 'q.eliminated', 'q.comment', 'q.scores', 'q.updated_at', 'q.read_at', 'q.evaluator_uid', 'q.ack', 'q.ack_comment', 'q.ack_at',
-				'r.phone', 'r.direction', 'r.started_at', 'r.talk_duration', 'p.firstname', 'p.lastname')
-			->from('callcrm_quality', 'q')->innerJoin('q', 'callcrm_pbx_recordings', 'r', $q->expr()->eq('r.id', 'q.recording_id'))
+				'q.kind', 'q.conv_id', 'q.period_from', 'q.period_to', 'r.phone', 'r.direction', 'r.started_at', 'r.talk_duration', 'p.firstname', 'p.lastname')
+			->selectAlias('c.name', 'wa_name')->selectAlias('c.phone', 'wa_phone')
+			->from('callcrm_quality', 'q')->leftJoin('q', 'callcrm_pbx_recordings', 'r', $q->expr()->eq('r.id', 'q.recording_id'))
+			->leftJoin('q', 'callcrm_wa_conv', 'c', $q->expr()->eq('c.id', 'q.conv_id'))
 			->leftJoin('r', 'callcrm_prospects', 'p', $q->expr()->eq('p.id', 'r.prospect_id'))
 			->where($q->expr()->eq('q.agent_uid', $q->createNamedParameter($uid)))
 			->orderBy('q.updated_at', 'DESC')->setFirstResult(max(0, $offset))->setMaxResults(51)->executeQuery()->fetchAll();
@@ -190,7 +321,7 @@ class Quality {
 	 */
 	public function report(int $from, int $until, array $filters, bool $internal): array {
 		$q = $this->db->getQueryBuilder();
-		$q->select('q.id','q.recording_id','q.agent_uid','q.evaluator_uid','q.score','q.eliminated','q.scores','q.ack','q.updated_at','q.comment')
+		$q->select('q.id','q.recording_id','q.agent_uid','q.evaluator_uid','q.score','q.eliminated','q.scores','q.ack','q.updated_at','q.comment','q.kind','q.conv_id')
 			->selectAlias('r.user_id','recording_agent')->selectAlias('p.id','prospect_id')->selectAlias('p.lastname','lastname')->selectAlias('p.firstname','firstname')
 			->selectAlias('p.c5','wilaya')->selectAlias('p.c2','product')->selectAlias('p.assigned_to','dossier_owner')
 			->from('callcrm_quality','q')->leftJoin('q','callcrm_pbx_recordings','r',$q->expr()->eq('q.recording_id','r.id'))
@@ -202,6 +333,7 @@ class Quality {
 		foreach (['agent'=>'q.agent_uid','evaluator'=>'q.evaluator_uid'] as $key=>$column) {
 			if ($filters[$key]!=='') $q->andWhere($q->expr()->eq($column,$q->createNamedParameter($filters[$key])));
 		}
+		if (in_array($filters['kind'] ?? '', ['call', 'wa'], true)) $q->andWhere($q->expr()->eq('q.kind', $q->createNamedParameter($filters['kind'])));
 		if ($filters['members'] !== null) {
 			if (!$filters['members']) return [];
 			$q->andWhere($q->expr()->in('q.agent_uid',$q->createNamedParameter($filters['members'],IQueryBuilder::PARAM_STR_ARRAY)));

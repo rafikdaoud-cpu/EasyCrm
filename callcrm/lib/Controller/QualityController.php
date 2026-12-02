@@ -2,7 +2,7 @@
 namespace OCA\CallCrm\Controller;
 
 use OCA\CallCrm\AppInfo\Application;
-use OCA\CallCrm\Service\{Access, ClientNotify, Prefs, Quality, Statuses, Store, TeamScope};
+use OCA\CallCrm\Service\{Access, ClientNotify, MissedCalls, Prefs, Quality, Statuses, Store, TeamScope, WaResponse};
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -139,15 +139,121 @@ class QualityController extends Controller {
 	#[NoAdminRequired]
 	public function grid(): JSONResponse {
 		if (!$this->access->can('quality') && !$this->access->can('quality_grid')) return $this->deny();
-		return new JSONResponse($this->quality->grid());
+		return new JSONResponse($this->quality->grid($this->kind()));
+	}
+
+	private function kind(): string { return $this->request->getParam('kind', '') === 'wa' ? 'wa' : 'call'; }
+
+	private function agents(): array {
+		$agents = [];
+		foreach ($this->groups->get(Access::groups()['commercial'])?->getUsers() ?? [] as $u) {
+			if (TeamScope::canTarget($u->getUID())) $agents[] = ['uid' => $u->getUID(), 'name' => $u->getDisplayName()];
+		}
+		usort($agents, fn($a, $b) => strcmp($a['name'], $b['name']));
+		return $agents;
+	}
+
+	/** Conversations WhatsApp à évaluer (ou tirage au hasard). */
+	#[NoAdminRequired]
+	public function waList(): JSONResponse {
+		if (!$this->access->can('quality')) return $this->deny();
+		$p = fn($k) => trim((string)$this->request->getParam($k, ''));
+		$day = fn($k) => preg_match('/^\d{4}-\d{2}-\d{2}$/', $p($k)) ? $p($k) : '';
+		$sample = (int)$p('sample');
+		$r = $sample > 0 ? $this->quality->waSample($sample, time()) : $this->quality->waItems(['agent' => $p('agent'), 'from' => $day('from'), 'to' => $day('to'),
+			'state' => in_array($p('state'), ['todo', 'done'], true) ? $p('state') : ''], max(0, (int)$p('offset')), time());
+		foreach ($r['rows'] as &$row) {
+			if (!TeamScope::canSee($row['dossier_owner'] ?? null)) { $row['prospect_id'] = null; unset($row['firstname'], $row['lastname']); }
+			if ($this->access->can('mask')) $row['phone'] = '';
+			if (!$this->access->can('quality_scope')) unset($row['score'], $row['eliminated'], $row['evaluator_uid'], $row['ack']);
+			unset($row['dossier_owner']);
+		}
+		unset($row);
+		$r['rows'] = $this->names($r['rows'], ['user_id' => 'agent_name', 'evaluator_uid' => 'evaluator_name']);
+		return new JSONResponse($r + ['agents' => $this->agents(), 'grid' => $this->quality->grid('wa')]);
+	}
+
+	/** Messages d'une conversation sur la période, avec l'évaluation existante du commercial. */
+	#[NoAdminRequired]
+	public function waShow(int $conv): JSONResponse {
+		if (!$this->access->can('quality')) return $this->deny();
+		$agent = (string)$this->request->getParam('agent', ''); $from = (int)$this->request->getParam('from', 0); $to = (int)$this->request->getParam('to', 0);
+		$c = $this->quality->waConversation($conv);
+		if (!$c || $agent === '' || !TeamScope::canTarget($agent) || $from <= 0 || $to < $from) return $this->deny();
+		$id = (int)$this->request->getParam('id', 0);
+		$e = $id ? $this->quality->find($id) : $this->quality->waEvaluation($conv, $agent, $from);
+		if ($e && (($e['kind'] ?? '') !== 'wa' || (int)$e['conv_id'] !== $conv)) $e = null;
+		if ($e && !$this->access->can('quality_scope')) return $this->deny();
+		if ($e) { $from = (int)$e['period_from']; $to = (int)$e['period_to']; }
+		if (!TeamScope::canSee($c['dossier_owner'] ?? null)) { $c['prospect_id'] = null; unset($c['firstname'], $c['lastname']); }
+		if ($this->access->can('mask')) $c['phone'] = '';
+		unset($c['dossier_owner']);
+		$messages = $this->names($this->quality->waMessages($conv, $from, $to), ['user_id' => 'author_name']);
+		return new JSONResponse(['conversation' => $c, 'messages' => $messages, 'from' => $from, 'to' => $to, 'agent' => $agent,
+			'agent_name' => $this->users->getDisplayName($agent) ?: $agent, 'evaluation' => $this->disclose($e, $this->access->can('quality_internal')), 'grid' => $this->quality->grid('wa')]);
+	}
+
+	#[NoAdminRequired]
+	public function waEvaluate(int $conv): JSONResponse {
+		if (!$this->access->can('quality')) return $this->deny();
+		$agent = (string)$this->request->getParam('agent', '');
+		if ($agent === '' || !TeamScope::canTarget($agent)) return $this->deny();
+		$id = (int)$this->request->getParam('id', 0);
+		if (($id || $this->quality->waEvaluation($conv, $agent, (int)$this->request->getParam('from', 0))) && !$this->access->can('quality_scope')) return $this->deny();
+		$internal = $this->access->can('quality_internal') ? (string)$this->request->getParam('internal_comment', '') : null;
+		$values = $this->request->getParam('values', []);
+		try {
+			$e = $this->quality->evaluateWa($conv, $agent, (int)$this->request->getParam('from', 0), (int)$this->request->getParam('to', 0), $this->access->uid(),
+				is_array($values) ? $values : [], (string)$this->request->getParam('comment', ''), $internal, $id);
+		} catch (\InvalidArgumentException $x) { return new JSONResponse(['error' => $x->getMessage()], 400); }
+		ClientNotify::send((string)$e['agent_uid'], 'quality_eval', 'quality', (string)$e['id'], []);
+		$this->store->audit($this->access->uid(), 'quality_eval', null, 'WhatsApp · conversation ' . $conv . ' · ' . $agent . ' · ' . (int)$e['score'] . '/100');
+		return new JSONResponse(['evaluation' => $this->disclose($e, $this->access->can('quality_internal'))]);
+	}
+
+	/** Objectifs d'évaluation de la semaine (dimanche → samedi) : fait / à faire par commercial. */
+	#[NoAdminRequired]
+	public function targets(): JSONResponse {
+		if (!$this->access->can('quality') && !$this->access->can('quality_scope')) return $this->deny();
+		$zone = new \DateTimeZone('Africa/Algiers'); $today = new \DateTimeImmutable('today', $zone);
+		$start = $today->modify('-' . (int)$today->format('w') . ' days');
+		$targets = $this->quality->targets(); $done = $this->quality->doneSince($start->getTimestamp());
+		$rows = array_map(fn($a) => $a + ['call' => $done[$a['uid']]['call'] ?? 0, 'wa' => $done[$a['uid']]['wa'] ?? 0], $this->agents());
+		return new JSONResponse(['targets' => $targets, 'week_start' => $start->format('Y-m-d'), 'rows' => $rows, 'can_edit' => $this->access->can('quality_grid')]);
+	}
+
+	#[NoAdminRequired]
+	public function saveTargets(): JSONResponse {
+		if (!$this->access->can('quality_grid')) return $this->deny();
+		$t = $this->quality->saveTargets((int)$this->request->getParam('call', 2), (int)$this->request->getParam('wa', 2));
+		$this->store->audit($this->access->uid(), 'quality_targets', null, $t['call'] . ' appel(s) et ' . $t['wa'] . ' conversation(s) par commercial et par semaine');
+		return new JSONResponse(['targets' => $t]);
+	}
+
+	/** Délais de réponse WhatsApp par commercial, clients en attente, appels manqués non rappelés. */
+	#[NoAdminRequired]
+	public function response(): JSONResponse {
+		if (!$this->access->can('quality_scope')) return $this->deny();
+		$now = time(); $r = \OCP\Server::get(WaResponse::class)->report($now);
+		$missed = \OCP\Server::get(MissedCalls::class);
+		$rows = [];
+		foreach ($this->agents() as $a) {
+			$m = $missed->stats($now - 7 * 86400, $a['uid']);
+			$rows[] = $a + ($r['agents'][$a['uid']] ?? ['current' => ['replies' => 0], 'previous' => ['replies' => 0]])
+				+ ['waiting' => count(array_filter($r['waiting'], fn($w) => $w['owner'] === $a['uid'])), 'missed' => $m['missed'], 'missed_open' => $m['open']];
+		}
+		$waiting = array_values(array_filter($r['waiting'], fn($w) => $w['owner'] === '' || TeamScope::canTarget($w['owner'])));
+		if ($this->access->can('mask')) foreach ($waiting as &$w) $w['phone'] = '';
+		unset($w);
+		return new JSONResponse(['rows' => $rows, 'waiting' => $this->names($waiting, ['owner' => 'owner_name']), 'alert_after' => WaResponse::WAIT_ALERT]);
 	}
 
 	#[NoAdminRequired]
 	public function saveGrid(): JSONResponse {
 		if (!$this->access->can('quality_grid')) return $this->deny();
-		try { $g = $this->quality->saveGrid(['criteria' => $this->request->getParam('criteria', [])]); }
+		try { $g = $this->quality->saveGrid(['criteria' => $this->request->getParam('criteria', [])], $this->kind()); }
 		catch (\InvalidArgumentException $x) { return new JSONResponse(['error' => $x->getMessage()], 400); }
-		$this->store->audit($this->access->uid(), 'quality_grid', null, count($g['criteria']) . ' critère(s)');
+		$this->store->audit($this->access->uid(), 'quality_grid', null, ($this->kind() === 'wa' ? 'WhatsApp · ' : '') . count($g['criteria']) . ' critère(s)');
 		return new JSONResponse($g);
 	}
 
@@ -193,7 +299,7 @@ class QualityController extends Controller {
 			$to = $parse($param('to'),$today);
 			if ($from>$to) throw new \InvalidArgumentException('La date de début doit précéder la date de fin.');
 			$rows = $this->quality->report($from->getTimestamp(),$to->modify('+1 day')->getTimestamp(),
-				['agent'=>$agent,'evaluator'=>$param('evaluator'),'members'=>$members],$internal);
+				['agent'=>$agent,'evaluator'=>$param('evaluator'),'members'=>$members,'kind'=>$param('kind')],$internal);
 		} catch (\InvalidArgumentException $error) {
 			return new JSONResponse(['error'=>$error->getMessage()],400);
 		}

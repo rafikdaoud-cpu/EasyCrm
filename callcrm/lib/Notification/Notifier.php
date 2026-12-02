@@ -12,7 +12,7 @@ class Notifier implements INotifier {
 	public function getID(): string { return 'callcrm'; }
 	public function getName(): string { return 'Call CRM'; }
 	public function prepare(INotification $n, string $languageCode): INotification {
-		if ($n->getApp() !== 'callcrm' || !in_array($n->getSubject(), ['documents_started', 'documents_received', 'wa_routed', 'client_message', 'client_document', 'quality_eval', 'quality_ack'], true)) {
+		if ($n->getApp() !== 'callcrm' || !in_array($n->getSubject(), ['documents_started', 'documents_received', 'wa_routed', 'client_message', 'client_document', 'quality_eval', 'quality_ack', 'wa_wait'], true)) {
 			throw new UnknownNotificationException();
 		}
 		$p = $n->getSubjectParameters();
@@ -30,6 +30,14 @@ class Notifier implements INotifier {
 			$n->setParsedSubject($name . ((int)($p['state'] ?? 0) === 2 ? ' conteste votre évaluation qualité' . ($text !== '' ? ' : « ' . $text . ' »' : '.') : ' a lu et compris votre évaluation qualité' . ($text !== '' ? ' : « ' . $text . ' »' : '.')));
 			$n->setLink($this->url->linkToRouteAbsolute('callcrm.page.index') . '#qualite=' . (int)$n->getObjectId());
 			$n->setIcon($this->url->getAbsoluteURL($this->url->imagePath('core', 'actions/comment.svg')));
+			return $n;
+		}
+		if ($n->getSubject() === 'wa_wait') {
+			$h = intdiv((int)($p['minutes'] ?? 0), 60); $m = (int)($p['minutes'] ?? 0) % 60;
+			$n->setParsedSubject($name . ' attend une réponse sur WhatsApp depuis ' . ($h ? $h . ' h ' . sprintf('%02d', $m) : $m . ' min') . ' (heures ouvrées).');
+			$n->setParsedMessage(($p['owner'] ?? '') !== '' ? 'Conversation suivie par ' . $p['owner'] . '. Relancez-le ou réattribuez la conversation.' : 'Conversation sans commercial : attribuez-la.');
+			$n->setLink($this->url->linkToRouteAbsolute('callcrm.page.index') . '#wa=' . (int)$n->getObjectId());
+			$n->setIcon($this->url->getAbsoluteURL($this->url->imagePath('core', 'actions/error.svg')));
 			return $n;
 		}
 		if ($n->getSubject() === 'client_message') {

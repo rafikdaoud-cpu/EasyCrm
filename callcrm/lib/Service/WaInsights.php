@@ -9,7 +9,9 @@ use OCP\IDBConnection;
  */
 class WaInsights {
 	/** Messages du robot qui passent la main à un conseiller. */
-	public const HANDOFF = ['سيتابع أحد مستشارينا', 'Un commercial reprendra', 'Un conseiller reprendra', 'سنرد عليكم عند استئناف العمل'];
+	public const HANDOFF = ['سيتابع أحد مستشارينا', 'Un commercial reprendra', 'Un conseiller reprendra', 'سنرد عليكم عند استئناف العمل',
+		// Relance automatique et message hors horaires : ce ne sont pas des réponses à la question du client.
+		'Comment puis-je vous aider', 'كيف يمكنني مساعدتكم', 'Message automatique', 'رسالة آلية'];
 
 	public function __construct(private IDBConnection $db) {}
 
