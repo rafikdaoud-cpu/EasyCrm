@@ -7,6 +7,7 @@ use OCA\CallCrm\Service\Store;
 use OCA\CallCrm\Service\Wa;
 use OCA\CallCrm\Service\WaChatbot;
 use OCA\CallCrm\Service\WaLearning;
+use OCA\CallCrm\Service\WaInsights;
 use OCP\Server;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -116,6 +117,7 @@ class WaController extends Controller {
 				$learning = Server::get(WaLearning::class);
 				$data['chatbot']['aliases'] = $learning->aliases();
 				$data['chatbot']['dictionary'] = $learning->dictionary();
+				$data['chatbot']['answers'] = $learning->botAnswers();
 			}
 		}
 		return new JSONResponse($data);
@@ -343,11 +345,12 @@ class WaController extends Controller {
 		if (!$this->canReply()) return $this->deny();
 		$rows = [];
 		foreach (Server::get(WaLearning::class)->rows() as $id=>$row) {
-			if (!$this->canAssign() && $row['author'] !== $this->a->uid()) continue;
+			if (!$this->a->can('bot_learning') && $row['author'] !== $this->a->uid()) continue;
 			$rows[] = ['id'=>$id, 'author_name'=>$this->name($row['author'])] + $row;
 		}
 		usort($rows, static fn($a,$b) => ($b['count'] <=> $a['count']) ?: ($b['updated'] <=> $a['updated']));
-		return new JSONResponse(['rows'=>$rows, 'review'=>$this->canAssign()]);
+		$review = $this->a->can('bot_learning');
+		return new JSONResponse(['rows'=>$rows, 'review'=>$review, 'answers'=>$review ? Server::get(WaLearning::class)->answers() : []]);
 	}
 
 	#[NoAdminRequired]
@@ -366,7 +369,7 @@ class WaController extends Controller {
 
 	#[NoAdminRequired]
 	public function reviewLearning(): JSONResponse {
-		if (!$this->canAssign()) return $this->deny();
+		if (!$this->a->can('bot_learning')) return $this->deny();
 		$id = (string)$this->request->getParam('id', '');
 		$publish = $this->request->getParam('publish') === true;
 		try {
@@ -376,6 +379,54 @@ class WaController extends Controller {
 		}
 		$this->s->audit($this->a->uid(), $publish ? 'wa_learning_publish' : 'wa_learning_dismiss', null, $id);
 		return new JSONResponse(['ok'=>true]);
+	}
+
+	/** Questions des clients auxquelles un conseiller a répondu : à transformer en réponses types. */
+	#[NoAdminRequired]
+	public function learningPairs(): JSONResponse {
+		if (!$this->a->can('bot_learning')) return $this->deny();
+		return new JSONResponse(['rows' => Server::get(WaInsights::class)->pairs(Server::get(WaLearning::class)->pairsDone())]);
+	}
+
+	#[NoAdminRequired]
+	public function dismissLearningPair(): JSONResponse {
+		if (!$this->a->can('bot_learning')) return $this->deny();
+		try { Server::get(WaLearning::class)->markPair((string)$this->request->getParam('hash', '')); }
+		catch (\InvalidArgumentException $e) { return $this->err($e->getMessage()); }
+		return new JSONResponse(['ok' => true]);
+	}
+
+	/** Réponse type du robot (création, modification) ; « pair » marque la suggestion d'origine comme traitée. */
+	#[NoAdminRequired]
+	public function saveLearningAnswer(): JSONResponse {
+		if (!$this->a->can('bot_learning')) return $this->deny();
+		$learning = Server::get(WaLearning::class);
+		$phrases = $this->request->getParam('phrases', []);
+		try {
+			$row = $learning->saveAnswer(is_array($phrases) ? $phrases : preg_split('/[\n,;]+/u', (string)$phrases), (string)$this->request->getParam('fr', ''),
+				(string)$this->request->getParam('ar', ''), $this->a->uid(), (string)$this->request->getParam('id', ''));
+			if (($pair = (string)$this->request->getParam('pair', '')) !== '') $learning->markPair($pair);
+		} catch (\InvalidArgumentException $e) { return $this->err($e->getMessage()); }
+		$this->s->audit($this->a->uid(), 'wa_bot_answer', null, $row['id'] . ' · ' . implode(' | ', $row['phrases']));
+		return new JSONResponse(['answer' => $row]);
+	}
+
+	#[NoAdminRequired]
+	public function deleteLearningAnswer(): JSONResponse {
+		if (!$this->a->can('bot_learning')) return $this->deny();
+		$id = (string)$this->request->getParam('id', '');
+		Server::get(WaLearning::class)->deleteAnswer($id);
+		$this->s->audit($this->a->uid(), 'wa_bot_answer_delete', null, $id);
+		return new JSONResponse(['ok' => true]);
+	}
+
+	/** Bilan du robot : 7 derniers jours et semaine précédente, formulations non comprises les plus fréquentes. */
+	#[NoAdminRequired]
+	public function learningStats(): JSONResponse {
+		if (!$this->a->can('bot_learning')) return $this->deny();
+		$pending = array_filter(Server::get(WaLearning::class)->rows(), fn($r) => $r['status'] === 'pending' && ($r['kind'] ?? 'phrase') === 'phrase');
+		usort($pending, fn($a, $b) => $b['count'] <=> $a['count']);
+		return new JSONResponse(Server::get(WaInsights::class)->stats() + ['unresolved' => array_map(fn($r) => ['phrase' => $r['phrase'], 'count' => $r['count']], array_slice($pending, 0, 20))]);
 	}
 
 	// ---------- interface ----------

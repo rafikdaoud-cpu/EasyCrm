@@ -17,6 +17,7 @@ node tests/amount-input.cjs
 node tests/transcript-ui.cjs
 node tests/statuses-right-ui.cjs
 "${WA_PYTHON:-python3}" tests/wa-bot.py
+"$PHP_BIN" tests/wa-learning.php
 "$PHP_BIN" tests/transcripts.php
 node tests/admin-panels-ui.cjs
 node tests/callcrm-wall-ui.cjs

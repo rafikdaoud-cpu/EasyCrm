@@ -65,7 +65,7 @@ class Access {
 		'quality_scope' => ['admin', 'superviseur'],
 		'quality_internal' => ['admin', 'superviseur'],
 		'quality_export' => ['admin', 'superviseur'],
-		'scripts' => ['admin'], 'quality_grid' => ['admin'], 'statuses' => ['admin', 'superviseur'],
+		'scripts' => ['admin'], 'quality_grid' => ['admin'], 'statuses' => ['admin', 'superviseur'], 'bot_learning' => ['admin', 'superviseur'],
 	];
 	public function __construct(private IUserSession $us, private IGroupManager $gm) {}
 	public function uid(): string { return $this->us->getUser()->getUID(); }
@@ -105,6 +105,7 @@ class Access {
 		'delete' => ['Supprimer des fiches', 'Suppression définitive d’un prospect.'],
 		'labels' => ['Modifier les libellés', 'Libellés des champs.'],
 		'fields' => ['Configurer le CRM', 'Champs, réglages, simulateur.'],
+		'bot_learning' => ['Valider l’apprentissage du robot WhatsApp', 'Publier ou écarter les formulations, transformer les réponses des conseillers en réponses types du robot, voir le bilan du robot.'],
 		'statuses' => ['Gérer les réponses d’appel (statuts)', 'Ajouter, renommer, modifier et supprimer les statuts proposés après un appel (Administration → Statuts).'],
 		'invite' => ['Inviter les commerciaux', 'Envoi des accès par e-mail.'],
 		'teams' => ['Gérer les groupes', 'Changer un commercial de groupe, groupes des superviseurs, droits des profils.'],

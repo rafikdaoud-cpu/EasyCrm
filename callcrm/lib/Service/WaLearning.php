@@ -4,8 +4,11 @@ namespace OCA\CallCrm\Service;
 use OCP\IConfig;
 
 class WaLearning {
-	public const INTENTS = ['price', 'delivery', 'dossier', 'duration', 'eligibility'];
-	private const WORD_MEANINGS = ['yes', 'no', 'price', 'delivery', 'dossier', 'duration', 'eligibility'];
+	public const INTENTS = ['price', 'delivery', 'dossier', 'duration', 'eligibility', 'showroom', 'callback', 'cash', 'fees', 'down_payment',
+		'amount', 'islamic', 'tracking', 'website'];
+	private const ANSWERS = 'wa_bot_answers';
+	private const PAIRS_DONE = 'wa_learning_pairs_done';
+	private const WORD_MEANINGS = ['yes', 'no', 'price', 'delivery', 'dossier', 'duration', 'eligibility', 'showroom', 'callback', 'cash'];
 	private const PREFIX = 'wa_learning_';
 	private const LIMIT = 300;
 	private const RETENTION = 30 * 86400;
@@ -98,5 +101,67 @@ class WaLearning {
 		$row['status'] = $publish ? 'published' : 'dismissed';
 		$row['updated'] = time();
 		$this->write($id, $row);
+	}
+
+	/** Réponses types du robot, créées et validées par un responsable (souvent à partir d'une réponse de conseiller). */
+	public function answers(): array {
+		$list = json_decode($this->config->getAppValue('callcrm', self::ANSWERS, '[]'), true);
+		return is_array($list) ? array_values($list) : [];
+	}
+
+	/** Enregistre (ou remplace, avec $id) une réponse type : formulations du client, texte français et arabe. */
+	public function saveAnswer(array $phrases, string $fr, string $ar, string $uid, string $id = ''): array {
+		$clean = [];
+		foreach ($phrases as $p) {
+			$p = mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string)$p) ?? ''));
+			if ($p === '') continue;
+			if (mb_strlen($p) < 3 || mb_strlen($p) > 80 || preg_match('/\p{N}(?:[ .-]*\p{N}){5,}|@|https?:/u', $p)) {
+				throw new \InvalidArgumentException('Formulation « ' . $p . ' » : 3 à 80 caractères, sans numéro ni adresse.');
+			}
+			$clean[$p] = true;
+		}
+		$fr = trim($fr); $ar = trim($ar);
+		if (!$clean || count($clean) > 15) throw new \InvalidArgumentException('Indiquez 1 à 15 formulations du client.');
+		if ($fr === '' && $ar === '') throw new \InvalidArgumentException('Rédigez la réponse en français ou en arabe.');
+		foreach ([$fr, $ar] as $text) {
+			if (mb_strlen($text) > 1000) throw new \InvalidArgumentException('Réponse trop longue (1 000 caractères au plus).');
+			// Les prix changent : le robot les calcule lui-même, une réponse type n'en contient pas.
+			if (preg_match('/\d[\d .,\x{00a0}\x{202f}]*\s*(?:da|dzd|dinars?|د\.?\s*ج|دج|دينار)(?!\p{L})/iu', $text)) {
+				throw new \InvalidArgumentException('Pas de prix ni de mensualité dans une réponse type : le robot les calcule lui-même.');
+			}
+		}
+		$list = $this->answers();
+		$row = ['id' => $id !== '' ? $id : bin2hex(random_bytes(6)), 'phrases' => array_keys($clean), 'fr' => $fr, 'ar' => $ar, 'author' => $uid, 'updated' => time()];
+		$found = false;
+		foreach ($list as $i => $old) { if ($old['id'] === $row['id']) { $list[$i] = $row; $found = true; } }
+		if (!$found) {
+			if ($id !== '') throw new \InvalidArgumentException('Réponse type introuvable.');
+			if (count($list) >= 200) throw new \InvalidArgumentException('200 réponses types au plus.');
+			$list[] = $row;
+		}
+		$this->config->setAppValue('callcrm', self::ANSWERS, json_encode(array_values($list), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+		return $row;
+	}
+
+	public function deleteAnswer(string $id): void {
+		$list = array_values(array_filter($this->answers(), fn($a) => $a['id'] !== $id));
+		$this->config->setAppValue('callcrm', self::ANSWERS, json_encode($list, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+	}
+
+	/** Version envoyée au robot : formulations et textes seulement. */
+	public function botAnswers(): array {
+		return array_map(fn($a) => ['phrases' => $a['phrases'], 'fr' => $a['fr'], 'ar' => $a['ar']], $this->answers());
+	}
+
+	/** Suggestions « question → réponse du conseiller » déjà traitées (transformées ou écartées). */
+	public function pairsDone(): array {
+		$list = json_decode($this->config->getAppValue('callcrm', self::PAIRS_DONE, '[]'), true);
+		return is_array($list) ? $list : [];
+	}
+
+	public function markPair(string $hash): void {
+		if (!preg_match('/^[0-9a-f]{16}$/D', $hash)) throw new \InvalidArgumentException('Suggestion invalide.');
+		$list = array_values(array_unique(array_merge([$hash], $this->pairsDone())));
+		$this->config->setAppValue('callcrm', self::PAIRS_DONE, json_encode(array_slice($list, 0, 1000)));
 	}
 }

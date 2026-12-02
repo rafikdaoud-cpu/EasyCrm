@@ -4139,7 +4139,10 @@ async function paintWa() {
 async function waLearningPage(kind = 'phrase') {
   ++waView;
   const themes = {price:'Prix ou mensualité', delivery:'Livraison', dossier:'Dossier à fournir',
-    duration:'Durée du financement', eligibility:'Conditions d’éligibilité'};
+    duration:'Durée du financement', eligibility:'Conditions d’éligibilité', showroom:'Showrooms / adresse', callback:'Quand serai-je rappelé',
+    cash:'Paiement comptant', fees:'Frais', down_payment:'Apport initial', amount:'Montant finançable', islamic:'Finance islamique',
+    tracking:'Suivi de commande', website:'Site internet'};
+  if (['pairs', 'answers', 'stats'].includes(kind)) return waLearningExtra(kind);
   const dictionary = kind === 'word';
   const meanings = dictionary ? {yes:'Oui', no:'Non', ...themes} : themes;
   const choose = value => h('select', {'aria-label':dictionary ? 'Sens' : 'Thème'}, Object.entries(meanings).map(([k, label]) =>
@@ -4186,11 +4189,78 @@ async function waLearningPage(kind = 'phrase') {
     finally { button.disabled = false; }
   }}, phrase, theme, h('button', {type:'submit', class:'primary'}, 'Proposer'));
   show(h('div', {class:'bar'}, h('button', {onclick:() => waList()}, '← WhatsApp'), h('h2', {}, 'Améliorer le chatbot')),
-    h('div', {class:'bar'}, [['phrase', 'Formulations'], ['word', 'Dictionnaire']].map(([key, label]) =>
-      h('button', {class:key === kind ? 'primary' : '', 'aria-pressed':String(key === kind), onclick:() => waLearningPage(key)}, label))),
+    waLearningTabs(kind),
     h('p', {class:'muted'}, dictionary ? 'Proposez un mot en darija et choisissez son sens.' :
       'Proposez une formulation sans nom, numéro ni référence de dossier.'), form, status, rows);
   try { await load(); } catch (e) { status.textContent = e.message; }
+}
+// Onglets de « Améliorer le chatbot » ; les trois derniers sont réservés au droit « Valider l’apprentissage du robot ».
+function waLearningTabs(kind) {
+  const tabs = [['phrase', 'Formulations'], ['word', 'Dictionnaire']];
+  if (me.can.bot_learning) tabs.push(['pairs', 'Réponses des conseillers'], ['answers', 'Réponses types'], ['stats', 'Bilan']);
+  return h('div', {class:'bar'}, tabs.map(([key, label]) =>
+    h('button', {class:key === kind ? 'primary' : '', 'aria-pressed':String(key === kind), onclick:() => waLearningPage(key)}, label)));
+}
+// Formulaire d’une réponse type : formulations du client (une par ligne) et réponse en français et en arabe (vouvoiement, sans prix).
+function waAnswerForm(initial, onSaved, pair = '') {
+  const phrases = h('textarea', {rows:3, maxlength:1500, 'aria-label':'Formulations du client', placeholder:'Une formulation par ligne, ex. wach kayen garantie ?'}, (initial.phrases || []).join('\n'));
+  const fr = h('textarea', {rows:3, maxlength:1000, 'aria-label':'Réponse en français', placeholder:'Réponse en français (vouvoiement, sans prix)'}, initial.fr || '');
+  const ar = h('textarea', {rows:3, maxlength:1000, dir:'rtl', 'aria-label':'Réponse en arabe', placeholder:'الرد بالعربية'}, initial.ar || '');
+  const msg = h('p', {role:'status'});
+  return h('form', {class:'card', onsubmit:async e => {
+    e.preventDefault();
+    const b = e.currentTarget.querySelector('button[type=submit]'); b.disabled = true;
+    try {
+      await api('/wa/learning/answers', {method:'POST', body:{id:initial.id || '', phrases:phrases.value.split('\n'), fr:fr.value, ar:ar.value, pair}});
+      onSaved();
+    } catch (error) { msg.textContent = error.message; b.disabled = false; }
+  }}, h('label', {}, 'Quand le client écrit… ', phrases), h('label', {}, 'Le robot répond (français) ', fr), h('label', {}, 'Le robot répond (arabe) ', ar),
+    h('div', {class:'bar'}, h('button', {type:'submit', class:'primary'}, 'Enregistrer la réponse type')), msg);
+}
+async function waLearningExtra(kind) {
+  const body = h('div', {}, skel()), status = h('p', {role:'status'});
+  const intro = {pairs:'Questions de clients auxquelles un conseiller a répondu ces 30 derniers jours, parce que le robot ne savait pas. Transformez les réponses utiles en réponse type : le robot les donnera ensuite lui-même. Retirez les noms, numéros et prix.',
+    answers:'Réponses que le robot donne quand le client écrit l’une des formulations. Elles ne remplacent jamais les réponses validées (prix, dossier, stock).',
+    stats:'Bilan du robot WhatsApp sur les 7 derniers jours, comparé à la semaine précédente.'}[kind];
+  show(h('div', {class:'bar'}, h('button', {onclick:() => waList()}, '← WhatsApp'), h('h2', {}, 'Améliorer le chatbot')), waLearningTabs(kind),
+    h('p', {class:'muted'}, intro), status, body);
+  try {
+    if (kind === 'pairs') {
+      const data = await api('/wa/learning/pairs');
+      body.replaceChildren(...(data.rows.length ? data.rows.map(row => {
+        const slot = h('div');
+        const arabic = /[\u0600-\u06ff]/.test(row.answer);
+        return h('div', {class:'card'}, h('div', {class:'muted'}, fmt(row.at)),
+          h('p', {dir:'auto'}, h('strong', {}, 'Client : '), row.question), h('p', {dir:'auto'}, h('strong', {}, 'Conseiller : '), row.answer),
+          h('div', {class:'bar'},
+            h('button', {class:'primary', onclick:() => slot.replaceChildren(waAnswerForm({phrases:[row.question.toLowerCase().split(' / ').pop()], fr:arabic ? '' : row.answer, ar:arabic ? row.answer : ''},
+              () => waLearningPage('pairs'), row.hash))}, 'Créer une réponse type'),
+            h('button', {onclick:async e => { e.currentTarget.disabled = true; await api('/wa/learning/pairs/dismiss', {method:'POST', body:{hash:row.hash}}); waLearningPage('pairs'); }}, 'Écarter')), slot);
+      }) : [h('p', {class:'muted'}, 'Aucune nouvelle réponse de conseiller à examiner.')]));
+    } else if (kind === 'answers') {
+      const data = await api('/wa/learning');
+      const add = h('div');
+      body.replaceChildren(h('button', {class:'primary', onclick:() => add.replaceChildren(waAnswerForm({}, () => waLearningPage('answers')))}, '＋ Nouvelle réponse type'), add,
+        ...(data.answers.length ? data.answers.map(a => {
+          const slot = h('div');
+          return h('div', {class:'card'}, h('p', {}, h('strong', {}, 'Quand le client écrit : '), a.phrases.join(' · ')),
+            a.fr ? h('p', {}, a.fr) : '', a.ar ? h('p', {dir:'rtl'}, a.ar) : '',
+            h('div', {class:'bar'}, h('button', {onclick:() => slot.replaceChildren(waAnswerForm(a, () => waLearningPage('answers')))}, 'Modifier'),
+              h('button', {onclick:async e => { if (!confirm('Supprimer cette réponse type ?')) return; e.currentTarget.disabled = true;
+                await api('/wa/learning/answers/delete', {method:'POST', body:{id:a.id}}); waLearningPage('answers'); }}, 'Supprimer')), slot);
+        }) : [h('p', {class:'muted'}, 'Aucune réponse type pour l’instant.')]));
+    } else {
+      const s = await api('/wa/learning/stats');
+      const line = (label, k, unit = '') => h('tr', {}, h('th', {scope:'row'}, label), h('td', {class:'crm-num'}, s.current[k] + unit), h('td', {class:'crm-num'}, s.previous[k] + unit));
+      body.replaceChildren(h('div', {class:'crm-table-wrap'}, h('table', {class:'t'},
+        h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {scope:'col'}, '7 derniers jours'), h('th', {scope:'col'}, 'Semaine précédente'))),
+        h('tbody', {}, line('Conversations', 'conversations'), line('Messages des clients', 'questions'), line('Réponses du robot', 'bot'),
+          line('Passages au conseiller par le robot', 'handoffs'), line('Part des réponses du robot qui passent la main', 'handoff_rate', ' %'), line('Messages des conseillers', 'agents')))),
+        h('h3', {}, 'Formulations non comprises les plus fréquentes'),
+        s.unresolved.length ? h('ol', {}, s.unresolved.map(u => h('li', {dir:'auto'}, u.phrase + ' (' + u.count + ')'))) :
+          h('p', {class:'muted'}, 'Aucune pour l’instant. Elles s’ajoutent au fil des conversations et se valident dans l’onglet Formulations.'));
+    }
+  } catch (e) { status.textContent = e.message; body.replaceChildren(); }
 }
 async function waList(off = 0, keep) {
   const boxes = me.can.all ? [['queue', 'File d’attente'], ['open', 'Ouvertes'], ['all', 'Toutes'], ['resolved', 'Lues']] : [['mine', 'Mes conversations'], ['resolved', 'Lues']];

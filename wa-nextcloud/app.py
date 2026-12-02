@@ -1017,6 +1017,20 @@ def bot_category_catalog_reply(question, config=None):
     return "price", "fr", f"Oui, nous proposons {fr} en plusieurs fois. Quel modèle vous intéresse ?", []
 
 
+def bot_custom_answer(question, lang, config):
+    """Réponses types validées dans Call CRM (Améliorer le chatbot → Réponses types) : la formulation la plus longue l'emporte."""
+    best, size = None, 0
+    variants = (question, bot_strip_articles(question))
+    for answer in config.get("answers", []):
+        for phrase in answer.get("phrases", []):
+            key = bot_key(phrase)
+            if key and len(key) > size and any(bot_matches_phrase(v, (key, bot_strip_articles(key))) for v in variants):
+                text = answer.get(lang) or answer.get("ar" if lang == "fr" else "fr") or ""
+                if text:
+                    best, size = text.strip(), len(key)
+    return best
+
+
 def bot_service_reply(body, lang, config):
     question = bot_key(body)
     words = set(question.split())
@@ -1052,6 +1066,9 @@ def bot_service_reply(body, lang, config):
     if words & {"livraison", "livrez", "livrer", "توصيل", "التوصيل", "شحن", "الشحن"}:
         answers.append(reply("delivery", "التوصيل مجاني إلى جميع ولايات الجزائر." if arabic else
                        "La livraison est gratuite dans toutes les wilayas d’Algérie."))
+    custom = bot_custom_answer(question, lang, config)
+    if custom and custom not in answers:
+        answers.append(custom)
     next_step = None
     if not answers and words & {"dossier", "documents", "justificatifs", "pieces", "ملف", "الملف", "وثايق", "الوثايق", "الاوراق", "اوراق"}:
         next_step = "dossier"
@@ -1282,6 +1299,10 @@ def bot_step(state, choice, body, config=None):
 BOT_INTENTS = {
     "price": "prix", "delivery": "livraison", "dossier": "documents",
     "duration": "durée de remboursement", "eligibility": "éligibilité",
+    # Thèmes ajoutés le 03/12/2026 (apprentissage validé dans Call CRM) : chaque libellé déclenche la réponse existante.
+    "showroom": "showroom", "callback": "quand allez vous m appeler", "cash": "comptant", "fees": "frais",
+    "down_payment": "apport initial", "amount": "montant du financement", "islamic": "halal",
+    "tracking": "suivi de commande", "website": "site web",
 }
 BOT_DARIJA = {
     "duration": ("ch7al men chhar", "chhal men chhar", "chhal men chher", "ch7al chhar",

@@ -58,4 +58,12 @@ ok("La banque confirmera le montant exact" in say("Kayen lave vaisselle ?", ("fa
 import re as _re
 texts = open(os.path.join(os.path.dirname(__file__), "..", "wa-nextcloud", "app.py"), encoding="utf-8").read()
 ok(not _re.search(r"\b(tu peux|Tu peux|souhaites-tu|Peux-tu|t’intéresse|ta demande|ton message|ta question)\b", texts), "robot : vouvoiement")
+# Apprentissage : réponse type validée et thème appris (showroom) ; jamais à la place d'une réponse validée.
+learned = dict(cat, answers=[{"phrases": ["wach kayen garantie", "garantie"], "fr": "Oui, nos motos sont garanties.", "ar": "نعم، الدراجات مضمونة."}],
+               aliases={"fin tkounou": "showroom"})
+def say2(q, state=("faq", "ar")):
+    return app.bot_learned_reply(state, "", q.strip().casefold(), learned)[0] or ("", "", "", [])
+ok("مضمونة" in say2("wach kayen garantie ?")[2] and "garanties" in say2("la garantie ?", ("faq", "fr"))[2], f"réponse type → {say2('wach kayen garantie ?')}")
+ok("Dely Brahim" in say2("fin tkounou", ("faq", "fr"))[2], f"thème appris showroom → {say2('fin tkounou', ('faq', 'fr'))}")
+ok("Al Baraka" in say2("Ch7al coral ?", ("faq", "fr"))[2], "le prix reste la phrase validée")
 print(f"{fail} échec(s)" if fail else "wa-nextcloud : bot moto checks passed"); sys.exit(1 if fail else 0)
