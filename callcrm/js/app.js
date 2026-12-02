@@ -888,6 +888,7 @@ function nav() {
     const paths = {
       search:['M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0','m14.5 14.5 6 6'],
       qualite:['m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z'],
+      rapport:['M4 20h16','M7 16V10','M12 16V5','M17 16v-6'],
       evaluations:['M9 11l3 3 8-8','M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9'],
       neglected:['M12 3a9 9 0 1 1-9 9 9 9 0 0 1 9-9','M12 7v5l3 2'],
       documents:['m8 12 7-7a4 4 0 0 1 6 6l-9 9a6 6 0 0 1-8-8l9-9','m7 13 7-7a2 2 0 0 1 3 3l-8 8'],
@@ -921,9 +922,10 @@ function nav() {
   if (me.can.import || me.can.scripts || me.can.quality_grid || me.can.statuses) t.push(['admin','Administration']);
   if (['admin','superviseur','commercial'].includes(me.role) && !me.can.mask) t.push(['call-history','Historique des appels']);
   if (me.can.quality || me.can.quality_scope || me.can.satisfaction) t.push(['qualite','Qualité']);
+  if (me.can.report) t.push(['rapport','Rapport']);
   if (me.can.quality_mine) t.push(['evaluations','Mes évaluations']);
   if (['admin','superviseur'].includes(me.role)) t.push(['manques','Appels manqués'],['commerciaux','Commerciaux'],['documents','Pièces reçues'],['enregistrements','Enregistrements'],['annonce','Annonce']);
-  const SEC = {pilotage:'Pilotage',qualite:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
+  const SEC = {pilotage:'Pilotage',qualite:'Pilotage',rapport:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
   const items = []; let last = '';
   for (const [key, label] of t) { const sec = SEC[key] || 'Outils'; if (sec !== last) { items.push(h('div', {class:'crm-nav-sec'}, sec)); last = sec; }
     items.push(h('button', {class:(key === 'dossiers' ? inDossiers : tab === key) ? 'on' : '', 'data-k':key,
@@ -940,7 +942,7 @@ function nav() {
       h('span', {}, h('strong', {}, who), h('small', {class:'muted'}, role))),
     h('div', {class:'crm-credit muted'}, 'By Rafik DAOUD'));
 }
-function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
+function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
 /** Onglets des états de dossiers (au-dessus de la liste). */
 function dossierTabs() {
   const states = TABS.slice(); if (me.can.all) states.push(['tous','Tous']);
@@ -4809,7 +4811,7 @@ function crmChat() {
   }
   go(me.role === 'commercial' ? 'journee' : 'dossiers');
   // Lien d'une notification « documents reçus » : #fiche=<id> ouvre directement la fiche du client.
-  const openHash=()=>{const m=/^#(fiche|wa|evaluation|qualite)=(\d+)$/.exec(location.hash||'');if(m){m[1]==='qualite'?(tab='qualite',qualityPage(m[2])):m[1]==='evaluation'?(tab='evaluations',myEvaluationsPage(m[2])):m[1]==='wa'?waConv(Number(m[2]),()=>waList(0,{})):detail(Number(m[2]));history.replaceState(null,'',location.pathname+location.search);}};
+  const openHash=()=>{const m=/^#(fiche|wa|evaluation|qualite|rapport)=(\d+)$/.exec(location.hash||'');if(m){m[1]==='rapport'?(tab='rapport',reportPage()):m[1]==='qualite'?(tab='qualite',qualityPage(m[2])):m[1]==='evaluation'?(tab='evaluations',myEvaluationsPage(m[2])):m[1]==='wa'?waConv(Number(m[2]),()=>waList(0,{})):detail(Number(m[2]));history.replaceState(null,'',location.pathname+location.search);}};
   openHash();window.addEventListener('hashchange',openHash);
   try { crmChat(); } catch (e) {}
   refreshYeastarRuntime().then(pollYeastar);setInterval(pollYeastar,3000);setInterval(refreshYeastarRuntime,30000);
@@ -5390,6 +5392,39 @@ async function qualitySurveyTab(){
  };
  from.addEventListener('change',load);to.addEventListener('change',load);
  load();
+}
+/** Rapport d'activité : période au choix (du … au …), analyse et graphiques ; impression / PDF ; réglages de l'envoi quotidien de 16 h 30. */
+async function reportPage(){
+ const today=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+ const from=h('input',{type:'date',value:today,'aria-label':'Du'}),to=h('input',{type:'date',value:today,'aria-label':'Au'});
+ const out=h('div',{class:'card crm-report'}),msg=h('p',{role:'status'}),cfg=h('div');
+ let html='';
+ const gen=async()=>{msg.textContent='Génération…';out.replaceChildren(skel());
+  try{const r=await api('/report?'+new URLSearchParams({from:from.value,to:to.value}));html=r.html;
+   const frame=h('iframe',{title:'Rapport d’activité',style:'width:100%;min-height:70vh;border:0;background:#fff'});out.replaceChildren(frame);frame.srcdoc='<!doctype html><meta charset="utf-8"><body style="margin:12px;background:#fff">'+html+'</body>';
+   frame.addEventListener('load',()=>{try{frame.style.height=(frame.contentDocument.body.scrollHeight+40)+'px';}catch(e){}});msg.textContent='';}
+  catch(e){out.replaceChildren();msg.textContent=e.message;}};
+ const print=()=>{if(!html)return;const w=window.open('','_blank');if(!w){msg.textContent='Autorisez les fenêtres pour imprimer.';return;}
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Rapport d’activité</title></head><body style="margin:16px;background:#fff">'+html+'</body></html>');w.document.close();w.focus();w.print();};
+ const send=async e=>{const b=e.currentTarget;b.disabled=true;msg.textContent='Envoi…';
+  try{const r=await api('/report/send',{method:'POST',body:{from:from.value,to:to.value}});msg.textContent='✔ Envoyé à '+r.sent+' adresse(s)'+(r.failed.length?' · échec : '+r.failed.join(', '):'')+'.';}
+  catch(err){msg.textContent=err.message;}finally{b.disabled=false;}};
+ show(h('h2',{},'Rapport d’activité'),h('div',{class:'card'},h('p',{class:'muted'},'Choisissez la période puis générez le rapport : chiffres clés comparés à la période précédente de même durée, analyse, graphiques, tableau par commercial. Le rapport du jour est aussi envoyé automatiquement à 16 h 30 aux destinataires ci-dessous.'),
+  h('div',{class:'bar'},h('label',{},'Du ',from),h('label',{},'Au ',to),h('button',{class:'primary',onclick:gen},'Générer'),h('button',{onclick:print},'🖨 Imprimer / PDF'),h('button',{onclick:send},'✉ Envoyer maintenant')),msg),out,cfg);
+ gen();
+ try{
+  const r=await api('/report/settings'),s=r.settings;
+  const on=h('input',{type:'checkbox',checked:s.enabled});
+  const boxes=r.people.map(p=>{const c=h('input',{type:'checkbox',value:p.uid,checked:s.recipients.includes(p.uid)});return h('label',{style:'display:inline-block;min-width:240px'},c,' '+p.name+(p.email?'':' (sans e-mail : notification seulement)'));});
+  const emails=h('textarea',{rows:2,'aria-label':'Autres adresses e-mail',placeholder:'direction@exemple.dz, …'},s.emails.join(', '));
+  const m2=h('p',{role:'status'});
+  cfg.replaceChildren(h('form',{class:'card',onsubmit:async e=>{e.preventDefault();m2.textContent='…';
+   try{await api('/report/settings',{method:'POST',body:{enabled:on.checked,recipients:boxes.map(b=>b.querySelector('input')).filter(i=>i.checked).map(i=>i.value),emails:emails.value}});m2.textContent='✔ Réglages enregistrés.';}catch(err){m2.textContent=err.message;}}},
+   h('h3',{},'Envoi automatique à 16 h 30'),h('label',{},on,' Envoyer chaque jour d’ouverture à 16 h 30 (pas le vendredi) le rapport de la journée'),
+   h('p',{class:'muted'},'Destinataires (e-mail et notification Call CRM) :'),h('div',{},boxes),h('label',{},'Autres adresses e-mail ',emails),
+   s.last_sent?h('p',{class:'muted'},'Dernier envoi automatique : '+new Date(s.last_sent+'T00:00:00').toLocaleDateString('fr-FR')):'',
+   h('div',{class:'bar'},h('button',{type:'submit',class:'primary'},'Enregistrer')),m2));
+ }catch(e){cfg.replaceChildren(h('p',{class:'err'},e.message));}
 }
 function myEvaluationsPage(focus){
  if(!me.can.quality_mine){show(h('p',{class:'err'},'Accès refusé.'));return;}

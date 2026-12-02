@@ -1,0 +1,35 @@
+<?php
+// Rapport d'activité : analyse rédigée, durées, HTML autonome (échappement), réglages des destinataires.
+namespace OCP { interface IConfig {} interface IDBConnection {} interface IUserManager {} }
+namespace OCA\CallCrm\Service { class Store {} class WaSurvey {} class Quality {} }
+namespace {
+require __DIR__.'/../callcrm/lib/Service/DailyReport.php';
+use OCA\CallCrm\Service\DailyReport;
+$fail=0;$n=0;function ok($c,$m){global $fail,$n;$n++;if(!$c){$fail++;echo "FAIL $m\n";}}
+$fig=fn(array $o=[])=>array_replace(['calls'=>100,'contacts'=>30,'interested'=>9,'qualified'=>2,'created'=>12,'results'=>['interesse'=>9,'injoignable'=>70],'hours'=>array_fill(0,24,0),
+ 'sources'=>['import'=>['created'=>10,'interested'=>8],'formulaire'=>['created'=>2,'qualified'=>2]],'wa'=>['in'=>40,'agent'=>25,'bot'=>10,'conversations'=>12,'avg_delay'=>5400],'missed'=>['total'=>6,'open'=>2],
+ 'satisfaction'=>['avg'=>4.2,'answered'=>5,'sent'=>9],'quality'=>['count'=>3,'avg'=>81],
+ 'agents'=>['ali'=>['calls'=>60,'contacts'=>20,'interested'=>7,'qualified'=>1,'wa_replies'=>10,'wa_avg'=>600],'sara'=>['calls'=>0,'contacts'=>0,'interested'=>0,'qualified'=>0,'wa_replies'=>0,'missed_open'=>2],
+  '<b>x</b>'=>['calls'=>40,'contacts'=>10,'interested'=>2,'qualified'=>1,'wa_replies'=>0]]],$o);
+$name=fn($u)=>['ali'=>'Ali','sara'=>'Sara'][$u]??$u;
+$a=DailyReport::analysis($fig(),$fig(['calls'=>80]),3,$name);
+$all=implode("\n",$a);
+ok(str_contains($all,'100 appels passés (+25 %') && str_contains($all,'taux de contact 30 %'),'tendance et taux de contact');
+ok(str_contains($all,'Taux de contact faible'),'alerte taux de contact < 40 %');
+ok(str_contains($all,'🏆 Ali') && str_contains($all,'Sara') && str_contains($all,'3 client(s) WhatsApp') && str_contains($all,'2 appel(s) manqué(s)'),'meilleur commercial, inactif, attentes, manqués');
+ok(str_contains($all,'1 h 30') && str_contains($all,'4,2 / 5') && str_contains($all,'81 / 100'),'délai, satisfaction, qualité');
+ok(DailyReport::analysis($fig(['calls'=>0,'wa'=>['in'=>0,'agent'=>0,'bot'=>0,'conversations'=>0,'avg_delay'=>null]]),$fig(),0,$name)===['Aucune activité enregistrée sur la période.'],'journée vide');
+ok(DailyReport::duration(59)==='1 min' && DailyReport::duration(3700)==='1 h 01' && DailyReport::duration(null)==='—','durées');
+$html=DailyReport::html(['from'=>1764716400,'to'=>1764775800,'current'=>$fig(),'previous'=>$fig(['calls'=>80]),'waiting'=>3,'analysis'=>$a],$name,['interesse'=>'Intéressé','injoignable'=>'Ne répond pas']);
+ok(str_contains($html,'Rapport d’activité') && str_contains($html,'Résultats des appels') && str_contains($html,'Par commercial') && str_contains($html,'Formulaire du site') && str_contains($html,'Intéressé'),'sections du rapport');
+ok(!str_contains($html,'<b>x</b>') && str_contains($html,'&lt;b&gt;x&lt;/b&gt;'),'noms échappés');
+class Config implements \OCP\IConfig {public array $v=[];public function getAppValue($a,$k,$d=''){return $this->v[$k]??$d;}public function setAppValue($a,$k,$x){$this->v[$k]=$x;}}
+$users=new class implements \OCP\IUserManager{public function userExists($u){return $u==='ali';}};
+$r=new DailyReport(new class implements \OCP\IDBConnection{},$cfg=new Config,new \OCA\CallCrm\Service\Store,$users,new \OCA\CallCrm\Service\WaSurvey,new \OCA\CallCrm\Service\Quality);
+ok($r->settings()['enabled']===true && $r->settings()['recipients']===[],'activé par défaut, sans destinataire');
+$s=$r->saveSettings(true,['ali','fantome'],['dg@exemple.dz','','dg@exemple.dz']);
+ok($s['recipients']===['ali'] && $s['emails']===['dg@exemple.dz'],'destinataires existants, adresses sans doublon');
+try{$r->saveSettings(true,[],['pas-une-adresse']);ok(false,'adresse invalide acceptée');}catch(\InvalidArgumentException $e){ok(true,'');}
+$r->markSent('2026-12-03');ok($r->settings()['last_sent']==='2026-12-03' && $r->settings()['recipients']===['ali'],'jour d’envoi mémorisé sans perdre les réglages');
+echo $fail?"$fail/$n report checks FAILED\n":"callcrm: $n report checks passed\n";exit($fail?1:0);
+}
