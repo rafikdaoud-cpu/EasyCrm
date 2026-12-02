@@ -703,6 +703,16 @@ Le montant à 60 mois est en gras dans le catalogue, les produits ajoutés à la
 
 Le droit « Archiver et réactiver des fiches » apparaît dans Administration → Droits des profils. Il commande les archives et les actions sur une fiche ou une sélection. Le serveur vérifie le droit et conserve le périmètre de chaque utilisateur. Par défaut, les administrateurs et superviseurs le conservent et les profils personnalisés héritent du modèle. Les administrateurs gardent ce droit. La suite Nextcloud nécessite PHP, absent du workspace.
 
+## wa-nextcloud + Call CRM 0.58.88 · Robot WhatsApp amélioré à partir des conversations réelles
+
+Relevé des 123 réponses automatiques (oc_callcrm_wa_msg, 21/10–02/12/2026) ; chaque échec réel est devenu un cas de `tests/wa-bot.py`.
+- Noms de modèles : `bot_product_question` gère alias (cuxy, كوكسي, كورال…), chiffres romains et numéros collés (« cuxy 2 » = « CUXI II » = cuxi2, « rk 200 » = RK200) ; un mot partiel retrouve les versions (« cuxi » → CUXI II, CUXI 1) ; « k200 » retrouve RK200 par la fin de la référence ; un nom de modèle envoyé seul (≤ 4 mots) vaut une question de disponibilité.
+- Stock : seuls les produits `availability == in_stock` sont proposés ou chiffrés (`bot_in_stock`) ; « supplier », vide ou « out_of_stock » = non disponible : `bot_unavailable_text` le dit et propose jusqu'à 5 modèles en stock de la même famille, sans prix du modèle demandé.
+- Familles (`BOT_FAMILIES`, termes fr / ar / darija, article arabe retiré) : « kayen lave vaisselle », « سعر غسالة الاواني lg » → jusqu'à 8 modèles en stock de la famille (et de la marque citée) avec la mensualité 60 mois ; aucun en stock → passage au conseiller. Marque seule (« Vms ») → modèles en stock de la marque (`bot_brand_reply`).
+- Demande d'offre sans produit (« tous les modèles disponibles », « أحتاج ») → menu des produits au lieu du conseiller.
+- Nouvelles réponses (FINANCING_FAQ, modifiables dans Administration → robot, clés `showroom` et `callback` de `resources/whatsapp-replies.json`) : showrooms Dely Brahim et Blida (pas d'adresse de rue connue : renvoi au 0553 553 553), délai de rappel ; paiement comptant reconnu en darija (« بلا تقصيد »).
+- Fin du parcours : la wilaya saisie est reprise dans le message de passage au conseiller.
+
 ## wa-nextcloud · Robot WhatsApp : offre de motos, modèles en stock seulement
 
 Cas réel du 02/12/2026 : « انواع الدراجات المتوفرة » partait au conseiller (« الدراجات » non reconnu à cause de l'article, tournure « أنواع … المتوفرة » absente). `bot_category` retire l'article et les prépositions collées (ال، لل، بال، وال، كال، فال) et connaît موطو / سكوتر ; `bot_category_catalog_reply(question, config)` répond aussi aux questions d'offre (أنواع، المتوفرة، واش من، types, modèles, disponibles, catalogue…) et, pour les motos, liste les modèles du catalogue publié **en stock** (`availability == in_stock`, sans les variantes « + CAISSE » / « -OPTION »). Consigne de l'utilisateur : ne jamais proposer un modèle non disponible en stock ; `bot_product_availability` répond « غير متوفر حالياً في المخزون » quand toutes les versions demandées sont en rupture et retire les versions en rupture des listes. Test : `tests/wa-bot.py` (Python 3.9+, `WA_PYTHON`).

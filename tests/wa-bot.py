@@ -20,4 +20,30 @@ ok(r and r[0] == "price" and "واش هو الموديل" in r[2], f"sans catalo
 ok(app.bot_step(("faq", "ar"), "", "سعر الدراجات", config)[2] != app.bot_step(("faq", "ar"), "", "انواع الدراجات المتوفرة", config)[2], "question de prix : autre réponse")
 r = app.bot_product_availability("عندكم bws", "ar", config)
 ok(r and "غير متوفر" in r[2] and "BWS" not in r[2], f"modèle en rupture : pas proposé → {r}")
+# Cas réels relevés dans les conversations (novembre-décembre 2026).
+cat = {"listing": [dict(zip(("reference", "brand", "family", "availability", "m60"), r), designation=r[0]) for r in [
+    ("CUXI II", "VMS", "Motos", "in_stock", "9868.45"), ("CUXI 1", "VMS", "Motos", "in_stock", "8411"), ("RK200", "VMS", "Motos", "in_stock", "15607.34"),
+    ("TWISTER CORAL", "VMS", "Motos", "in_stock", "13056.72"), ("BWS", "VMS", "Motos", "out_of_stock", "9000"), ("MEDELY", "VMS", "Motos", "supplier", "9500"),
+    ("DFC513FV", "LG", "Lave vaisselle", "in_stock", "3749"), ("MAX-LV1", "MAXWELL", "LAVE VAISSELLE", "in_stock", "1162"),
+    ("DW-X", "BEKO", "Lave vaisselle", "supplier", "2000"), ("FRIGO1", "CONDOR", "Réfrigérateur", "", "3000")]]}
+def say(q, state=("faq", "ar")):
+    r = app.bot_learned_reply(state, "", q.strip().casefold(), cat)[0]
+    return r or ("", "", "", [])
+for q in ("Cuxi2 ?", "Ch7al  cuxy2", "cuxy 2"):
+    ok("CUXI II" in say(q)[2] or "9868.45" in say(q)[2], f"{q} → CUXI II : {say(q)}")
+ok("CUXI II" in say("Cuxi kayen ?")[2] and "CUXI 1" in say("Cuxi kayen ?")[2], "cuxi seul : les deux versions")
+for q in ("Vms rk 200", "درجات ناريه rk200", "K200"):
+    ok("RK200" in say(q)[2], f"{q} → RK200 : {say(q)}")
+ok("TWISTER CORAL" in say("Vms coral")[2], "marque + modèle")
+r = say("vms")[2]; ok("CUXI II" in r and "BWS" not in r and "MEDELY" not in r, f"marque seule : modèles en stock → {r}")
+r = say("Kayen lave vaisselle ?")[2]; ok("DFC513FV" in r and "MAX-LV1" in r and "DW-X" not in r, f"famille : en stock seulement → {r}")
+r = say("سعر غسالة الاواني lg وماهي مقاييسها")[2]; ok("DFC513FV" in r and "MAX-LV1" not in r, f"famille + marque → {r}")
+r = say("kayen frigo ?"); ok(r[0] == "waiting_agent" and "FRIGO1" not in r[2], f"famille sans stock connu : rien proposé → {r}")
+r = say("عندكم bws")[2]; ok("غير متوفر" in r and "BWS" not in r.split("\n", 1)[1] and "CUXI" in r, f"rupture : autres modèles en stock → {r}")
+r = say("Ch7al medely")[2]; ok("9500" not in r and "MEDELY" not in r, f"chez le fournisseur : ni prix ni proposition → {r}")
+ok("دالي إبراهيم" in say("مفضلكم حبيت نعرف المكان في البليدة")[2] and "Dely Brahim" in say("où êtes vous", ("faq", "fr"))[2], "showrooms")
+ok("0553 553 553" in say("اذا سجلة على دراجة متا  يتصلون بي")[2], "délai de rappel")
+ok("نقدًا" in say("وشحال راه تدير بلا تقصيد")[2], "paiement comptant")
+ok(say("Donne moi tout les modèles disponibles", ("faq", "fr"))[0] == "product", "demande générale : menu des produits")
+ok("Alger" in say("Alger", ("wilaya", "fr"))[2] and say("Alger", ("wilaya", "fr"))[0] == "waiting_agent", "wilaya reprise en fin de parcours")
 print(f"{fail} échec(s)" if fail else "wa-nextcloud : bot moto checks passed"); sys.exit(1 if fail else 0)

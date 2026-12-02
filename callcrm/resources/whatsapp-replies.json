@@ -98,5 +98,15 @@
     "label": "Prix (renvoi vers le site)",
     "fr": "Tous nos produits, avec leur prix et la mensualité selon la durée, sont sur notre site : https://csmtaksit.dz . Un conseiller peut aussi vous aider ici si vous le souhaitez.",
     "ar": "تجدون جميع منتجاتنا مع أسعارها والقسط الشهري حسب المدة على موقعنا : https://csmtaksit.dz . ويمكن لأحد مستشارينا مساعدتكم هنا إن رغبتم."
+  },
+  "showroom": {
+    "label": "Showrooms (adresse)",
+    "fr": "Nous avons deux showrooms : à Dely Brahim (Alger) et à Blida. Pour l’adresse exacte et les horaires, appelle le 0553 553 553.",
+    "ar": "عندنا صالتي عرض: في دالي إبراهيم (الجزائر العاصمة) وفي البليدة. للعنوان الدقيق والمواعيد، اتصلوا على 0553 553 553."
+  },
+  "callback": {
+    "label": "Délai de rappel",
+    "fr": "Un conseiller te contactera dès que possible pendant les heures d’ouverture : du dimanche au jeudi de 8 h 30 à 16 h 30, et le samedi avec une équipe réduite. Tu peux aussi appeler le 0553 553 553.",
+    "ar": "سيتصل بكم أحد مستشارينا في أقرب وقت خلال ساعات العمل: من الأحد إلى الخميس من 8:30 إلى 16:30، ويوم السبت بفريق مخفض. يمكنكم أيضاً الاتصال على 0553 553 553."
   }
 }

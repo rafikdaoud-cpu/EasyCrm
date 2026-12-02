@@ -511,7 +511,8 @@ def bot_category(choice, body):
     words = set(bot_key(body).split())
     # Arabe : article et prépositions collés (« الدراجات », « للدراجات », « بالدراجة ») retirés pour reconnaître le mot.
     words |= {re.sub(r"^(?:وال|بال|لل|كال|فال|ال)(?=..)", "", w) for w in words}
-    if words & {"moto", "motos", "motocycle", "motocycles", "quad", "scooter", "دراجة", "دراجات", "كواد", "موتو", "موتورات", "موطو", "موطور", "موطورات", "سكوتر"}:
+    if words & {"moto", "motos", "motocycle", "motocycles", "quad", "scooter", "motor", "دراجة", "دراجات", "دراجه", "درجة", "درجات", "درجه", "ناريه", "نارية", "كواد", "موتو", "موتور", "موتورات",
+                 "موطو", "موطور", "موطورات", "سكوتر"}:
         return "Motos"
     if words & {"electromenager", "informatique", "telephonie", "telephone", "pc", "tv", "frigo", "frigos", "refrigerateur", "refrigerateurs", "climatiseur", "television", "اجهزة", "هاتف", "كهرومنزلية", "ثلاجة", "ثلاجات", "فريجو"}:
         return "Électroménager"
@@ -552,8 +553,18 @@ def bot_finance_term(question):
 
 
 def bot_product_question(question):
-    aliases = {"cuxy": "cuxi", "كوكسي": "cuxi", "كوكزي": "cuxi"}
-    return " ".join(aliases.get(word, word) for word in question.split())
+    aliases = {"cuxy": "cuxi", "كوكسي": "cuxi", "كوكزي": "cuxi", "كورال": "coral", "درايفر": "driver", "جيما": "gemma"}
+    roman = {"i": "1", "ii": "2", "iii": "3", "iv": "4"}
+    words = []
+    for word in question.split():
+        word = aliases.get(word, word)
+        if word in roman and words and words[-1].isalpha():
+            word = roman[word]
+        words.append(word)
+    text = " ".join(words)
+    text = re.sub(r"\b(cuxy|cuxi)(\d)", r"cuxi\2", text)
+    # « cuxi 2 », « rk 200 », « driver 150 » : lettres et numéro collés, comme dans le catalogue normalisé.
+    return re.sub(r"\b([a-z]+) (\d{1,4})\b", r"\1\2", text)
 
 
 def bot_finance_products(config, question):
@@ -580,9 +591,39 @@ def bot_finance_products(config, question):
             continue
         names = set(bot_product_question(bot_key(row["designation"])).split()) | set(bot_product_question(bot_key(row["reference"])).split())
         names -= generic | set(bot_key(row.get("brand", "")).split())
-        if any(len(name) >= 4 and any(char.isalpha() for char in name) for name in words & names):
+        # « cuxi » retrouve CUXI II et CUXI 1 (références normalisées en « cuxi2 », « cuxi1 »).
+        if any(len(name) >= 4 and any(char.isalpha() for char in name) for name in words & names) or any(
+                len(word) >= 4 and word.isalpha() and re.fullmatch(re.escape(word) + r"\d{1,4}", name) for word in words for name in names):
             matches.append(row)
+    if not matches:
+        for word in words:
+            if re.fullmatch(r"[a-z]{1,3}\d{2,4}", word):
+                matches += [row for row in config.get("listing", []) if len(word) >= 4
+                            and any(name.endswith(word) and name != word for name in bot_product_question(bot_key(row.get("reference", ""))).split())]
     return matches
+
+
+def bot_in_stock(row):
+    """Seuls les produits « en stock » sont proposés au client (consigne du 02/12/2026)."""
+    return row.get("availability") == "in_stock"
+
+
+def bot_money(value):
+    try:
+        return f"{round(float(value)):,}".replace(",", "\u00a0")
+    except (TypeError, ValueError):
+        return ""
+
+
+def bot_row_line(row, lang):
+    name = str(row.get("reference", "")).strip()
+    brand = str(row.get("brand", "")).strip()
+    if brand and brand.casefold() not in name.casefold():
+        name = f"{brand} {name}"
+    amount = bot_money(row.get("m60"))
+    if not amount:
+        return "• " + name
+    return f"• {name} : {amount} دج/شهر (60 شهرًا)" if lang == "ar" else f"• {name} : {amount} DA/mois (60 mois)"
 
 
 def bot_only_installments(lang):
@@ -602,9 +643,13 @@ def bot_listing_answer(config, body, lang, expect_model=False, default_months=60
     if months not in BOT_FINANCE_TERMS:
         return ("المدد المتاحة: 12 أو 24 أو 36 أو 48 أو 60 شهرًا." if lang == "ar" else
                 "Les durées disponibles sont 12, 24, 36, 48 ou 60 mois."), False
+    if not any(bot_in_stock(row) for row in matches):
+        return bot_unavailable_text(matches, lang, config), False
+    matches = [row for row in matches if bot_in_stock(row)]
     if len(matches) != 1:
-        return ("هل يمكنكم تأكيد المرجع الدقيق للمنتج؟" if lang == "ar" else
-                "Peux-tu préciser la référence exacte du produit ?"), False
+        names = ("، " if lang == "ar" else ", ").join(dict.fromkeys(str(r.get("reference", "")) for r in matches[:6]))
+        return (f"عندنا عدة نسخ متوفرة: {names}. أي نسخة تهمّكم؟" if lang == "ar" else
+                f"Plusieurs versions sont disponibles : {names}. Laquelle t’intéresse ?"), False
     row = matches[0]
     amount = row.get("m" + str(months))
     if not amount:
@@ -731,6 +776,17 @@ def bot_eligibility_reply(lang):
 
 
 FINANCING_FAQ = (
+    ("callback", ("quand allez vous m appeler", "quand vous allez m appeler", "quand serai je contacte", "quand vais je etre contacte",
+                  "متى يتصلون", "متا يتصلون", "متى تتصلون", "متى يتصل", "وقتاش تعيطولي", "وقتاش يعيطولي", "وقتاش تعيطو", "وقتاه تعيطولي",
+                  "واش وقت يعيطولي", "waqtach t3aytouli", "wa9tach t3aytouli", "wa9tach t3aytoli", "ki t3aytouli"),
+     "Un conseiller te contactera dès que possible pendant les heures d’ouverture : du dimanche au jeudi de 8 h 30 à 16 h 30, et le samedi avec une équipe réduite. Tu peux aussi appeler le 0553 553 553.",
+     "سيتصل بكم أحد مستشارينا في أقرب وقت خلال ساعات العمل: من الأحد إلى الخميس من 8:30 إلى 16:30، ويوم السبت بفريق مخفض. يمكنكم أيضاً الاتصال على 0553 553 553."),
+    ("showroom", ("showroom", "showrooms", "magasin", "votre adresse", "adresse", "ou etes vous", "ou vous etes", "ou se trouve", "localisation",
+                  "ou trouver", "win rakom", "win rakoum", "win kaynin", "fin rakom", "المكان", "مكانكم", "العنوان", "عنوانكم", "وين راكم",
+                  "وين كاينين", "وين نلقاكم", "وين المحل", "المحل", "محلكم", "صالة العرض", "صالات العرض", "فين راكم", "اين تقعون", "أين تقعون",
+                  "اين مقركم", "مقركم"),
+     "Nous avons deux showrooms : à Dely Brahim (Alger) et à Blida. Pour l’adresse exacte et les horaires, appelle le 0553 553 553.",
+     "عندنا صالتي عرض: في دالي إبراهيم (الجزائر العاصمة) وفي البليدة. للعنوان الدقيق والمواعيد، اتصلوا على 0553 553 553."),
     ("down_payment", ("acompte", "apport initial", "premier versement", "avance initiale", "دفعة أولى", "تسبيق", "دفعة مسبقة"),
      "L’achat à tempérament avec CSM Taksit se fait sans apport initial. Le montant total est financé et remboursé en mensualités.",
      "الشراء بالتقسيط مع CSM Taksit بدون دفعة أولى. يُموَّل المبلغ كاملاً ويُسدَّد بأقساط شهرية."),
@@ -747,7 +803,8 @@ FINANCING_FAQ = (
     ("simulation", ("simulation", "المحاكاة", "محاكاة"),
      "La simulation est indicative. Le financement reste soumis à l’étude de ton dossier et à l’accord de la banque.",
      "المحاكاة إرشادية. يبقى التمويل خاضعًا لدراسة ملفك وموافقة البنك."),
-    ("cash", ("comptant", "en especes", "نقدا", "نقدًا", "كاش"),
+    ("cash", ("comptant", "en especes", "au comptant", "sans credit", "sans taksit", "cash", "bla ta9sit", "bla taksit", "نقدا", "نقدًا", "كاش",
+              "بلا تقسيط", "بلا تقصيد", "بلا تقصيط", "بدون تقسيط", "بلا كريدي", "دراهم كاش"),
      "Le paiement comptant est possible dans nos showrooms. Le site est réservé à l’achat à tempérament.",
      "الدفع نقدًا متاح في صالات العرض فقط. الموقع مخصص للشراء بالتقسيط."),
     ("tracking", ("suivre ma commande", "suivre mon dossier", "suivi de commande", "suivi de dossier", "ou en est ma commande",
@@ -772,19 +829,19 @@ def bot_product_availability(body, previous_lang, config):
         return None
     terms = ("kayen", "kayan", "kayna", "3andkom", "3andkoum", "كاين", "كاينة", "كاينين", "عندكم", "متوفر",
              "vous avez", "avez vous", "est ce que vous avez", "disponible", "en stock", "il y a")
-    if not bot_matches_phrase(question, terms) and bot_product_question(question) != "cuxi":
-        return None
     matches = bot_finance_products(config, question)
+    # Un nom de modèle envoyé seul (« Cuxi2 ? », « Vms coral », « درجات ناريه rk200 ») vaut une question de disponibilité.
+    short = len(question.split()) <= 4 and bool(matches)
+    if not bot_matches_phrase(question, terms) and bot_product_question(question) != "cuxi" and not short:
+        return None
     if not matches and "cuxi" not in bot_product_question(question).split():
         return None
     lang = closed_notice_language(body, previous_lang)
     if previous_lang == "ar" and bot_product_question(question) == "cuxi":
         lang = "ar"
-    if matches and all(row.get("availability") == "out_of_stock" for row in matches):
-        text = ("هذا الموديل غير متوفر حالياً في المخزون. واش يهمّكم موديل آخر؟" if lang == "ar" else
-                "Ce modèle n’est pas disponible en stock actuellement. Un autre modèle t’intéresse ?")
-        return "price", lang, text, []
-    matches = [row for row in matches if row.get("availability") != "out_of_stock"]
+    if matches and not any(bot_in_stock(row) for row in matches):
+        return "price", lang, bot_unavailable_text(matches, lang, config), []
+    matches = [row for row in matches if bot_in_stock(row)]
     if not matches:
         text = ("ما لقيناش هذا الموديل في الكتالوج المنشور. تقدروا تتأكدوا من المرجع؟" if lang == "ar" else
                 "Je ne trouve pas ce modèle dans le catalogue publié. Peux-tu vérifier la référence ?")
@@ -792,13 +849,130 @@ def bot_product_availability(body, previous_lang, config):
     names = "، ".join(dict.fromkeys(row["reference"] for row in matches[:5])) if lang == "ar" else ", ".join(
         dict.fromkeys(row["reference"] for row in matches[:5]))
     if len(matches) > 1:
-        text = (f"كاين عدة نسخ في الكتالوج: {names}. أي نسخة تهمّكم؟" if lang == "ar" else
-                f"Plusieurs versions figurent au catalogue : {names}. Laquelle t’intéresse ?")
+        text = (f"كاين عدة نسخ متوفرة في المخزون: {names}. أي نسخة تهمّكم؟" if lang == "ar" else
+                f"Plusieurs versions sont disponibles en stock : {names}. Laquelle t’intéresse ?")
         return "price", lang, text, []
-    text = (f"{names} راه في الكتالوج. المخزون يتأكد مع الفريق." if lang == "ar" else
-            f"{names} figure au catalogue. Le stock est à confirmer auprès de l’équipe.")
+    text = (f"{names} متوفر في المخزون." if lang == "ar" else f"{names} est disponible en stock.")
     quote = bot_listing_answer(config, body, lang, expect_model=True)
     return "faq", lang, text + ("\n\n" + quote[0] if quote and quote[1] else ""), []
+
+
+BOT_FAMILIES = (
+    # (familles du catalogue, termes reconnus, libellé fr, libellé ar) — de la plus précise à la plus large.
+    (("lave vaisselle",), ("lave vaisselle", "lave-vaisselle", "lavevaisselle", "غسالة الاواني", "غسالة الصحون", "غسالة صحون", "غسالات الاواني"),
+     "lave-vaisselle", "غسالات الأواني"),
+    (("lave linge",), ("lave linge", "lave-linge", "machine a laver", "machine à laver", "machine a laver le linge", "غسالة الملابس",
+                       "غسالة ملابس", "غسالة", "غسالات", "machina"), "lave-linge", "غسالات الملابس"),
+    (("refrigerateur",), ("refrigerateur", "réfrigérateur", "refrigerateurs", "frigo", "frigos", "frigidaire", "ثلاجة", "ثلاجات", "فريجيدار", "فريجو"),
+     "réfrigérateurs", "الثلاجات"),
+    (("congelateur",), ("congelateur", "congélateur", "congel", "مجمد", "مجمدة", "كونجيلاتور"), "congélateurs", "المجمدات"),
+    (("climatiseur", "clim", "clim mobil"), ("climatiseur", "climatiseurs", "clim", "climatisation", "مكيف", "مكيفات", "كليماتيزور", "كليم"),
+     "climatiseurs", "المكيفات"),
+    (("tv", "televiseur"), ("tv", "tele", "télé", "televiseur", "téléviseur", "television", "تلفاز", "تلفزيون", "تلفزة", "تيلي", "تلفازات"),
+     "téléviseurs", "أجهزة التلفاز"),
+    (("cuisiniere",), ("cuisiniere", "cuisinière", "cuisinieres", "طباخة", "طباخات", "كوزينيار"), "cuisinières", "الطباخات"),
+    (("micro ondes", "micro onde", "micro onde enc", "micro onde encs", "micro ondes pose libre", "four micro ondes"),
+     ("micro onde", "micro ondes", "micro-onde", "micro-ondes", "ميكرو", "ميكروويف", "ميكروند"), "micro-ondes", "أفران الميكروويف"),
+    (("four", "four enc", "four encastrable", "four encst"), ("four", "fours", "فرن", "افران"), "fours", "الأفران"),
+    (("hotte", "hotte deco", "hotte casquette", "hotte encastrable"), ("hotte", "hottes", "شفاط", "هوت"), "hottes", "الشفاطات"),
+    (("table de cuisson", "plaque de cuisson", "plaque cuisson encastrable"), ("table de cuisson", "plaque de cuisson", "plaque cuisson", "plaque",
+                                                                            "بلاكة", "موقد"), "plaques de cuisson", "المواقد"),
+    (("chauffe bain",), ("chauffe bain", "chauffe-bain", "chauffe eau", "chauffe-eau", "سخان", "سخان الماء", "شوفبان"), "chauffe-bains", "سخانات الماء"),
+    (("chauffage",), ("chauffage", "radiateur", "مدفأة", "مدفاة", "مدفئة", "شوفاج"), "chauffages", "المدافئ"),
+    (("aspirateur",), ("aspirateur", "مكنسة", "مكنسة كهربائية", "اسبيراتور"), "aspirateurs", "المكانس الكهربائية"),
+    (("matelas",), ("matelas", "مطرح", "مطارح", "ماطلا"), "matelas", "المطارح"),
+    (("lit",), ("lit", "lits", "سرير", "اسرة"), "lits", "الأسرّة"),
+    (("chambre",), ("chambre", "chambre a coucher", "غرفة نوم", "غرفة النوم", "شومبرة"), "chambres", "غرف النوم"),
+    (("salon", "canape"), ("salon", "salons", "canape", "canapé", "صالون", "صالونات", "كنبة", "فوتاي"), "salons", "الصالونات"),
+    (("armoire",), ("armoire", "خزانة", "دولاب", "pendarie"), "armoires", "الخزائن"),
+    (("meuble tv",), ("meuble tv", "meuble télé", "طاولة التلفاز"), "meubles TV", "طاولات التلفاز"),
+)
+BOT_OFFER_TERMS = ("متوفر", "متوفرة", "المتوفرة", "المتوفرين", "متوفرين", "انواع", "الانواع", "نوع", "واش من", "شنو", "ماهي", "ما هي",
+                   "واش عندكم", "قائمة", "الموديلات", "موديلات", "احتاج", "نحتاج", "حاب", "نحب", "بغيت", "nheb", "bghit", "حابب",
+                   "types", "type", "modeles", "modele", "models", "disponible", "disponibles", "quels", "quelles", "liste", "gamme",
+                   "catalogue", "je veux", "je cherche", "cherche", "besoin")
+
+
+def bot_strip_articles(question):
+    return " ".join(re.sub(r"^(?:وال|بال|لل|كال|فال|ال)(?=..)", "", w) for w in question.split())
+
+
+def bot_family(question):
+    """Famille du catalogue nommée dans la question (avec ou sans article arabe)."""
+    variants = (question, bot_strip_articles(question))
+    for families, terms, fr, ar in BOT_FAMILIES:
+        keys = {bot_key(term) for term in terms} | {bot_strip_articles(bot_key(term)) for term in terms}
+        if any(bot_matches_phrase(v, keys) for v in variants):
+            return families, fr, ar
+    return None
+
+
+def bot_family_reply(question, lang, config):
+    """« Kayen lave vaisselle ? », « سعر غسالة الاواني lg » : modèles en stock de la famille (et de la marque citée), avec la mensualité."""
+    found = bot_family(question)
+    if not found or bot_finance_term(question) is not None:
+        return None
+    families, fr, ar = found
+    listing = config.get("listing", [])
+    # Une référence précise citée : la réponse « modèle » s'en charge.
+    if any(f" {bot_product_question(bot_key(row.get('reference', '')))} " in f" {bot_product_question(question)} "
+           for row in listing if len(bot_key(row.get("reference", ""))) >= 4):
+        return None
+    words = set(question.split())
+    asked = bool(words & PRICE_WORDS) or bot_matches_phrase(question, BOT_OFFER_TERMS + ("kayen", "kayan", "kayna", "kayn", "3andkom", "andkom",
+                                                                                         "كاين", "كاينة", "كاينين", "عندكم", "تبيعو", "vous avez",
+                                                                                         "avez vous", "vous vendez", "prix", "سعر")) or len(words) <= 3
+    if not asked:
+        return None
+    arabic = lang == "ar" or bool(re.search(r"[\u0600-\u06ff]", question))
+    rows = [row for row in listing if bot_key(row.get("family", "")) in families and bot_in_stock(row)]
+    brands = {bot_key(row.get("brand", "")) for row in rows} - {""}
+    cited = {b for b in brands if f" {b} " in f" {question} "}
+    if cited:
+        rows = [row for row in rows if bot_key(row.get("brand", "")) in cited]
+    if not rows:
+        text = (f"حالياً ما عندناش {ar} متوفرة في المخزون. سيتابع أحد مستشارينا طلبكم هنا." if arabic else
+                f"Nous n’avons pas de {fr} en stock pour le moment. Un conseiller reprendra ta demande ici.")
+        return "waiting_agent", "ar" if arabic else "fr", text, []
+    rows = sorted(rows, key=lambda r: float(r.get("m60") or 1e12))[:8]
+    lines = "\n".join(bot_row_line(row, "ar" if arabic else "fr") for row in rows)
+    if arabic:
+        text = f"إيه، عندنا {ar} بالتقسيط. من الموديلات المتوفرة في المخزون:\n{lines}\nواش هو الموديل اللي يهمّكم؟ (القسط تقديري)"
+    else:
+        text = f"Oui, nous avons des {fr} en plusieurs fois. Modèles en stock :\n{lines}\nLequel t’intéresse ? (mensualités indicatives)"
+    return "price", "ar" if arabic else "fr", text, []
+
+
+def bot_unavailable_text(rows, lang, config):
+    """Modèle demandé hors stock : on le dit, et on propose jusqu'à 5 modèles en stock de la même famille."""
+    family = bot_key(rows[0].get("family", ""))
+    others = [row for row in config.get("listing", []) if bot_key(row.get("family", "")) == family and bot_in_stock(row)][:5]
+    if lang == "ar":
+        text = "هذا الموديل غير متوفر حالياً في المخزون."
+        return text + ("\nمن الموديلات المتوفرة:\n" + "\n".join(bot_row_line(r, "ar") for r in others) + "\nواش يهمّكم واحد منها؟" if others else
+                       " سيتابع أحد مستشارينا طلبكم هنا.")
+    text = "Ce modèle n’est pas disponible en stock actuellement."
+    return text + ("\nModèles disponibles :\n" + "\n".join(bot_row_line(r, "fr") for r in others) + "\nL’un d’eux t’intéresse ?" if others else
+                   " Un conseiller reprendra ta demande ici.")
+
+
+def bot_brand_reply(question, lang, config):
+    """Marque envoyée seule ou presque (« Vms », « kayen LG ? ») : modèles en stock de la marque."""
+    words = question.split()
+    if len(words) > 4 or set(words) & PRICE_WORDS or bot_family(question):
+        return None
+    rows = [row for row in config.get("listing", []) if bot_in_stock(row)]
+    cited = {bot_key(row.get("brand", "")) for row in rows} & set(words)
+    cited = {b for b in cited if len(b) >= 2}
+    if not cited:
+        return None
+    rows = sorted((row for row in rows if bot_key(row.get("brand", "")) in cited), key=lambda r: float(r.get("m60") or 1e12))[:8]
+    arabic = lang == "ar" or bool(re.search(r"[\u0600-\u06ff]", question))
+    lines = "\n".join(bot_row_line(row, "ar" if arabic else "fr") for row in rows)
+    brand = rows[0].get("brand", "").strip()
+    if arabic:
+        return "price", "ar", f"من موديلات {brand} المتوفرة في المخزون:\n{lines}\nواش هو الموديل اللي يهمّكم؟ (القسط تقديري)", []
+    return "price", "fr", f"Modèles {brand} en stock :\n{lines}\nLequel t’intéresse ? (mensualités indicatives)", []
 
 
 def bot_category_catalog_reply(question, config=None):
@@ -807,11 +981,9 @@ def bot_category_catalog_reply(question, config=None):
         return None
     darija = ("kayen", "kayan", "kayna", "kayn", "3andkom", "3andkoum", "andkom",
               "كاين", "كاينة", "كاينين", "عندكم", "تبيعو")
-    # Questions sur l'offre : « أنواع الدراجات المتوفرة », « quels modèles de motos », « motos disponibles »…
-    offer = ("متوفر", "متوفرة", "المتوفرة", "المتوفرين", "متوفرين", "انواع", "الانواع", "نوع", "واش من", "شنو", "ماهي", "ما هي",
-             "واش عندكم", "قائمة", "الموديلات", "موديلات", "types", "type", "modeles", "modele", "models", "disponible", "disponibles",
-             "quels", "quelles", "liste", "gamme", "catalogue")
-    if not bot_matches_phrase(question, darija + offer + ("vous avez", "avez vous", "vous vendez", "vous proposez")):
+    # Questions sur l'offre : « أنواع الدراجات المتوفرة », « quels modèles de motos », « أحتاج درجة »…
+    if not (bot_matches_phrase(question, darija + BOT_OFFER_TERMS + ("vous avez", "avez vous", "vous vendez", "vous proposez"))
+            or len(question.split()) <= 2):
         return None
     labels = {"Motos": ("des motos", "الدراجات النارية"),
               "Électroménager": ("de l’électroménager", "الأجهزة الكهرومنزلية"),
@@ -822,7 +994,7 @@ def bot_category_catalog_reply(question, config=None):
     models = []
     if category == "Motos":
         for row in (config or {}).get("listing", []):
-            if str(row.get("family", "")).strip().casefold() == "motos" and row.get("availability") == "in_stock":
+            if str(row.get("family", "")).strip().casefold() == "motos" and bot_in_stock(row):
                 name = re.split(r"\s*(?:\+|-OPTION)", str(row.get("reference", "")).strip())[0].strip()
                 if name and name not in models:
                     models.append(name)
@@ -989,7 +1161,10 @@ def bot_step(state, choice, body, config=None):
     if special:
         return special
     if not choice and (not state or state[0] in ("language", "product", "price", "faq", "waiting_agent", "resumed")):
-        catalogue = bot_product_availability(body, state[1] if state else "", config) or bot_category_catalog_reply(bot_key(body), config)
+        key = bot_key(body)
+        catalogue = (bot_family_reply(key, state[1] if state and state[1] else ("ar" if re.search(r"[\u0600-\u06ff]", body) else "fr"), config)
+                     or bot_product_availability(body, state[1] if state else "", config) or bot_category_catalog_reply(key, config)
+                     or bot_brand_reply(key, state[1] if state and state[1] else "", config))
         if catalogue:
             return catalogue
     if state and state[0] == "resumed":
@@ -1075,6 +1250,10 @@ def bot_step(state, choice, body, config=None):
         return step, lang, answer, []
     if step == "waiting_agent":
         return None
+    # « Donne-moi tous les modèles disponibles », « واش عندكم » sans produit : le menu des produits plutôt qu'un conseiller.
+    if step in ("faq", "product", "language") and bot_matches_phrase(bot_key(body), BOT_OFFER_TERMS + ("kayen", "كاين", "عندكم", "vous avez")) \
+            and not bot_category(choice, body):
+        return bot_step(("language", ""), lang, "", config)
     if step == "product":
         if bot_key(choice or body) in {"moto", "appliance", "electromenager", "furniture", "meuble", "meubles",
                                       "amenagement", "meuble amenagement", "meubles amenagement", "دراجة نارية", "اجهزة منزلية", "اثاث",
@@ -1084,6 +1263,10 @@ def bot_step(state, choice, body, config=None):
         }:
             return ("model", lang, t.get("model", "ما هو الموديل المطلوب؟" if arabic else "Quel modèle recherchez-vous ?"), [])
         return handoff
+    if step == "wilaya" and body and len(body) <= 40:
+        place = body.strip().title() if re.fullmatch(r"[a-zà-ÿ' -]+", body.strip()) else body.strip()
+        return ("waiting_agent", lang, f"شكراً، سجّلنا ولايتكم ({place}). سيتابع أحد مستشارينا طلبكم هنا لإتمام الملف." if arabic else
+                f"Merci, nous avons noté ta wilaya ({place}). Un conseiller reprendra ta demande ici pour finaliser le dossier.", [])
     if step == "model" and body and not (tokens & PRICE_WORDS or "?" in body or "؟" in body):
         return ("wilaya", lang, t.get("wilaya", "في أي ولاية تقيمون؟" if arabic else "Dans quelle wilaya êtes-vous ?"), [])
     return handoff
