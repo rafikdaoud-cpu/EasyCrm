@@ -450,12 +450,35 @@ def closed_notice(lang):
             "avec une équipe réduite. Vous pouvez poser une question au chatbot ou attendre un conseiller. Si le bouton est indisponible, écrivez CHATBOT.")
 
 
+# Darija en lettres latines (consigne du 03/12/2026 : réponse en arabe).
+BOT_DARIJA_WORDS = {
+    "wach", "wech", "wesh", "wash", "kayen", "kayn", "kayan", "kayna", "kaynin", "kaynine", "ch7al", "chhal", "chehal", "chhel", "bch7al",
+    "bchhal", "bchehal", "bech7al", "9dah", "9dach", "qdah", "kifach", "kifech", "kifah", "win", "fin", "rakom", "rakoum", "raki", "rak",
+    "salam", "slm", "sahit", "saha", "sahitou", "nheb", "n7ab", "n7eb", "bghit", "nebghi", "ndir", "njib", "nchri", "nechri", "3andkom",
+    "3andek", "3andi", "andkom", "andek", "mlih", "labas", "chkoun", "chkon", "waqtach", "wa9tach", "w9tach", "twaslo", "twasslo",
+    "ta9sit", "taqsit", "taksit", "chhar", "chher", "mazal", "khoya", "khouya", "khti", "hadi", "hada", "hadak", "dyal", "ta3", "mta3",
+    "bezaf", "bzaf", "chwiya", "yaatik", "ya3tik", "rabi", "nchallah", "inchallah", "hamdoulah", "lhamdoulah", "barak", "baraka",
+    "wela", "wla", "bach", "bah", "kima", "kifkif", "mais", "ana", "nta", "ntaya", "ntouma", "ntoma", "rani", "rana", "3lah", "3la",
+    "3andkoum", "ghir", "brk", "cv", "chwia", "nzid", "yemchi", "tmchi", "jibli", "ab3atli", "b3athli", "sma7li", "smahli"}
+
+
+def bot_is_darija(text):
+    words = bot_key(text).split()
+    # Mots « mais », « cv », « ana »… seuls ne suffisent pas : il faut un mot typique ou un chiffre-lettre (3, 7, 9 dans un mot).
+    weak = {"mais", "cv", "ana", "fin", "win", "rak", "bah", "brk", "barak", "baraka"}
+    strong = [w for w in words if w in BOT_DARIJA_WORDS and w not in weak]
+    digits = [w for w in words if re.search(r"[a-z][2379][a-z]|^[379][a-z]{2,}", w)]
+    return bool(strong or digits or len([w for w in words if w in weak]) >= 2)
+
+
 def closed_notice_language(text, previous=""):
     """Langue de la réponse = celle du message du client (consigne du 03/12/2026) : écriture arabe → arabe,
-    lettres latines (français, darija en lettres latines) → français, sans lettres → langue précédente."""
+    darija (même en lettres latines) → arabe, autres lettres latines → français, message très court → langue précédente."""
     arabic = sum(1 for char in text if char.isalpha() and "\u0600" <= char <= "\u06ff")
     latin = len(re.findall(r"[a-zà-öø-ÿ]", text, re.I))
     if arabic and arabic >= latin:
+        return "ar"
+    if latin and bot_is_darija(text):
         return "ar"
     if latin >= 3 or (latin and previous not in ("fr", "ar")):
         return "fr"

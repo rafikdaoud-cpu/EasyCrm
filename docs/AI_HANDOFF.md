@@ -705,7 +705,7 @@ Le droit « Archiver et réactiver des fiches » apparaît dans Administration �
 
 ## wa-nextcloud · Langue de réponse = langue du message du client
 
-Consigne de l'utilisateur (03/12/2026) : le robot répond en français si le client écrit en français, en arabe s'il écrit en arabe. `closed_notice_language` / `bot_message_lang(text, previous)` : plus de lettres arabes que latines → arabe ; au moins 3 lettres latines → français (la darija en lettres latines, « wach kayen », reçoit donc une réponse en français) ; message très court (« ok », « K200 »), chiffres ou emoji → langue en cours. Appliqué au début de `bot_learned_reply` (la langue de l'étape suit chaque message, un bouton garde la langue de la conversation), au premier message, aux listes de produits, aux réponses apprises et au message hors horaires. Tests : `tests/wa-bot.py`.
+Consigne de l'utilisateur (03/12/2026) : le robot répond en français si le client écrit en français, en arabe s'il écrit en arabe **ou en darija, même en lettres latines**. `closed_notice_language` / `bot_message_lang(text, previous)` : plus de lettres arabes que latines → arabe ; darija en lettres latines (`bot_is_darija` : mot de `BOT_DARIJA_WORDS` ou chiffre-lettre 3 / 7 / 9 dans un mot, pas les numéros de modèle comme rk200) → arabe ; au moins 3 autres lettres latines → français ; message très court (« ok », « K200 »), chiffres ou emoji → langue en cours. Appliqué au début de `bot_learned_reply` (la langue de l'étape suit chaque message, un bouton garde la langue de la conversation), au premier message, aux listes de produits, aux réponses apprises et au message hors horaires. Tests : `tests/wa-bot.py`.
 
 ## wa-nextcloud + Call CRM 0.58.90 · Le robot apprend (validation humaine)
 

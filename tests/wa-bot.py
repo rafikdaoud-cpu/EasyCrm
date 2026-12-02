@@ -48,13 +48,13 @@ ok("نقدًا" in say("وشحال راه تدير بلا تقصيد")[2], "paie
 ok(say("Donne moi tout les modèles disponibles", ("faq", "fr"))[0] == "product", "demande générale : menu des produits")
 ok("Alger" in say("Alger", ("wilaya", "fr"))[2] and say("Alger", ("wilaya", "fr"))[0] == "waiting_agent", "wilaya reprise en fin de parcours")
 # Prix : phrases validées (02/12/2026), mensualité Al Baraka sur 60 mois, vouvoiement.
-r = say("Ch7al coral ?", ("faq", "fr"))[2]
+r = say("Combien pour coral ?", ("faq", "fr"))[2]
 ok("Pour le TWISTER CORAL, la mensualité est d’environ 13\u00a0057 DA par mois sur 60 mois, avec notre banque partenaire Al Baraka." in r
    and "La banque vous confirmera le montant exact" in r and "0553 553 553" in r, f"prix fr → {r}")
 r = say("شحال coral")[2]
 ok("القسط الشهري حوالي 13\u00a0057 دج لمدة 60 شهرًا، مع البنك الشريك بنك البركة" in r and "سيؤكد لكم البنك المبلغ النهائي" in r, f"prix ar → {r}")
-r = say("ch7al coral 36 mois", ("faq", "fr"))[2]; ok("20\u00a0500 DA par mois sur 36 mois" in r, f"autre durée → {r}")
-ok("La banque confirmera le montant exact" in say("Kayen lave vaisselle ?", ("faq", "fr"))[2], "note sous les listes")
+r = say("combien coral 36 mois", ("faq", "fr"))[2]; ok("20\u00a0500 DA par mois sur 36 mois" in r, f"autre durée → {r}")
+ok("La banque confirmera le montant exact" in say("Vous avez des lave vaisselle ?", ("faq", "fr"))[2] and "يؤكد البنك" in say("Kayen lave vaisselle ?", ("faq", "fr"))[2], "note sous les listes")
 import re as _re
 texts = open(os.path.join(os.path.dirname(__file__), "..", "wa-nextcloud", "app.py"), encoding="utf-8").read()
 ok(not _re.search(r"\b(tu peux|Tu peux|souhaites-tu|Peux-tu|t’intéresse|ta demande|ton message|ta question)\b", texts), "robot : vouvoiement")
@@ -63,13 +63,15 @@ learned = dict(cat, answers=[{"phrases": ["wach kayen garantie", "garantie", "ا
                aliases={"fin tkounou": "showroom"})
 def say2(q, state=("faq", "ar")):
     return app.bot_learned_reply(state, "", q.strip().casefold(), learned)[0] or ("", "", "", [])
-ok("garanties" in say2("wach kayen garantie ?")[2] and "مضمونة" in say2("واش كاين الضمان")[2], f"réponse type dans la langue du message → {say2('wach kayen garantie ?')}")
+ok("garanties" in say2("Vous avez une garantie ?", ("faq", "ar"))[2] and "مضمونة" in say2("wach kayen garantie ?", ("faq", "fr"))[2] and "مضمونة" in say2("واش كاين الضمان")[2], f"réponse type dans la langue du message → {say2('wach kayen garantie ?')}")
 ok("Dely Brahim" in say2("fin tkounou", ("faq", "fr"))[2], f"thème appris showroom → {say2('fin tkounou', ('faq', 'fr'))}")
-ok("Al Baraka" in say2("Ch7al coral ?", ("faq", "fr"))[2], "le prix reste la phrase validée")
+ok("Al Baraka" in say2("Combien coral ?", ("faq", "fr"))[2] and "بنك البركة" in say2("Ch7al coral ?", ("faq", "fr"))[2], "le prix reste la phrase validée")
 # Langue : celle du message du client (écriture arabe → arabe ; lettres latines → français ; message très court → langue en cours).
-ok(app.bot_message_lang("wach kayen les motos ?", "ar") == "fr" and app.bot_message_lang("واش كاين الموطو", "fr") == "ar", "langue du message")
+ok(app.bot_message_lang("wach kayen les motos ?", "fr") == "ar" and app.bot_message_lang("Bonjour, vous avez des motos ?", "ar") == "fr" and app.bot_message_lang("واش كاين الموطو", "fr") == "ar", "langue du message")
 ok(app.bot_message_lang("ok", "ar") == "ar" and app.bot_message_lang("👍", "fr") == "fr" and app.bot_message_lang("درجات ناريه rk200", "fr") == "ar", "message court ou mixte")
-r = say("Ch7al coral ?", ("faq", "ar"))[2]; ok("Pour le TWISTER CORAL" in r, f"lettres latines en conversation arabe → français : {r}")
+r = say("Combien coûte coral ?", ("faq", "ar"))[2]; ok("Pour le TWISTER CORAL" in r, f"français en conversation arabe → français : {r}")
+r = say("Ch7al coral ?", ("faq", "fr"))[2]; ok("بالنسبة لـ TWISTER CORAL" in r, f"darija en lettres latines → arabe : {r}")
+ok(app.bot_message_lang("rk200 vmax 200", "fr") == "fr" and app.bot_message_lang("3andkom cuxi2 ?", "fr") == "ar", "numéros de modèle ≠ darija")
 r = say("شحال coral", ("faq", "fr"))[2]; ok("بالنسبة لـ" in r, f"écriture arabe en conversation française → arabe : {r}")
-r = say("Kayen les moto ?", ("faq", "ar"))[2]; ok(r.startswith("Oui"), f"darija en lettres latines → français : {r}")
+r = say("Kayen les moto ?", ("faq", "fr"))[2]; ok(r.startswith("إيه"), f"darija en lettres latines → arabe : {r}")
 print(f"{fail} échec(s)" if fail else "wa-nextcloud : bot moto checks passed"); sys.exit(1 if fail else 0)
