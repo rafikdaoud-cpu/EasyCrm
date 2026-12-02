@@ -149,6 +149,14 @@ class YeastarRecordingController extends Controller {
         try{$this->recordings->retry($id);return new JSONResponse(['ok'=>true]);}
         catch(\InvalidArgumentException $e){return new JSONResponse(['error'=>$e->getMessage()],400);}
     }
+    /** Transcription d'un appel : mêmes personnes que l'écoute. */
+    #[NoAdminRequired]
+    public function transcript(int $id): JSONResponse {
+        $r=$this->recordings->find($id);
+        if(!$r || !$this->allowed($r))return new JSONResponse(['error'=>'Appel introuvable'],404);
+        $t=\OCP\Server::get(\OCA\CallCrm\Service\Transcripts::class)->get($id);
+        return new JSONResponse(['transcript'=>$t,'direction'=>$r['direction']]);
+    }
     #[NoAdminRequired]
     #[NoCSRFRequired]
     public function audio(int $id): DataDownloadResponse|DataDisplayResponse|JSONResponse {

@@ -75,6 +75,26 @@ const recAudio = attrs => {
   if (typeof me === 'undefined' || me.role !== 'admin') { a.setAttribute('controlsList', 'nodownload'); a.addEventListener('contextmenu', e => e.preventDefault()); }
   return a;
 };
+// Transcription d'un appel (service Whisper) : chargée à l'ouverture ; « Commercial » / « Client » selon la piste et le sens de l'appel.
+const recTranscript = id => {
+  const body = h('div', {class:'crm-transcript-body'}, h('p', {class:'muted'}, 'Chargement…'));
+  const box = h('details', {class:'crm-transcript'}, h('summary', {}, 'Transcription'), body);
+  let loaded = false;
+  box.addEventListener('toggle', async () => {
+    if (!box.open || loaded) return;
+    loaded = true;
+    try {
+      const r = await api('/yeastar/recordings/' + id + '/transcript');
+      const t = r.transcript;
+      if (!t) { body.replaceChildren(h('p', {class:'muted'}, 'Pas encore de transcription pour cet appel.')); return; }
+      const who = ch => ch === null || ch === undefined ? '' : ((ch === 0) === (r.direction === 'inbound') ? 'Client' : 'Commercial');
+      const time = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+      body.replaceChildren(...(t.segments.length ? t.segments.map(s => h('p', {}, h('small', {class:'muted'}, time(s.start) + ' '), who(s.ch) ? h('strong', {}, who(s.ch) + ' : ') : '', s.text))
+        : [h('p', {}, t.text)]), h('p', {class:'muted'}, 'Transcription automatique (' + (t.model || 'Whisper') + '), à vérifier à l’écoute.'));
+    } catch (e) { loaded = false; body.replaceChildren(h('p', {class:'err'}, e.message)); }
+  });
+  return box;
+};
 async function api(path, opt = {}) {
   const o = {method: opt.method || 'GET', headers: {requesttoken: tok(), Accept: 'application/json'}};
   if (opt.body instanceof FormData) o.body = opt.body;
@@ -605,7 +625,7 @@ function yeastarRecordingsCard(pid=null){
     if(r.error && r.state!=='ready')row.append(h('p',{class:'muted'},r.error));
     if(r.state==='ready'){
      const url=API+'/yeastar/recordings/'+r.id+'/audio';
-     row.append(recAudio({controls:true,preload:'none',src:url,'aria-label':'Écouter l’appel du '+r.started_at}),me.role==='admin'?h('a',{href:url+'?download=1',download:''},'Télécharger'):'');
+     row.append(recAudio({controls:true,preload:'none',src:url,'aria-label':'Écouter l’appel du '+r.started_at}),recTranscript(r.id),me.role==='admin'?h('a',{href:url+'?download=1',download:''},'Télécharger'):'');
      if(pid!==null&&r.can_evaluate)row.append(h('button',{type:'button',onclick:()=>qualityEval({id:r.id},null)},'Noter l’appel'));
     }
     if(r.state==='failed' && me.can.assign)row.append(h('button',{type:'button',onclick:async e=>{
@@ -752,7 +772,7 @@ function recordingsPage(){
   c.append(h('div',{class:'bar'},h('strong',{},x.started_at||fmt(Number(x.created_at))),h('span',{class:'badge'},x.direction==='inbound'?'Entrant':'Sortant'),h('span',{class:'badge'},callStatus[x.call_status]||x.call_status),h('span',{class:'muted'},'Conversation : '+x.talk_duration+' s')),
    h('p',{},x.prospect_id?clientLink(x.prospect_id,x.client||'Dossier n° '+x.prospect_id):h('span',{class:'muted'},'Aucune fiche rattachée'),' · '+x.phone),
    h('p',{class:'muted'},'Poste '+x.extension+(x.user_id?' · '+(names[x.user_id]||x.user_id):' · non associé à un commercial')+' · '+(status[x.state]||x.state)));
-  if(x.state==='ready'){const url=API+'/yeastar/recordings/'+x.id+'/audio';c.append(recAudio({controls:true,preload:'none',src:url,'aria-label':'Écouter l’appel du '+x.started_at}),me.role==='admin'?h('a',{href:url+'?download=1',download:''},'Télécharger'):'');}
+  if(x.state==='ready'){const url=API+'/yeastar/recordings/'+x.id+'/audio';c.append(recAudio({controls:true,preload:'none',src:url,'aria-label':'Écouter l’appel du '+x.started_at}),recTranscript(x.id),me.role==='admin'?h('a',{href:url+'?download=1',download:''},'Télécharger'):'');}
   if(x.state==='failed')c.append(h('button',{type:'button',onclick:async e=>{e.currentTarget.disabled=true;try{await api('/yeastar/recordings/'+x.id+'/retry',{method:'POST'});reload();}catch(err){message.textContent=err.message;}}},'Réessayer la récupération'));
   if(!x.prospect_id){const input=h('input',{type:'number',min:1,placeholder:'N° du dossier','aria-label':'Identifiant du dossier client'});
    c.append(h('div',{class:'bar'},input,h('button',{type:'button',onclick:async e=>{const id=Number(input.value);if(!Number.isSafeInteger(id)||id<=0){message.textContent='Indiquez un numéro de dossier valide.';return;}
@@ -2081,6 +2101,31 @@ const BANK_LOAN_FIELDS = [['rate','Taux HT (%)','0.01'],['ttc','Multiplicateur T
   ['minAge','Âge minimum (ans)','1'],['maxAge','Âge max. à la dernière échéance (ans)','1'],['minAmount','Montant financé minimum (DA)','1'],
   ['maxAmount','Montant financé maximum (DA, 0 = sans)','1'],['maxSalary','Salaire maximum (DA, 0 = sans)','1'],['minDown','Apport minimum (% du prix)','0.01'],
   ['seniority','Ancienneté minimum dans l’emploi (mois)','1']];
+// Transcription des appels : service Whisper (serveur de bureau) relié par un jeton secret, montré une seule fois.
+function transcribeCard() {
+  const box = h('div', {class:'card'}, h('h3', {}, 'Transcription des appels'), h('div', {class:'skel'}));
+  const paint = s => {
+    const out = h('div', {});
+    const act = async disable => {
+      if (disable && !confirm('Arrêter la transcription ? Le jeton actuel cessera de fonctionner.')) return;
+      if (!disable && s.enabled && !confirm('Générer un nouveau jeton ? L’ancien cessera de fonctionner.')) return;
+      try {
+        const r = await api('/transcribe/token', {method:'POST', body: disable ? {disable:1} : {}});
+        const st = await api('/transcribe/status'); paint(st);
+        if (r.token) box.append(h('p', {}, 'Jeton à copier dans le service de transcription (il ne sera plus affiché) : '), h('code', {class:'crm-token'}, r.token));
+      } catch (e) { out.replaceChildren(h('p', {class:'err'}, e.message)); }
+    };
+    box.replaceChildren(h('h3', {}, 'Transcription des appels'),
+      h('p', {class:'muted'}, 'Les enregistrements sont transcrits par le service Whisper du serveur de bureau (les voix restent chez CSM Taksit). La transcription s’affiche sous chaque enregistrement, pour les personnes qui peuvent l’écouter.'),
+      h('p', {}, s.enabled ? '✔ Service autorisé' : 'Service non autorisé (aucun jeton)', ' · ', s.done + ' appel(s) transcrit(s) sur ' + s.recordings + ' enregistré(s)',
+        s.processing ? ' · ' + s.processing + ' en cours' : '', s.failed ? ' · ' + s.failed + ' en échec' : ''),
+      h('div', {class:'bar'}, h('button', {class:'primary', onclick:() => act(false)}, s.enabled ? 'Nouveau jeton' : 'Autoriser le service (créer un jeton)'),
+        s.enabled ? h('button', {onclick:() => act(true)}, 'Arrêter') : ''), out);
+  };
+  api('/transcribe/status').then(paint).catch(e => box.replaceChildren(h('p', {class:'err'}, e.message)));
+  return box;
+}
+
 function bankLoanSettingsCard() {
   const box = h('div', {class:'card'}, h('h3', {}, 'Banques du simulateur bancaire'), h('div', {class:'skel'}));
   api('/bank-loan/banks').then(r => {
@@ -4013,6 +4058,7 @@ function admin() {
     me.can.fields ? settingsCard() : '',
     me.can.fields ? simCard() : '',
     me.can.fields ? bankLoanSettingsCard() : '',
+    me.can.fields ? transcribeCard() : '',
     me.can.assign ? transferCard() : '',
     me.can.assign ? bulkStatusCard() : '',
     me.can.audit ? auditCard() : '',
@@ -5092,7 +5138,7 @@ async function qualityEval(r,grid,done){
  const close=()=>{audio.pause();dlg.remove();};
  const dlg=h('div',{class:'crm-dialog-bg'},h('section',{class:'crm-dialog crm-q-dialog',role:'dialog','aria-modal':'true','aria-label':'Évaluation qualité'},
   h('h3',{},'Évaluation · '+(r.agent_name||'')),h('p',{class:'muted'},(r.direction==='inbound'?'Appel entrant':'Appel sortant')+' · '+(r.started_at||'')+' · '+qDur(r.talk_duration)+' · '+qWho(r)),
-  qualityDossier(r.id,r.prospect_id,true,r.full_dossier),h('div',{class:'bar'},audio,speed),cur&&Number(cur.ack)?h('p',{class:'crm-q-comment'},qAck(cur.ack),' Réponse du commercial le '+fmt(Number(cur.ack_at))+(cur.ack_comment?' : '+cur.ack_comment:'')):'',...inputs.map(x=>x.el),total,h('label',{},'Commentaire pour le commercial',comment),
+  qualityDossier(r.id,r.prospect_id,true,r.full_dossier),h('div',{class:'bar'},audio,speed),recTranscript(r.id),cur&&Number(cur.ack)?h('p',{class:'crm-q-comment'},qAck(cur.ack),' Réponse du commercial le '+fmt(Number(cur.ack_at))+(cur.ack_comment?' : '+cur.ack_comment:'')):'',...inputs.map(x=>x.el),total,h('label',{},'Commentaire pour le commercial',comment),
   internal?h('label',{},'Commentaire interne',internal):'',msg,
   h('div',{class:'bar'},h('button',{class:'primary',onclick:async()=>{try{await api('/quality/'+r.id,{method:'POST',body:{values:inputs.map(x=>x.get()),comment:comment.value,...(internal?{internal_comment:internal.value}:{})}});close();done&&done();}catch(e){msg.textContent=e.message;}}},'Enregistrer l’évaluation'),h('button',{onclick:close},'Annuler'))));
  root.append(dlg);

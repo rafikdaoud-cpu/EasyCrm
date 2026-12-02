@@ -1,0 +1,22 @@
+<?php
+// Transcription des appels : jeton du service (empreinte seule, comparaison stricte), validation du résultat envoyé.
+namespace OCP { interface IConfig {} interface IDBConnection {} }
+namespace {
+require __DIR__.'/../callcrm/lib/Service/Transcripts.php';
+use OCA\CallCrm\Service\Transcripts;
+$fail=0;$n=0;function ok($c,$m){global $fail,$n;$n++;if(!$c){$fail++;echo "FAIL $m\n";}}
+class Config implements \OCP\IConfig {public array $v=[];public function getAppValue($a,$k,$d=''){return $this->v[$k]??$d;}public function setAppValue($a,$k,$x){$this->v[$k]=$x;}public function deleteAppValue($a,$k){unset($this->v[$k]);}}
+$cfg=new Config;$t=new Transcripts(new class implements \OCP\IDBConnection{},$cfg);
+ok(!$t->enabled()&&!$t->checkToken('Bearer '.str_repeat('a',64)),'sans jeton : service refusé');
+$tok=$t->newToken();
+ok($t->enabled()&&strlen($tok)===64&&!in_array($tok,$cfg->v,true),'jeton créé, seule son empreinte est gardée');
+ok($t->checkToken('Bearer '.$tok)&&!$t->checkToken($tok)&&!$t->checkToken('Bearer '.strrev($tok))&&!$t->checkToken('Bearer '.$tok.'x'),'jeton exact exigé');
+$old=$tok;$tok=$t->newToken();ok(!$t->checkToken('Bearer '.$old)&&$t->checkToken('Bearer '.$tok),'nouveau jeton : l’ancien ne marche plus');
+$t->disable();ok(!$t->enabled()&&!$t->checkToken('Bearer '.$tok),'arrêt : jeton supprimé');
+$c=Transcripts::clean(['segments'=>[['ch'=>0,'start'=>0,'end'=>2.345,'text'=>' Allô, CSM Taksit '],['ch'=>7,'start'=>'2.5','end'=>4,'text'=>'نعم']],'model'=>'large-v3','language'=>'ar']);
+ok($c['segments'][0]===['ch'=>0,'start'=>0.0,'end'=>2.35,'text'=>'Allô, CSM Taksit']&&$c['segments'][1]['ch']===null,'segments nettoyés (piste inconnue → null)');
+ok($c['text']==='Allô, CSM Taksit نعم'&&$c['model']==='large-v3','texte reconstitué depuis les segments');
+try{Transcripts::clean(['segments'=>[['start'=>'x','end'=>1]]]);ok(false,'segment invalide accepté');}catch(\InvalidArgumentException $e){ok(true,'');}
+ok(count(Transcripts::clean(['segments'=>array_fill(0,6000,['start'=>0,'end'=>1,'text'=>'a'])])['segments'])===5000,'5 000 segments au plus');
+echo $fail?"$fail/$n transcript checks FAILED\n":"callcrm: $n transcript checks passed\n";exit($fail?1:0);
+}

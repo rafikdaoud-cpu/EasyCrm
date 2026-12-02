@@ -14,6 +14,8 @@ done
 node tests/transfers-ui.cjs
 node tests/bank-compare-ui.cjs
 node tests/amount-input.cjs
+node tests/transcript-ui.cjs
+"$PHP_BIN" tests/transcripts.php
 node tests/admin-panels-ui.cjs
 node tests/callcrm-wall-ui.cjs
 node tests/yeastar-settings-ui.cjs
