@@ -509,11 +509,11 @@ def bot_category(choice, body):
     if choice in BOT_CATEGORIES:
         return BOT_CATEGORIES[choice]
     words = set(bot_key(body).split())
-    if words & {"moto", "motos", "motocycle", "motocycles", "quad", "scooter", "دراجة", "دراجات", "كواد"}:
+    if words & {"moto", "motos", "motocycle", "motocycles", "quad", "scooter", "دراجة", "دراجات", "كواد", "موتو", "موتورات"}:
         return "Motos"
-    if words & {"electromenager", "informatique", "telephonie", "telephone", "pc", "tv", "اجهزة", "هاتف", "كهرومنزلية"}:
+    if words & {"electromenager", "informatique", "telephonie", "telephone", "pc", "tv", "frigo", "frigos", "refrigerateur", "refrigerateurs", "climatiseur", "television", "اجهزة", "هاتف", "كهرومنزلية", "ثلاجة", "ثلاجات", "فريجو"}:
         return "Électroménager"
-    if words & {"meuble", "meubles", "amenagement", "cuisine", "اثاث", "مطبخ", "مطابخ", "تهيئة"}:
+    if words & {"meuble", "meubles", "amenagement", "cuisine", "canape", "salon", "اثاث", "مطبخ", "مطابخ", "تهيئة", "صالون", "كنبة"}:
         return "Meuble"
     return ""
 
@@ -794,18 +794,21 @@ def bot_product_availability(body, previous_lang, config):
     return "faq", lang, text + ("\n\n" + quote[0] if quote and quote[1] else ""), []
 
 
-def bot_moto_catalog_reply(question):
-    words = set(question.split())
-    if not words.intersection({"moto", "motos", "motocycle", "motocycles", "دراجة", "دراجات", "موتو", "موتورات"}):
+def bot_category_catalog_reply(question):
+    category = bot_category("", question)
+    if not category or set(question.split()) & PRICE_WORDS or bot_finance_term(question) is not None:
         return None
-    if words.intersection(PRICE_WORDS) or bot_finance_term(question) is not None:
-        return None
-    darija = ("kayen", "kayan", "kayna", "3andkom", "3andkoum", "كاين", "كاينة", "كاينين", "عندكم")
+    darija = ("kayen", "kayan", "kayna", "kayn", "3andkom", "3andkoum", "andkom",
+              "كاين", "كاينة", "كاينين", "عندكم", "تبيعو")
     if not bot_matches_phrase(question, darija + ("vous avez", "avez vous", "vous vendez", "vous proposez")):
         return None
+    labels = {"Motos": ("des motos", "الدراجات النارية"),
+              "Électroménager": ("de l’électroménager", "الأجهزة الكهرومنزلية"),
+              "Meuble": ("des meubles et de l’aménagement", "الأثاث والتجهيز")}
+    fr, ar = labels[category]
     if bot_matches_phrase(question, darija) or re.search(r"[\u0600-\u06ff]", question):
-        return ("price", "ar", "إيه، نقترحوا الدراجات النارية بالتقسيط. واش هو الموديل اللي يهمّكم؟ نقدروا نعطوكم القسط الشهري.", [])
-    return ("price", "fr", "Oui, nous proposons des motos en plusieurs fois. Quel modèle t’intéresse ? Je peux te donner la mensualité indicative.", [])
+        return "price", "ar", f"إيه، نقترحوا {ar} بالتقسيط. واش هو الموديل اللي يهمّكم؟", []
+    return "price", "fr", f"Oui, nous proposons {fr} en plusieurs fois. Quel modèle t’intéresse ?", []
 
 
 def bot_service_reply(body, lang, config):
@@ -961,7 +964,7 @@ def bot_step(state, choice, body, config=None):
     if special:
         return special
     if not choice and (not state or state[0] in ("language", "product", "price", "faq", "waiting_agent", "resumed")):
-        catalogue = bot_product_availability(body, state[1] if state else "", config) or bot_moto_catalog_reply(bot_key(body))
+        catalogue = bot_product_availability(body, state[1] if state else "", config) or bot_category_catalog_reply(bot_key(body))
         if catalogue:
             return catalogue
     if state and state[0] == "resumed":
@@ -1067,12 +1070,22 @@ BOT_INTENTS = {
     "duration": "durée de remboursement", "eligibility": "éligibilité",
 }
 BOT_DARIJA = {
-    "price": ("bchhal", "bch7al", "ch7al souma", "chhal souma", "قداه السعر", "شحال تجي"),
-    "delivery": ("twaslo", "twasslo", "twaslou", "توصّلو", "توصلو", "تجيبوها"),
-    "dossier": ("wach les papiers", "wesh dossier", "وش لازم فالملف", "واش لازم فالملف"),
-    "duration": ("ch7al men chhar", "chhal men chhar", "شحال من شهر", "قداه من شهر"),
-    "eligibility": ("wach lazem bach nstafed", "شكون يقدر يشري بالتقسيط"),
+    "duration": ("ch7al men chhar", "chhal men chhar", "chhal men chher", "ch7al chhar",
+                 "شحال من شهر", "قداه من شهر", "شحال شهر", "قداش شهر", "واش هي المدة", "شحال مدة التقسيط"),
+    "delivery": ("twaslo", "twasslo", "twaslou", "twasslou", "tweslou", "toueslou", "توصّلو", "توصلو", "تجيبوها",
+                 "تبعثو للولايات", "تبعتو للولايات", "توصيل باطل", "توصيل فابور", "تجيبو للدار", "توصلو للدار",
+                 "livraison fabor", "livraison fabour", "livraison batel", "livraison l dar", "twaslo l dar"),
+    "dossier": ("wach les papiers", "wesh dossier", "wach dossier", "wach les documents", "chno les papiers",
+                "wach nجيب", "wach njib", "wechnou le dossier", "وش لازم فالملف", "واش لازم فالملف", "واش نجيب",
+                "وش نجيب", "واش من ورقة", "واش من اوراق", "وش من وثائق", "واش نحتاج من وثائق"),
+    "eligibility": ("wach lazem bach nstafed", "wach n9der nchri b ta9sit", "n9der nechri b ta9ssit",
+                    "ch7al salaire minimum", "شكون يقدر يشري بالتقسيط", "نقدر نشري بالتقسيط", "واش لازم باش نستفاد",
+                    "شحال لازم السالير", "قداش لازم الدخل", "شحال لازم نخلص باش نشري"),
+    "price": ("bchhal", "bch7al", "bchehal", "bchhel", "bech7al", "bch7el", "chehal", "ch7el", "ch7al souma",
+              "chhal souma", "9dah", "9dach", "قداه السعر", "شحال تجي", "شحال يجي", "شحال تخرجلي",
+              "قداه تخرجلي", "شحال القسط", "شحال في الشهر", "ch7al f chhar", "chhal f chher", "ch7al par mois"),
 }
+
 
 
 def bot_learning_phrase(body):
@@ -1109,13 +1122,22 @@ def bot_classify_intent(phrase):
 
 
 def bot_learned_reply(state, choice, body, config):
+    normalized = bot_key(body)
+    local_intent = next((key for key, terms in BOT_DARIJA.items() if bot_matches_phrase(normalized, terms)), None)
+    # A delivery or financing question can come while the bot is still waiting for a model.
+    if not choice and state and state[0] == "price" and local_intent in {"delivery","duration","dossier","eligibility"}:
+        lang = "ar"
+        next_step, answer = bot_service_reply(BOT_INTENTS[local_intent], lang, config)
+        if next_step == "dossier":
+            return bot_dossier_step(lang, choice, body, answer, config), None
+        if answer:
+            return ("price", lang, answer, []), None
     reply = bot_step(state, choice, body, config)
     if choice or (state and (state[0] in ("model", "wilaya", "dossier", "send_docs", "price", "done")
                               or state[0].startswith(("finance_", "quote:")))) or (
             reply and reply[0].startswith(("finance_", "quote:"))):
         return reply, None
     phrase = bot_learning_phrase(body)
-    normalized = bot_key(body)
     if not normalized or not phrase:
         return reply, None
     aliases = {bot_key(alias): intent for alias, intent in config.get("aliases", {}).items()}
@@ -1131,10 +1153,9 @@ def bot_learned_reply(state, choice, body, config):
         return ("faq", lang, text, []), None
     word_intents = {meaning for word, meaning in dictionary.items()
                     if word and meaning in BOT_INTENTS and f" {word} " in f" {normalized} "}
-    local_intent = next((k for k, terms in BOT_DARIJA.items() if bot_matches_phrase(normalized, terms)), None)
     # Leave known answers and explicit consultant requests alone.
     if not intent and reply and reply[0] not in ("waiting_agent", "product", "language") and not (
-            reply[0] == "price" and local_intent == "duration"):
+            reply[0] == "price" and local_intent and local_intent != "price"):
         return reply, None
     if reply and reply[0] == "waiting_agent" and bot_matches_phrase(normalized, ("commercial", "مستشار", "conseiller")):
         return reply, None
@@ -1147,7 +1168,7 @@ def bot_learned_reply(state, choice, body, config):
         intent = bot_classify_intent(phrase)
     if intent in BOT_INTENTS:
         arabic = bool(re.search(r"[\u0600-\u06ff]", body))
-        lang = "ar" if arabic else state[1] if state and state[1] else "fr"
+        lang = "ar" if arabic or local_intent == intent else state[1] if state and state[1] else "fr"
         canonical = BOT_INTENTS[intent]
         if intent == "price":
             quote = bot_listing_answer(config, canonical + " " + body, lang)

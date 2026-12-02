@@ -774,3 +774,7 @@ Dans le menu Produits, Envoyer sur WhatsApp ouvre une recherche de destinataire 
 ## Call CRM 0.58.74 · Position du simulateur bancaire
 
 La fenêtre bancaire ouverte depuis la fiche se place en bas au centre au premier usage. La poignée Déplacer accepte la souris, le tactile et les flèches du clavier. Le navigateur conserve la position et la borne à la zone visible si l’écran ou le contenu de la fenêtre change. Les vérifications locales couvrent le glissement, la réouverture, les flèches et le redimensionnement.
+
+### Formulations supplémentaires en darija
+
+Le chatbot reconnaît des formulations algériennes en alphabet arabe ou latin pour les mensualités, la durée du financement, la livraison, le dossier et l’éligibilité. Les demandes de catalogue couvrent les motos, l’électroménager et le mobilier. La durée et le revenu minimum sont distingués d’une demande de prix. Il est possible de poser une question sur la livraison en attendant de donner le modèle. Les réponses utilisent les données et les textes existants du CRM. Les essais locaux couvrent la darija, le français mélangé, le retour au modèle, Coral, CUXI, les mensualités et le relais humain.

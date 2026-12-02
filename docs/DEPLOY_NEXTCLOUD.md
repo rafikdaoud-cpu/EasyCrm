@@ -283,3 +283,7 @@ Déployer Call CRM seul avec `crm-deploy deploy <commit> --only callcrm --dry-ru
 ## Call CRM 0.58.74 · Position du simulateur bancaire
 
 Déployer Call CRM seul. Depuis une fiche, ouvrir le simulateur bancaire, le déplacer, puis le fermer et le rouvrir pour vérifier la position enregistrée. Le menu Simulateur bancaire hors fiche reste une page.
+
+### Darija étendue dans WhatsApp
+
+Déployer uniquement wa-nextcloud. Dans une conversation où le bot a la main, essayer « twasslou l dar ? », « wach njib ? », « ch7al chhar ? », « شحال لازم السالير؟ » et « 3andkom des frigos ? ».
