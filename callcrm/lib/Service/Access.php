@@ -65,7 +65,7 @@ class Access {
 		'quality_scope' => ['admin', 'superviseur'],
 		'quality_internal' => ['admin', 'superviseur'],
 		'quality_export' => ['admin', 'superviseur'],
-		'scripts' => ['admin'], 'quality_grid' => ['admin'],
+		'scripts' => ['admin'], 'quality_grid' => ['admin'], 'statuses' => ['admin', 'superviseur'],
 	];
 	public function __construct(private IUserSession $us, private IGroupManager $gm) {}
 	public function uid(): string { return $this->us->getUser()->getUID(); }
@@ -104,7 +104,8 @@ class Access {
 		'archive' => ['Archiver et réactiver des fiches', 'Consulter les archives, archiver et réactiver les fiches de son périmètre, individuellement ou par sélection.'],
 		'delete' => ['Supprimer des fiches', 'Suppression définitive d’un prospect.'],
 		'labels' => ['Modifier les libellés', 'Libellés des champs.'],
-		'fields' => ['Configurer le CRM', 'Champs, statuts, réglages, simulateur.'],
+		'fields' => ['Configurer le CRM', 'Champs, réglages, simulateur.'],
+		'statuses' => ['Gérer les réponses d’appel (statuts)', 'Ajouter, renommer, modifier et supprimer les statuts proposés après un appel (Administration → Statuts).'],
 		'invite' => ['Inviter les commerciaux', 'Envoi des accès par e-mail.'],
 		'teams' => ['Gérer les groupes', 'Changer un commercial de groupe, groupes des superviseurs, droits des profils.'],
 		'mask' => ['Masquer téléphones et e-mails', 'Restriction : le profil voit les fiches sans coordonnées.'],

@@ -703,6 +703,10 @@ Le montant à 60 mois est en gras dans le catalogue, les produits ajoutés à la
 
 Le droit « Archiver et réactiver des fiches » apparaît dans Administration → Droits des profils. Il commande les archives et les actions sur une fiche ou une sélection. Le serveur vérifie le droit et conserve le périmètre de chaque utilisateur. Par défaut, les administrateurs et superviseurs le conservent et les profils personnalisés héritent du modèle. Les administrateurs gardent ce droit. La suite Nextcloud nécessite PHP, absent du workspace.
 
+## Call CRM 0.58.87 · Droit « Gérer les réponses d'appel (statuts) »
+
+Nouveau droit `statuses` (Administration → Droits des profils) : ajouter, renommer, modifier, réordonner et supprimer les statuts proposés après un appel. POST `/api/statuses` exige `statuses` (et non plus `fields`). Par défaut : administrateur et superviseur (les profils créés héritent de leur modèle). L'éditeur des statuts s'affiche dans l'administration complète et, pour un profil sans import, dans l'administration réduite ; l'onglet Administration apparaît avec ce seul droit. Réglage de production du 03/12/2026 : superviseur et Resp.Sup (`p_resp_sup`) cochés, Resp.qualité non. Test : `tests/statuses-right-ui.cjs`.
+
 ## Call CRM 0.58.86 · Transcription : réservée au compte admin.csm.nextcloud
 
 Décision de l'utilisateur (03/12/2026) : seul le compte `admin.csm.nextcloud` (identifiant Nextcloud `Admin.csm.nextcloud`, comparaison sans casse, `Transcripts::OWNER` / `isOwner`) voit la carte « Transcription des appels » et peut appeler `/api/transcribe/status` et `/api/transcribe/token` ; les autres administrateurs reçoivent 403. Le service n'est pas activé (aucun jeton). Test : `tests/transcripts.php`.

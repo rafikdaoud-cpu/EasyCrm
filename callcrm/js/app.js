@@ -917,7 +917,7 @@ function nav() {
   t.push(['wa','WhatsApp']);
   t.push(['sim','Simulateur cuisine'], ['bank-loan','Simulateur bancaire'], ['bank-compare','Comparateur bancaire']);
   t.push(['stats',me.can.all ? 'Statistiques' : 'Mes statistiques']);
-  if (me.can.import || me.can.scripts || me.can.quality_grid) t.push(['admin','Administration']);
+  if (me.can.import || me.can.scripts || me.can.quality_grid || me.can.statuses) t.push(['admin','Administration']);
   if (['admin','superviseur','commercial'].includes(me.role) && !me.can.mask) t.push(['call-history','Historique des appels']);
   if (me.can.quality || me.can.quality_scope) t.push(['qualite','Qualité']);
   if (me.can.quality_mine) t.push(['evaluations','Mes évaluations']);
@@ -4008,7 +4008,7 @@ function chatbotSettingsCard() {
 
 function admin() {
   // Profil sans l'administration complète : seulement les réglages permis (guides d'appel, grille qualité).
-  if (!me.can.import) { show(h('h2', {}, 'Administration'), me.can.scripts ? guidesSettingsCard() : '', me.can.quality_grid ? qualityGridCard() : ''); return; }
+  if (!me.can.import) { show(h('h2', {}, 'Administration'), me.can.scripts ? guidesSettingsCard() : '', me.can.quality_grid ? qualityGridCard() : '', me.can.statuses ? statusesEditor() : ''); return; }
   const m2 = h('div', {class:'muted'}), m3 = h('span', {class:'muted'});
   const file = h('input', {type:'file', accept:'.xlsx,.xls,.csv,.txt'});
   const asg = h('select', {'aria-label':'Affectation des prospects importés'}, h('option', {value:'auto'}, 'Équitablement entre les commerciaux cochés'), h('option', {value:'categorie'}, 'Par catégorie (groupe de la catégorie, parmi les cochés)'), h('option', {value:'none'}, 'Ne pas affecter : importer en « Nouveau », non assignés'));
@@ -4054,7 +4054,7 @@ function admin() {
     me.can.teams && me.profiles ? profilesCard() : '',
     me.can.teams && me.rights ? rightsCard() : '',
     me.can.fields ? fieldsEditor() : '',
-    me.can.fields ? statusesEditor() : '',
+    me.can.statuses ? statusesEditor() : '',
     me.can.fields ? settingsCard() : '',
     me.can.fields ? simCard() : '',
     me.can.fields ? bankLoanSettingsCard() : '',
