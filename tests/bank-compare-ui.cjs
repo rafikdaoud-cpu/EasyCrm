@@ -14,7 +14,7 @@ test('callcrm: bank comparator ranks banks with their own conditions',async()=>{
  vm.runInContext('bankComparePage()',ctx);await wait(0);
  const doc=dom.window.document,set=(label,value)=>{const input=[...doc.querySelectorAll('label')].find(l=>l.textContent.startsWith(label)).querySelector('input,select');input.value=value;input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));};
  assert.match(main.textContent,/Remplissez le formulaire/);
- set('Prix du bien','300000');set('Date de naissance','1990-01-01');set('Revenu net mensuel','60000');set('Durée souhaitée','60');
+ set('Prix du bien','300000');set('Âge','36');set('Revenu net mensuel','60000');set('Durée souhaitée','60');
  await wait(400);
  const rows=[...doc.querySelectorAll('tbody tr')].map(tr=>[...tr.children].map(td=>td.textContent));
  assert.deepEqual(rows.map(r=>r[0]),['BEA','AGB','BNA'],'éligibles triées par mensualité, BNA (36 mois max) en dernier');
@@ -22,4 +22,15 @@ test('callcrm: bank comparator ranks banks with their own conditions',async()=>{
  assert.match(rows[1][3],/10[\s ]170,00 DA/,'frais au départ AGB : dossier 3 570 + garantie 6 600');
  assert.match(rows[0][7],/Dans les conditions/);
  dom.window.close();
+});
+test('callcrm: client fiche values are reused by the bank simulator',()=>{
+ const source=fs.readFileSync('callcrm/js/app.js','utf8');
+ const ctx=vm.createContext({Date,me:{fields:[{key:'c4',label:'Salaire',builtin:true},{key:'xa',label:'Age',builtin:false},{key:'xb',label:'Revenu du co-emprunteur',builtin:false},
+  {key:'xc',label:'Charges mensuelles en cours',builtin:false},{key:'xd',label:'Apport personnel',builtin:false},{key:'c3',label:'Type d’emploi',builtin:true}]}});
+ vm.runInContext(source.slice(source.indexOf('const fval ='),source.indexOf('\n',source.indexOf('const fval ='))),ctx);
+ vm.runInContext(source.slice(source.indexOf('function clientLoanInputs('),source.indexOf('function bankLoanPage(')),ctx);
+ ctx.p={c4:'45 000 DA',c3:'CDI',extra:{xa:'41',xb:'30000',xc:'',xd:'20 000,50'}};
+ const got=vm.runInContext('clientLoanInputs(p)',ctx);
+ assert.deepEqual({...got},{income:45000,age:41,coIncome:30000,down:20000.5});
+ ctx.p={c4:'',extra:{}};assert.deepEqual({...vm.runInContext('clientLoanInputs(p)',ctx)},{});
 });

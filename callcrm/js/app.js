@@ -1774,21 +1774,18 @@ function bankComparePage() {
   const field = (label, attributes) => { const input = h('input', {type:'number', min:0, step:'0.01', required:true, ...attributes}); return {input, label:h('label', {}, h('span', {}, label), input)}; };
   const type = h('select', {}, h('option', {value:'consumption'}, 'Consommation'), h('option', {value:'vehicle'}, 'Véhicule'));
   const price = field('Prix du bien (DA)', {min:'0.01'}), down = field('Apport personnel (DA)', {value:0});
-  const birth = field('Date de naissance', {type:'date', min:'1900-01-01', step:1});
+  const ageField = field('Âge (ans)', {min:18, max:99, step:1});
   const income = field('Revenu net mensuel (DA)', {min:'0.01'}), coIncome = field('Revenu net du co-emprunteur (DA)', {value:0}), debts = field('Charges mensuelles en cours (DA)', {value:0});
   const months = h('select', {}, BANK_LOAN_TERMS.map(term => h('option', {value:term, selected:term===60}, term + ' mois')));
   const output = h('div', {'aria-live':'polite'});
   const money = new Intl.NumberFormat('fr-DZ', {minimumFractionDigits:2, maximumFractionDigits:2});
   const da = v => money.format(v) + ' DA';
-  const today = new Date();
-  birth.input.max = today.toISOString().slice(0, 10);
   let banks = [];
   const run = () => {
     if (!form.checkValidity()) { output.replaceChildren(h('p', {class:'muted'}, 'Remplissez le formulaire : la comparaison se calcule seule.')); return; }
     const v = item => item.input.valueAsNumber;
     if (v(down) >= v(price)) { output.replaceChildren(h('p', {class:'err'}, 'L’apport doit être inférieur au prix du bien.')); return; }
-    const [y, m, d] = birth.input.value.split('-').map(Number);
-    const age = today.getFullYear() - y - ((today.getMonth() + 1) * 100 + today.getDate() < m * 100 + d ? 1 : 0);
+    const age = v(ageField);
     const term = Number(months.value);
     const rows = banks.map(bank => {
       const r = bankLoanEstimate({price:v(price), down:v(down), age, income:v(income), coIncome:v(coIncome), debts:v(debts), rate:bank.rate, months:term, vehicle:type.value==='vehicle', bank});
@@ -1805,12 +1802,30 @@ function bankComparePage() {
       h('p', {class:'muted'}, 'Aucune banque configurée (Administration).'));
   };
   const form = h('form', {class:'card', onsubmit:e => { e.preventDefault(); run(); }},
-    h('div', {class:'crm-bank-loan-fields'}, h('label', {}, h('span', {}, 'Type de financement'), type), price.label, down.label, birth.label, income.label, coIncome.label, debts.label,
+    h('div', {class:'crm-bank-loan-fields'}, h('label', {}, h('span', {}, 'Type de financement'), type), price.label, down.label, ageField.label, income.label, coIncome.label, debts.label,
       h('label', {}, h('span', {}, 'Durée souhaitée'), months)));
   let timer = 0;
   form.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 300); });
   show(h('h2', {}, 'Comparateur bancaire'), form, output, h('p', {class:'muted'}, 'Simulation indicative avec les conditions de chaque banque (taux TTC, frais, assurance), sous réserve de l’étude du dossier par la banque.'));
   api('/bank-loan/banks').then(r => Array.isArray(r.banks) ? r.banks : BANK_LOAN_BANKS).catch(() => BANK_LOAN_BANKS).then(list => { banks = list; run(); }).catch(() => run());
+}
+
+// Informations de la fiche client reprises dans le simulateur bancaire (champs reconnus par leur libellé).
+function clientLoanInputs(p) {
+  const out = {};
+  if (!p) return out;
+  const num = v => { const m = String(v ?? '').match(/\d[\d\s\u00a0\u202f]*(?:[.,]\d+)?/); const n = m ? parseFloat(m[0].replace(/[\s\u00a0\u202f]/g, '').replace(',', '.')) : NaN; return Number.isFinite(n) && n > 0 ? n : null; };
+  for (const f of me.fields || []) {
+    const label = (f.label || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), v = fval(p, f);
+    if (v === '' || v == null) continue;
+    if (/naissance/.test(label)) { const [y, m, d] = String(v).slice(0, 10).split('-').map(Number); if (y) { const t = new Date(); out.age = t.getFullYear() - y - ((t.getMonth() + 1) * 100 + t.getDate() < m * 100 + d ? 1 : 0); } }
+    else if (/co-?emprunteur|conjoint/.test(label)) out.coIncome = num(v);
+    else if (/charge|credit en cours|mensualites? en cours/.test(label)) out.debts = num(v);
+    else if (/apport/.test(label)) out.down = num(v);
+    else if (/^age\b/.test(label)) out.age = num(v);
+    else if (/salaire|revenu/.test(label)) out.income = num(v);
+  }
+  return out;
 }
 
 function bankLoanPage(client = null, initialProduct = null) {
@@ -1840,7 +1855,7 @@ function bankLoanPage(client = null, initialProduct = null) {
   };
   const price = field('Prix du bien (DA)', {min:'0.01'});
   const down = field('Apport personnel (DA)', {value:0});
-  const birth = field('Date de naissance', {type:'date', min:'1900-01-01', step:1});
+  const ageField = field('Âge (ans)', {min:18, max:99, step:1});
   const income = field('Revenu net mensuel (DA)', {min:'0.01'});
   const coIncome = field('Revenu net du co-emprunteur (DA)', {value:0});
   const debts = field('Charges mensuelles en cours (DA)', {value:0});
@@ -1859,7 +1874,6 @@ function bankLoanPage(client = null, initialProduct = null) {
   const da = value => money.format(value) + ' DA';
   const formatter = new Intl.DateTimeFormat('fr-DZ', {timeZone:'Africa/Algiers', year:'numeric', month:'2-digit', day:'2-digit'});
   const date = Object.fromEntries(formatter.formatToParts(new Date()).map(part => [part.type, part.value]));
-  birth.input.max = [date.year,date.month,date.day].join('-');
   const resultRow = (label, value) => h('div', {}, h('dt', {}, label), h('dd', {}, value));
   const form = h('form', {class:'card', onsubmit:async e=>{
     e.preventDefault();
@@ -1870,8 +1884,7 @@ function bankLoanPage(client = null, initialProduct = null) {
       output.replaceChildren(h('p', {class:'err'}, 'L’apport doit être inférieur au prix du bien.'));
       return;
     }
-    const [year, month, day] = birth.input.value.split('-').map(Number);
-    const age = Number(date.year) - year - (100 * Number(date.month) + Number(date.day) < 100 * month + day ? 1 : 0);
+    const age = v(ageField);
     const inputs = {price:v(price), down:v(down), age, income:v(income), coIncome:v(coIncome),
       debts:v(debts), rate:v(rate), months:term, vehicle:type.value==='vehicle', bank:currentBank()};
     let productPayment = null;
@@ -1905,7 +1918,7 @@ function bankLoanPage(client = null, initialProduct = null) {
         resultRow('Endettement avec le prêt', money.format(result.ratio*100)+' %'),
         resultRow('Financement maximal sur '+term+' mois', da(result.maxPrincipal)))));
   }}, h('div', {class:'crm-bank-loan-fields'}, h('label', {}, h('span', {}, 'Banque'), bankSelect), h('label', {}, h('span', {}, 'Type de financement'), type),
-    price.label, down.label, birth.label, income.label, coIncome.label, debts.label, rate.label, monthsLabel),
+    price.label, down.label, ageField.label, income.label, coIncome.label, debts.label, rate.label, monthsLabel),
     conditions, h('button', {type:'submit', class:'primary'}, 'Calculer'));
   // Calcul automatique dès que le formulaire est complet (le bouton reste pour relancer).
   const autoCalc = () => { ++simulation; output.replaceChildren(); if (form.checkValidity()) form.requestSubmit(); };
@@ -1922,8 +1935,15 @@ function bankLoanPage(client = null, initialProduct = null) {
     productLabel.textContent = row ? [row.designation,row.reference].filter(Boolean).join(' · ') : '';
     output.replaceChildren();
   };
+  const fromClient = clientLoanInputs(client);
+  const prefill = [['income', income, 'Salaire'], ['coIncome', coIncome, 'Revenu du co-emprunteur'], ['debts', debts, 'Charges en cours'], ['down', down, 'Apport'], ['age', ageField, 'Âge']]
+    .filter(([k, item]) => { if (fromClient[k] == null) return false; item.input.value = fromClient[k]; return true; }).map(x => x[2]);
+  const fromFiche = client ? h('p', {class:'muted'}, prefill.length ? 'Repris de la fiche client : ' + prefill.join(', ') + '. Modifiez la fiche pour les mettre à jour.' :
+    'Renseignez le salaire, l’âge, le revenu du co-emprunteur et les charges dans la fiche client : ils seront repris ici.') : '';
+  form.prepend(fromFiche);
+  if (client && form.checkValidity()) setTimeout(autoCalc, 0);
   if (!client) { show(title, form, output, notice); return; }
-  const picker = productsCard({searchRequired:true, onSelect:row=>{selectProduct(row);birth.input.focus();}});
+  const picker = productsCard({searchRequired:true, onSelect:row=>{selectProduct(row);ageField.input.focus();}});
   selectProduct(initialProduct);
   const dialog = h('dialog', {class:'crm-bank-loan-dialog crm-bank-loan-positioned crm-noenhance','aria-labelledby':title.id},
     h('div',{class:'crm-card-head'},title,h('button',{type:'button',onclick:()=>dialog.close()},'Fermer')),
