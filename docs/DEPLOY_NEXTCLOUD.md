@@ -287,3 +287,7 @@ Déployer Call CRM seul. Depuis une fiche, ouvrir le simulateur bancaire, le dé
 ### Darija étendue dans WhatsApp
 
 Déployer uniquement wa-nextcloud. Dans une conversation où le bot a la main, essayer « twasslou l dar ? », « wach njib ? », « ch7al chhar ? », « شحال لازم السالير؟ » et « 3andkom des frigos ? ».
+
+## Call CRM 0.58.75 · Stock par showroom et dépôt
+
+Déployer Call CRM seul. Dans Administration → Produits → Publication et import, choisir le classeur consolidé. Cocher Mettre à jour les prix existants si les TTC du classeur doivent remplacer ceux du catalogue. Vérifier quelques références avec stock de showroom, dépôt et fournisseur. Les lignes absentes du classeur restent dans le CRM.

@@ -3318,7 +3318,7 @@ function productDetails(row){
   return details?h('p',{class:'muted'},details):'';
 }
 
-const productAvailability = {in_stock:'Disponible',out_of_stock:'Indisponible'};
+const productAvailability = {in_stock:'Disponible',out_of_stock:'Indisponible',supplier:'Chez le fournisseur'};
 const productAvailabilityLabel = row => productAvailability[row.availability] || 'À confirmer';
 
 async function prepareProductWhatsApp(row, client, active, beforeOpen = ()=>{}) {
@@ -3396,7 +3396,7 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
   const content=h('div',{class:'crm-table-wrap',role:'region','aria-label':'Résultats de la recherche de produits'}), status=h('p',{class:'muted',role:'status'});
   const publicationMessage=h('p',{class:'muted',role:'status'});
   const pagination=h('div',{class:'bar'});
-  const columns=[['reference','Référence'],['designation','Produit'],['brand','Marque'],['family','Famille'],['availability','Disponibilité'],
+  const columns=[['reference','Référence'],['designation','Produit'],['brand','Marque'],['family','Famille'],['availability','Disponibilité'],['stock_location','Emplacement du stock'],
     ...(manage ? [['purchase_ht','Achat HT (DA)'],['sale_ttc','Vente TTC (DA)']] : []),
     ...(manage ? BANK_LOAN_TERMS : [60]).map(term=>[term,term+' mois'])];
   const money=new Intl.NumberFormat('fr-DZ',{maximumFractionDigits:2});
@@ -3530,7 +3530,7 @@ function prospectProductsCard(client,canAdd){
   const pid=client.id;
   const items=h('tbody'),message=h('p',{class:'muted',role:'status'});
   const table=h('table',{class:'t'},h('thead',{},h('tr',{},
-    ['Produit','Marque','Famille','Disponibilité','Mensualités','Ajouté par','Actions'].map(label=>h('th',{scope:'col'},label)))),items);
+    ['Produit','Marque','Famille','Disponibilité','Emplacement du stock','Mensualités','Ajouté par','Actions'].map(label=>h('th',{scope:'col'},label)))),items);
   const tableRegion=h('div',{class:'crm-table-wrap',hidden:true,tabindex:0,role:'region','aria-label':'Produits ajoutés à la fiche'},table);
   const more=h('button',{type:'button',hidden:true,onclick:()=>load(true)},'Afficher les précédents');
   let cursor='',sequence=0;
@@ -3542,7 +3542,7 @@ function prospectProductsCard(client,canAdd){
       if(!append)items.replaceChildren();
       items.append(...data.rows.map(event=>h('tr',{},
         h('td',{},event.body.designation),h('td',{},event.body.brand||'—'),h('td',{},event.body.family||'—'),
-        h('td',{},productAvailabilityLabel(event.body)),h('td',{},productPayments(event.body)),h('td',{},event.author+' · '+fmt(event.created_at)),
+        h('td',{},productAvailabilityLabel(event.body)),h('td',{},event.body.stock_location||'—'),h('td',{},productPayments(event.body)),h('td',{},event.author+' · '+fmt(event.created_at)),
         h('td',{},productLinkActions(event.body,client,message)))));
       tableRegion.hidden=!items.children.length;
       cursor=data.cursor;more.hidden=!data.has_more;
@@ -3560,7 +3560,7 @@ function prospectProductsCard(client,canAdd){
     h('h3',{},'Produits de la fiche'),tableRegion,message,more);
 }
 
-const productImportHeaders=['Fournisseur','Marque','Famille de Produit','Référence Article','Désignation Article','Prix Achat HT (DA)','Prix de Vente TTC (DA)','Lien produit','Disponibilité',
+const productImportHeaders=['Fournisseur','Marque','Famille de Produit','Référence Article','Désignation Article','Prix Achat HT (DA)','Prix de Vente TTC (DA)','Lien produit','Disponibilité','Localisation Stock',
   '12 Mois','24 Mois','36 Mois','48 Mois','60 Mois'];
 
 function readProductListing(book,xlsx){
@@ -3591,9 +3591,11 @@ function readProductListing(book,xlsx){
       continue;
     }
     const stock=fields.findIndex(label=>['disponibilite','stock net disponible','reste en stock'].includes(label));
+    const location=fields.findIndex(label=>['localisation stock','emplacement du stock','emplacement stock'].includes(label));
     const availability=row=>{
       const value=normal(cell(row,stock));
       if(!value)return '';
+      if(['supplier','chez le fournisseur'].includes(value))return 'supplier';
       if(['disponible','en stock','in_stock'].includes(value))return 'in_stock';
       if(['indisponible','rupture','hors stock','out_of_stock'].includes(value))return 'out_of_stock';
       const qty=Number(value.replace(',','.'));
@@ -3625,7 +3627,7 @@ function readProductListing(book,xlsx){
         return number>0?number.toFixed(2):'';
       };
       const item={supplier:'',brand:cell(row,brand)||(moto?'VMS':''),purchase_ht:readPrice(purchase),sale_ttc:readPrice(sale),
-        family:cell(row,family)||(moto?'Motos':''),reference:ref,designation,product_url:cell(row,url),availability:availability(row)};
+        family:cell(row,family)||(moto?'Motos':''),reference:ref,designation,product_url:cell(row,url),availability:availability(row),stock_location:cell(row,location)};
       months.forEach((month,index)=>{item['m'+month]=values[index];});
       if(moto){
         const key=normal(designation);
@@ -3662,10 +3664,11 @@ function productsSettingsCard(){
     xlsx.utils.book_append_sheet(book,xlsx.utils.aoa_to_sheet([productImportHeaders]),'Listing Prix & Stock CSM');
     xlsx.writeFile(book,'modele-mensualites-csm.xlsx');
   }},'Télécharger le modèle');
+  const updatePrices=h('input',{type:'checkbox'});
   const save=h('button',{type:'button',class:'primary',disabled:true,onclick:async()=>{
     save.disabled=true;file.disabled=true;
     try{
-      const result=await api('/wa/products/import',{method:'POST',body:{listing:draft}});
+      const result=await api('/wa/products/import',{method:'POST',body:{listing:draft,update_prices:updatePrices.checked}});
       message.textContent=result.added+' ajouté(s), '+result.updated+' fiche(s) complétée(s), '+result.duplicates+' doublon(s) ignoré(s), '+result.unmatched+' référence(s) introuvable(s). Total : '+result.count+'.';
       refresh();
       draft=[];preview.replaceChildren();
@@ -3691,7 +3694,7 @@ function productsSettingsCard(){
     finally{file.value='';file.disabled=false;save.disabled=!draft.length;}
   });
   const panel=h('details',{class:'card'},h('summary',{},'Produits · Publication et import'),
-    h('h3',{},'Importer les mensualités'),h('div',{class:'bar'},template,file,save),message,preview,
+    h('h3',{},'Importer les mensualités'),h('div',{class:'bar'},template,file,save),h('label',{},updatePrices,' Mettre à jour les prix existants'),message,preview,
     h('h3',{},'Gérer les produits'),listing);
   panel.addEventListener('toggle',()=>{if(panel.open)refresh();});
   return panel;

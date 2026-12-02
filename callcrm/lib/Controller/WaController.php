@@ -291,7 +291,7 @@ class WaController extends Controller {
 		if (!is_array($rows) || !$rows) return $this->err('Le listing doit contenir au moins un produit avec mensualité.');
 		$chatbot = Server::get(WaChatbot::class);
 		try {
-			$result = $chatbot->mergeListing($rows);
+			$result = $chatbot->mergeListing($rows,$this->request->getParam('update_prices') === true);
 		} catch (\InvalidArgumentException $error) {
 			return $this->err($error->getMessage());
 		}

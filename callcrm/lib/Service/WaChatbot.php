@@ -18,7 +18,7 @@ class WaChatbot {
 	];
 	private const COLUMNS = [
 		'listing'=>['supplier'=>150,'brand'=>120,'family'=>120,'reference'=>120,'designation'=>500,
-			'availability'=>16,'product_url'=>1024,'purchase_ht'=>24,'sale_ttc'=>24,'m12'=>24,'m24'=>24,'m36'=>24,'m48'=>24,'m60'=>24],
+			'availability'=>16,'stock_location'=>300,'product_url'=>1024,'purchase_ht'=>24,'sale_ttc'=>24,'m12'=>24,'m24'=>24,'m36'=>24,'m48'=>24,'m60'=>24],
 		'catalog'=>['model'=>120,'aliases'=>300,'price'=>24,'availability'=>100,'updated'=>10],
 		'faq'=>['question_fr'=>300,'question_ar'=>300,'answer_fr'=>1200,'answer_ar'=>1200],
 	];
@@ -54,7 +54,7 @@ class WaChatbot {
 		$product = [];
 		foreach ($fields as $key) $product[$key] = (string)($row[$key] ?? '');
 		if (!array_filter(array_slice($product,4))) return [];
-		return ['key'=>hash('sha256',json_encode($product,JSON_THROW_ON_ERROR))] + $product + ['product_url'=>(string)($row['product_url'] ?? ''), 'availability'=>(string)($row['availability'] ?? '')];
+		return ['key'=>hash('sha256',json_encode($product,JSON_THROW_ON_ERROR))] + $product + ['product_url'=>(string)($row['product_url'] ?? ''), 'availability'=>(string)($row['availability'] ?? ''), 'stock_location'=>(string)($row['stock_location'] ?? '')];
 	}
 
 	public static function productId(array $row): string {
@@ -163,7 +163,7 @@ class WaChatbot {
 	}
 
 	private static function validateAvailability(string $value): string {
-		if (!in_array($value,['','in_stock','out_of_stock'],true)) throw new \InvalidArgumentException('Disponibilité invalide.');
+		if (!in_array($value,['','in_stock','out_of_stock','supplier'],true)) throw new \InvalidArgumentException('Disponibilité invalide.');
 		return $value;
 	}
 
@@ -181,7 +181,7 @@ class WaChatbot {
 		throw new \InvalidArgumentException('Produit introuvable.');
 	}
 
-	public function mergeListing(array $rows): array {
+	public function mergeListing(array $rows, bool $updatePrices = false): array {
 		if (!array_is_list($rows) || !$rows || count($rows)>1500) {
 			throw new \InvalidArgumentException('Importez de 1 à 1 500 lignes.');
 		}
@@ -206,16 +206,27 @@ class WaChatbot {
 						$current['availability'] = self::validateAvailability((string)$row['availability']);
 						$changed = true;
 					}
+					$location = $row['stock_location'] ?? '';
+					if ($location === '' && in_array($row['availability'] ?? '', ['out_of_stock','supplier'], true)) {
+						if (!empty($current['stock_location'])) {
+							$current['stock_location'] = '';
+							$changed = true;
+						}
+					} elseif ($location !== '' && ($current['stock_location'] ?? '') !== $location) {
+						$current['stock_location'] = $location;
+						$changed = true;
+					}
 					if (empty($current['product_url']) && !empty($row['product_url'])) {
 						$current['product_url'] = self::validateProductUrl((string)$row['product_url']);
 						$changed = true;
 					}
 					foreach (self::PRICE_FIELDS as $field) {
-						if (empty($current[$field]) && !empty($row[$field])) {
-							$current[$field] = number_format(self::number($row[$field], 0.01, 999999999999.99), 2, '.', '');
-							if ($field === 'sale_ttc') self::fillPayments($current);
-							$changed = true;
-						}
+						if (empty($row[$field]) || (!$updatePrices && !empty($current[$field]))) continue;
+						$value = number_format(self::number($row[$field], 0.01, 999999999999.99), 2, '.', '');
+						if (($current[$field] ?? '') === $value) continue;
+						$current[$field] = $value;
+						if ($field === 'sale_ttc') self::fillPayments($current);
+						$changed = true;
 					}
 					unset($current);
 					if ($changed) { $updated++; continue; }

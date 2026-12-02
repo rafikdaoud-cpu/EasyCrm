@@ -778,3 +778,9 @@ La fenêtre bancaire ouverte depuis la fiche se place en bas au centre au premie
 ### Formulations supplémentaires en darija
 
 Le chatbot reconnaît des formulations algériennes en alphabet arabe ou latin pour les mensualités, la durée du financement, la livraison, le dossier et l’éligibilité. Les demandes de catalogue couvrent les motos, l’électroménager et le mobilier. La durée et le revenu minimum sont distingués d’une demande de prix. Il est possible de poser une question sur la livraison en attendant de donner le modèle. Les réponses utilisent les données et les textes existants du CRM. Les essais locaux couvrent la darija, le français mélangé, le retour au modèle, Coral, CUXI, les mensualités et le relais humain.
+
+## Call CRM 0.58.75 · Import des prix et emplacements du stock
+
+Le catalogue et l’onglet Produits d’une fiche affichent l’emplacement connu et distinguent le stock CSM du stock fournisseur. L’import lit la colonne Localisation Stock et permet à l’administrateur d’actualiser explicitement les prix existants. Les liens déjà renseignés et les statuts de publication sont conservés. Un statut fournisseur ou indisponible sans emplacement efface l’ancien emplacement CSM. Les quantités globales du fichier restent consultables dans Excel.
+
+Le classeur consolidé privé des deux sources comporte 1 032 références et 123 emplacements renseignés. Les motos sont regroupées par modèle et les doublons des mêmes stocks ne sont pas additionnés. Les articles sans prix exploitable et le conflit détecté sont indiqués dans Points à vérifier. L’import initial et la fusion sur un catalogue de 1 043 produits ont été vérifiés avec le parseur et le service réels.
