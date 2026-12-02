@@ -509,7 +509,9 @@ def bot_category(choice, body):
     if choice in BOT_CATEGORIES:
         return BOT_CATEGORIES[choice]
     words = set(bot_key(body).split())
-    if words & {"moto", "motos", "motocycle", "motocycles", "quad", "scooter", "دراجة", "دراجات", "كواد", "موتو", "موتورات"}:
+    # Arabe : article et prépositions collés (« الدراجات », « للدراجات », « بالدراجة ») retirés pour reconnaître le mot.
+    words |= {re.sub(r"^(?:وال|بال|لل|كال|فال|ال)(?=..)", "", w) for w in words}
+    if words & {"moto", "motos", "motocycle", "motocycles", "quad", "scooter", "دراجة", "دراجات", "كواد", "موتو", "موتورات", "موطو", "موطور", "موطورات", "سكوتر"}:
         return "Motos"
     if words & {"electromenager", "informatique", "telephonie", "telephone", "pc", "tv", "frigo", "frigos", "refrigerateur", "refrigerateurs", "climatiseur", "television", "اجهزة", "هاتف", "كهرومنزلية", "ثلاجة", "ثلاجات", "فريجو"}:
         return "Électroménager"
@@ -778,6 +780,11 @@ def bot_product_availability(body, previous_lang, config):
     lang = closed_notice_language(body, previous_lang)
     if previous_lang == "ar" and bot_product_question(question) == "cuxi":
         lang = "ar"
+    if matches and all(row.get("availability") == "out_of_stock" for row in matches):
+        text = ("هذا الموديل غير متوفر حالياً في المخزون. واش يهمّكم موديل آخر؟" if lang == "ar" else
+                "Ce modèle n’est pas disponible en stock actuellement. Un autre modèle t’intéresse ?")
+        return "price", lang, text, []
+    matches = [row for row in matches if row.get("availability") != "out_of_stock"]
     if not matches:
         text = ("ما لقيناش هذا الموديل في الكتالوج المنشور. تقدروا تتأكدوا من المرجع؟" if lang == "ar" else
                 "Je ne trouve pas ce modèle dans le catalogue publié. Peux-tu vérifier la référence ?")
@@ -794,19 +801,37 @@ def bot_product_availability(body, previous_lang, config):
     return "faq", lang, text + ("\n\n" + quote[0] if quote and quote[1] else ""), []
 
 
-def bot_category_catalog_reply(question):
+def bot_category_catalog_reply(question, config=None):
     category = bot_category("", question)
     if not category or set(question.split()) & PRICE_WORDS or bot_finance_term(question) is not None:
         return None
     darija = ("kayen", "kayan", "kayna", "kayn", "3andkom", "3andkoum", "andkom",
               "كاين", "كاينة", "كاينين", "عندكم", "تبيعو")
-    if not bot_matches_phrase(question, darija + ("vous avez", "avez vous", "vous vendez", "vous proposez")):
+    # Questions sur l'offre : « أنواع الدراجات المتوفرة », « quels modèles de motos », « motos disponibles »…
+    offer = ("متوفر", "متوفرة", "المتوفرة", "المتوفرين", "متوفرين", "انواع", "الانواع", "نوع", "واش من", "شنو", "ماهي", "ما هي",
+             "واش عندكم", "قائمة", "الموديلات", "موديلات", "types", "type", "modeles", "modele", "models", "disponible", "disponibles",
+             "quels", "quelles", "liste", "gamme", "catalogue")
+    if not bot_matches_phrase(question, darija + offer + ("vous avez", "avez vous", "vous vendez", "vous proposez")):
         return None
     labels = {"Motos": ("des motos", "الدراجات النارية"),
               "Électroménager": ("de l’électroménager", "الأجهزة الكهرومنزلية"),
               "Meuble": ("des meubles et de l’aménagement", "الأثاث والتجهيز")}
     fr, ar = labels[category]
-    if bot_matches_phrase(question, darija) or re.search(r"[\u0600-\u06ff]", question):
+    arabic = bot_matches_phrase(question, darija) or bool(re.search(r"[\u0600-\u06ff]", question))
+    # Motos : modèles EN STOCK du catalogue publié (famille « Motos »), sans les variantes « + CAISSE » / « OPTION ».
+    models = []
+    if category == "Motos":
+        for row in (config or {}).get("listing", []):
+            if str(row.get("family", "")).strip().casefold() == "motos" and row.get("availability") == "in_stock":
+                name = re.split(r"\s*(?:\+|-OPTION)", str(row.get("reference", "")).strip())[0].strip()
+                if name and name not in models:
+                    models.append(name)
+    if models:
+        names = "، ".join(models[:20]) if arabic else ", ".join(models[:20])
+        if arabic:
+            return "price", "ar", f"إيه، عندنا الدراجات النارية بالتقسيط. الموديلات المتوفرة في المخزون: {names}. واش هو الموديل اللي يهمّكم؟", []
+        return "price", "fr", f"Oui, nous proposons des motos en plusieurs fois. Modèles en stock : {names}. Lequel t’intéresse ?", []
+    if arabic:
         return "price", "ar", f"إيه، نقترحوا {ar} بالتقسيط. واش هو الموديل اللي يهمّكم؟", []
     return "price", "fr", f"Oui, nous proposons {fr} en plusieurs fois. Quel modèle t’intéresse ?", []
 
@@ -964,7 +989,7 @@ def bot_step(state, choice, body, config=None):
     if special:
         return special
     if not choice and (not state or state[0] in ("language", "product", "price", "faq", "waiting_agent", "resumed")):
-        catalogue = bot_product_availability(body, state[1] if state else "", config) or bot_category_catalog_reply(bot_key(body))
+        catalogue = bot_product_availability(body, state[1] if state else "", config) or bot_category_catalog_reply(bot_key(body), config)
         if catalogue:
             return catalogue
     if state and state[0] == "resumed":
