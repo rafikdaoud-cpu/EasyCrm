@@ -1,0 +1,60 @@
+<?php
+namespace OCA\CallCrm\Service;
+
+use OCP\IConfig;
+
+/** Banques du simulateur bancaire (crédit à la consommation) : liste et conditions modifiables par l'administrateur. */
+class BankLoan {
+	/** Liste par défaut : taux relevés dans les simulateurs et barèmes des banques (12/2026). */
+	public const DEF = [
+		['id' => 'albaraka', 'name' => 'Al Baraka (BAB)', 'rate' => 8.5, 'ttc' => 1.19, 'debt' => 30, 'minSalary' => 20000, 'minMonths' => 12, 'maxMonths' => 60, 'accountYearly' => 1190],
+		['id' => 'abc', 'name' => 'ABC', 'rate' => 10, 'ttc' => 1.2065, 'debt' => 30, 'minSalary' => 25000, 'minMonths' => 12, 'maxMonths' => 60],
+		['id' => 'agb', 'name' => 'AGB', 'rate' => 9.8, 'ttc' => 1.19, 'debt' => 30, 'minSalary' => 0, 'minMonths' => 12, 'maxMonths' => 60, 'filePercent' => 1.19, 'fileMin' => 3570, 'fileMax' => 17850, 'guarantee' => 2.2, 'insurance' => 0.027],
+		['id' => 'bdl', 'name' => 'BDL', 'rate' => 8.5, 'ttc' => 1.19, 'debt' => 30, 'minSalary' => 0, 'minMonths' => 12, 'maxMonths' => 36],
+		['id' => 'bea', 'name' => 'BEA', 'rate' => 7.5, 'ttc' => 1.19, 'debt' => 30, 'minSalary' => 0, 'minMonths' => 12, 'maxMonths' => 60],
+		['id' => 'bna', 'name' => 'BNA', 'rate' => 8.25, 'ttc' => 1.19, 'debt' => 30, 'minSalary' => 0, 'minMonths' => 12, 'maxMonths' => 36, 'fees' => 4760],
+	];
+	/** champ => [minimum, maximum] */
+	private const NUM = ['rate' => [0, 100], 'ttc' => [0.5, 3], 'debt' => [1, 100], 'minSalary' => [0, 10000000], 'minMonths' => [1, 60], 'maxMonths' => [1, 60],
+		'fees' => [0, 10000000], 'filePercent' => [0, 100], 'fileMin' => [0, 10000000], 'fileMax' => [0, 10000000], 'guarantee' => [0, 100],
+		'insurance' => [0, 10], 'accountYearly' => [0, 10000000]];
+	private static function cfg(): IConfig { return \OCP\Server::get(IConfig::class); }
+
+	public static function all(): array {
+		$j = json_decode((string)self::cfg()->getAppValue('callcrm', 'bank_loan_banks', ''), true);
+		return array_map([self::class, 'clean'], is_array($j) ? $j : self::DEF);
+	}
+
+	/** Valeurs complètes et bornées (les champs absents valent 0). */
+	private static function clean(array $b): array {
+		$out = ['id' => (string)($b['id'] ?? ''), 'name' => (string)($b['name'] ?? '')];
+		foreach (self::NUM as $k => [$lo, $hi]) { $out[$k] = (float)($b[$k] ?? ($k === 'ttc' ? 1 : 0)); }
+		$out['minMonths'] = (int)$out['minMonths']; $out['maxMonths'] = (int)$out['maxMonths'];
+		return $out;
+	}
+
+	public static function save($in): array {
+		if (!is_array($in) || count($in) > 40) { throw new \InvalidArgumentException('Liste de banques invalide.'); }
+		$out = []; $ids = [];
+		foreach ($in as $b) {
+			if (!is_array($b)) { throw new \InvalidArgumentException('Banque invalide.'); }
+			$name = mb_substr(trim((string)($b['name'] ?? '')), 0, 60);
+			if ($name === '') { continue; }
+			$id = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT', (string)($b['id'] ?? '') ?: $name) ?: $name)), '-') ?: 'banque';
+			while (isset($ids[$id])) { $id .= '-2'; }
+			$ids[$id] = true;
+			$row = ['id' => $id, 'name' => $name];
+			foreach (self::NUM as $k => [$lo, $hi]) {
+				$v = $b[$k] ?? ($k === 'ttc' ? 1 : 0);
+				if (!is_numeric($v) || (float)$v < $lo || (float)$v > $hi) { throw new \InvalidArgumentException($name . ' : valeur invalide pour « ' . $k . ' ».'); }
+				$row[$k] = round((float)$v, 4);
+			}
+			$row['minMonths'] = (int)$row['minMonths']; $row['maxMonths'] = (int)$row['maxMonths'];
+			if ($row['minMonths'] > $row['maxMonths']) { throw new \InvalidArgumentException($name . ' : durée minimale supérieure à la durée maximale.'); }
+			if ($row['fileMax'] && $row['fileMax'] < $row['fileMin']) { throw new \InvalidArgumentException($name . ' : frais de dossier maximum inférieur au minimum.'); }
+			$out[] = $row;
+		}
+		self::cfg()->setAppValue('callcrm', 'bank_loan_banks', json_encode($out, JSON_UNESCAPED_UNICODE));
+		return self::all();
+	}
+}

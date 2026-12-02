@@ -4,6 +4,7 @@ use OCA\CallCrm\AppInfo\Application;
 use OCA\CallCrm\Service\Access;
 use OCA\CallCrm\Service\Fields;
 use OCA\CallCrm\Service\Prefs;
+use OCA\CallCrm\Service\BankLoan;
 use OCA\CallCrm\Service\Sim;
 use OCA\CallCrm\Service\Statuses;
 use OCA\CallCrm\Service\Lookup;
@@ -1231,6 +1232,19 @@ class ApiController extends Controller {
 	public function simConfig(): JSONResponse {
 		if (!$this->a->can('view')) { return $this->deny(); }
 		return new JSONResponse(['cfg' => Sim::all()]);
+	}
+	#[NoAdminRequired]
+	public function bankLoanBanks(): JSONResponse {
+		if (!$this->a->can('view')) { return $this->deny(); }
+		return new JSONResponse(['banks' => BankLoan::all()]);
+	}
+	/** Banques et conditions du simulateur bancaire : réservé au droit « Configurer le CRM ». */
+	#[NoAdminRequired]
+	public function bankLoanSaveBanks(): JSONResponse {
+		if (!$this->a->can('fields')) { return $this->deny(); }
+		try { $banks = BankLoan::save($this->request->getParam('banks', [])); } catch (\InvalidArgumentException $e) { return $this->err($e->getMessage()); }
+		$this->s->audit($this->a->uid(), 'settings', null, 'Banques du simulateur bancaire modifiées');
+		return new JSONResponse(['banks' => $banks]);
 	}
 	#[NoAdminRequired]
 	public function simSaveConfig(): JSONResponse {

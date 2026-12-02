@@ -1,0 +1,28 @@
+<?php
+// Banques du simulateur bancaire : liste par défaut, enregistrement par l'administrateur, contrôle des valeurs.
+namespace OCP { interface IConfig {} class Server { public static $c; public static function get($k) { return self::$c; } } }
+namespace {
+require __DIR__.'/../callcrm/lib/Service/BankLoan.php';
+use OCA\CallCrm\Service\BankLoan;
+$fail=0;$n=0;
+function ok($c,$m){global $fail,$n;$n++;if(!$c){$fail++;echo "FAIL $m\n";}}
+function throws(callable $f,string $needle,string $m){try{$f();ok(false,$m.' (pas d’erreur)');}catch(\InvalidArgumentException $e){ok(str_contains($e->getMessage(),$needle),$m.' : '.$e->getMessage());}}
+class Config implements \OCP\IConfig {public array $v=[];public function getAppValue($a,$k,$d=''){return $this->v[$k]??$d;}public function setAppValue($a,$k,$val){$this->v[$k]=$val;}}
+\OCP\Server::$c = new Config;
+
+$def = BankLoan::all();
+ok(count($def)===6 && $def[0]['name']==='Al Baraka (BAB)' && $def[0]['rate']==8.5, 'liste par défaut, Al Baraka 8,5 %');
+ok($def[2]['fileMin']==3570 && $def[2]['insurance']==0.027 && $def[1]['fees']==0, 'champs complets (0 si absent)');
+$saved = BankLoan::save([['name'=>'Ma Banque é', 'rate'=>'9', 'ttc'=>1.19, 'debt'=>30, 'minMonths'=>12, 'maxMonths'=>48, 'insurance'=>'0.05'], ['name'=>'  '], ['name'=>'Ma Banque é', 'rate'=>7, 'ttc'=>1, 'debt'=>30, 'minMonths'=>12, 'maxMonths'=>60]]);
+ok(count($saved)===2 && $saved[0]['id']==='ma-banque-e' && $saved[1]['id']==='ma-banque-e-2', 'identifiants uniques, ligne sans nom ignorée');
+ok($saved[0]['rate']==9.0 && $saved[0]['maxMonths']===48 && $saved[0]['insurance']==0.05, 'valeurs enregistrées');
+ok(BankLoan::all()==$saved, 'relue depuis la configuration');
+throws(fn()=>BankLoan::save([['name'=>'X', 'rate'=>150, 'ttc'=>1, 'debt'=>30, 'minMonths'=>12, 'maxMonths'=>60]]), 'rate', 'taux > 100 refusé');
+throws(fn()=>BankLoan::save([['name'=>'X', 'rate'=>'abc', 'ttc'=>1, 'debt'=>30, 'minMonths'=>12, 'maxMonths'=>60]]), 'rate', 'taux non numérique refusé');
+throws(fn()=>BankLoan::save([['name'=>'X', 'rate'=>8, 'ttc'=>1, 'debt'=>30, 'minMonths'=>48, 'maxMonths'=>12]]), 'durée', 'durées inversées refusées');
+throws(fn()=>BankLoan::save([['name'=>'X', 'rate'=>8, 'ttc'=>1, 'debt'=>30, 'minMonths'=>12, 'maxMonths'=>60, 'fileMin'=>5000, 'fileMax'=>1000]]), 'dossier', 'plafond de dossier < minimum refusé');
+throws(fn()=>BankLoan::save('x'), 'invalide', 'liste invalide refusée');
+ok(BankLoan::all()==$saved, 'une erreur ne modifie pas la liste');
+echo $fail ? "$fail échec(s) sur $n\n" : "callcrm: $n bank loan checks passed\n";
+exit($fail ? 1 : 0);
+}

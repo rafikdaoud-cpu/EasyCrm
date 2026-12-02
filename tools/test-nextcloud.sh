@@ -37,6 +37,7 @@ node tests/callcrm-chat-ui.cjs
 "$PHP_BIN" tests/yeastar-telephony.php
 node tests/simulator-history-ui.cjs
 "$PHP_BIN" callcrm/tests/simulator.php
+"$PHP_BIN" tests/bank-loan.php
 "$PHP_BIN" tests/documents.php callcrm
 "$PHP_BIN" tests/documents.php nextcloud
 "$PHP_BIN" tests/collect.php

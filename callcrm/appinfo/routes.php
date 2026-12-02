@@ -136,6 +136,8 @@ return ['routes' => [
 	['name' => 'api#saveStatuses', 'url' => '/api/statuses', 'verb' => 'POST'],
 	['name' => 'api#saveFields', 'url' => '/api/fields', 'verb' => 'POST'],
 	['name' => 'api#simConfig', 'url' => '/api/sim', 'verb' => 'GET'],
+	['name' => 'api#bankLoanBanks', 'url' => '/api/bank-loan/banks', 'verb' => 'GET'],
+	['name' => 'api#bankLoanSaveBanks', 'url' => '/api/bank-loan/banks', 'verb' => 'POST'],
 	['name' => 'api#simSaveConfig', 'url' => '/api/sim', 'verb' => 'POST'],
 	['name' => 'api#simSave', 'url' => '/api/prospects/{id}/sim', 'verb' => 'POST'],
 	['name' => 'api#create', 'url' => '/api/prospects', 'verb' => 'POST'],

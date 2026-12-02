@@ -1777,9 +1777,11 @@ function bankLoanPage(client = null, initialProduct = null) {
   };
   const type = h('select', {}, h('option', {value:'consumption'}, 'Consommation'), h('option', {value:'vehicle'}, 'Véhicule'));
   // Choix de la banque : remplit le taux et applique ses règles ; « Taux saisi » garde la formule Al Baraka d'origine.
-  const banks = BANK_LOAN_BANKS;
-  const bankSelect = h('select', {onchange:()=>applyBank()},
-    h('option', {value:''}, 'Taux saisi (formule Al Baraka)'), banks.map(b=>h('option', {value:b.id}, b.name + ' · ' + b.rate.toLocaleString('fr-DZ') + ' %')));
+  let banks = BANK_LOAN_BANKS;
+  const bankOptions = () => [h('option', {value:''}, 'Taux saisi (formule Al Baraka)'), ...banks.map(b=>h('option', {value:b.id}, b.name + ' · ' + b.rate.toLocaleString('fr-DZ') + ' %'))];
+  const bankSelect = h('select', {onchange:()=>applyBank()}, bankOptions());
+  // Liste et conditions réglées par l'administrateur (Administration → Banques du simulateur bancaire).
+  api('/bank-loan/banks').then(r=>{ if (Array.isArray(r.banks)) { banks = r.banks; bankSelect.replaceChildren(...bankOptions()); } }).catch(()=>{});
   const conditions = h('div', {class:'crm-bank-conditions', 'aria-live':'polite', hidden:true});
   const currentBank = () => banks.find(x=>x.id===bankSelect.value)||null;
   // Banque choisie : conditions affichées, taux et durées imposés par la banque, calcul relancé.
@@ -1989,6 +1991,37 @@ function simHistory(sims) {
   }));
 }
 /** Administration : prix et coefficients du simulateur. */
+// Administration : banques du simulateur bancaire et leurs conditions (droit « Configurer le CRM »).
+const BANK_LOAN_FIELDS = [['rate','Taux HT (%)','0.01'],['ttc','Multiplicateur TTC (1,19 = TVA 19 %)','0.0001'],['debt','Endettement max (%)','0.01'],
+  ['minSalary','Salaire minimum (DA)','1'],['minMonths','Durée min (mois)','1'],['maxMonths','Durée max (mois)','1'],['fees','Frais fixes TTC (DA)','1'],
+  ['filePercent','Frais de dossier (% TTC)','0.001'],['fileMin','Dossier minimum (DA)','1'],['fileMax','Dossier maximum (DA, 0 = sans)','1'],
+  ['guarantee','Garantie (% du montant)','0.001'],['insurance','Assurance (% du capital / mois)','0.0001'],['accountYearly','Tenue de compte (DA / an)','1']];
+function bankLoanSettingsCard() {
+  const box = h('div', {class:'card'}, h('h3', {}, 'Banques du simulateur bancaire'), h('div', {class:'skel'}));
+  api('/bank-loan/banks').then(r => {
+    const rows = (r.banks || []).map(b => ({...b}));
+    const out = h('span', {class:'muted'});
+    const list = h('div', {});
+    const paint = () => list.replaceChildren(...rows.map((b, n) => h('fieldset', {class:'crm-bank-settings'},
+      h('legend', {}, b.name || 'Nouvelle banque'),
+      h('div', {class:'bar'}, h('label', {}, 'Nom de la banque ', h('input', {value:b.name, maxlength:60, required:true, oninput:e=>{ b.name = e.target.value; }})),
+        h('button', {type:'button', 'aria-label':'Supprimer ' + (b.name || 'la banque'), onclick:()=>{ if (confirm('Retirer « ' + (b.name || 'cette banque') + ' » du simulateur ?')) { rows.splice(n, 1); paint(); } }}, '✕ Retirer')),
+      h('div', {class:'g2'}, BANK_LOAN_FIELDS.map(([k, label, step]) => h('label', {}, label + ' ',
+        h('input', {type:'number', min:0, step, value:b[k] ?? (k==='ttc' ? 1 : 0), oninput:e=>{ b[k] = e.target.valueAsNumber || 0; }})))))));
+    paint();
+    box.replaceChildren(h('h3', {}, 'Banques du simulateur bancaire'),
+      h('p', {class:'muted'}, 'Liste proposée aux commerciaux dans le simulateur bancaire, avec les conditions affichées et appliquées au calcul. Le taux est saisi hors taxes ; le multiplicateur TTC ajoute la TVA (1,19).'),
+      list,
+      h('div', {class:'bar'}, h('button', {type:'button', onclick:()=>{ rows.push({name:'', rate:0, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:60}); paint(); }}, '＋ Ajouter une banque'),
+        h('button', {class:'primary', onclick: async () => {
+          out.textContent = '…';
+          try { const saved = await api('/bank-loan/banks', {method:'POST', body:{banks:rows}}); rows.splice(0, rows.length, ...saved.banks.map(b => ({...b}))); paint(); out.textContent = '✔ Banques enregistrées.'; }
+          catch (e) { out.textContent = e.message; }
+        }}, 'Enregistrer'), out));
+  }).catch(e => box.replaceChildren(h('p', {class:'err'}, e.message)));
+  return box;
+}
+
 function simCard() {
   const box = h('div', {class: 'card'}, h('h3', {}, 'Simulateur de cuisine : prix et coefficients'), h('div', {class: 'skel'}));
   simCfg(true).then(c => {
@@ -3891,6 +3924,7 @@ function admin() {
     me.can.fields ? statusesEditor() : '',
     me.can.fields ? settingsCard() : '',
     me.can.fields ? simCard() : '',
+    me.can.fields ? bankLoanSettingsCard() : '',
     me.can.assign ? transferCard() : '',
     me.can.assign ? bulkStatusCard() : '',
     me.can.audit ? auditCard() : '',
