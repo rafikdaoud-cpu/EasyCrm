@@ -784,3 +784,9 @@ Le chatbot reconnaît des formulations algériennes en alphabet arabe ou latin p
 Le catalogue et l’onglet Produits d’une fiche affichent l’emplacement connu et distinguent le stock CSM du stock fournisseur. L’import lit la colonne Localisation Stock et permet à l’administrateur d’actualiser explicitement les prix existants. Les liens déjà renseignés et les statuts de publication sont conservés. Un statut fournisseur ou indisponible sans emplacement efface l’ancien emplacement CSM. Les quantités globales du fichier restent consultables dans Excel.
 
 Le classeur consolidé privé des deux sources comporte 1 032 références et 123 emplacements renseignés. Les motos sont regroupées par modèle et les doublons des mêmes stocks ne sont pas additionnés. Les articles sans prix exploitable et le conflit détecté sont indiqués dans Points à vérifier. L’import initial et la fusion sur un catalogue de 1 043 produits ont été vérifiés avec le parseur et le service réels.
+
+## Call CRM 0.58.76 · Fenêtres déplaçables
+
+Le gestionnaire commun ajoute une poignée aux fenêtres du CRM. Il gère les simulateurs bancaire et cuisine, le guide d’appel, les discussions, les fiches de rendez-vous, les envois SMS et WhatsApp et les autres dialogues. Il observe également les nouveaux dialogues ajoutés dans l’application. Chaque type de fenêtre garde sa position dans le navigateur. Le bancaire conserve sa clé et son emplacement par défaut. Le guide peut toujours être réduit ou ancré à gauche ou à droite. Les dialogues natifs du navigateur échappent au positionnement par l’application.
+
+Les tests ciblés ont vérifié le déplacement et sa restauration, le clavier, le guide, l’ajout dynamique et la stabilité de la poignée quand l’en-tête des discussions est reconstruit.

@@ -291,3 +291,7 @@ Déployer uniquement wa-nextcloud. Dans une conversation où le bot a la main, e
 ## Call CRM 0.58.75 · Stock par showroom et dépôt
 
 Déployer Call CRM seul. Dans Administration → Produits → Publication et import, choisir le classeur consolidé. Cocher Mettre à jour les prix existants si les TTC du classeur doivent remplacer ceux du catalogue. Vérifier quelques références avec stock de showroom, dépôt et fournisseur. Les lignes absentes du classeur restent dans le CRM.
+
+## Call CRM 0.58.76 · Déplacement des fenêtres
+
+Déployer Call CRM seul. Dans une fiche, ouvrir les deux simulateurs et le guide, les déplacer avec la poignée, puis les fermer et les rouvrir. Vérifier la position propre à chaque fenêtre. Les nouvelles fenêtres déclarées comme dialogues dans le CRM héritent de la même fonctionnalité.

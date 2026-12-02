@@ -1092,5 +1092,14 @@ body[data-theme-dark] #callcrm .crm-page .card.crm-client-strip{background:#2b2d
 #callcrm .crm-bank-loan-positioned{position:fixed;inset:auto 0 14px;margin:0 auto;box-sizing:border-box}
 #callcrm .crm-bank-loan-positioned .crm-card-head{flex-wrap:wrap}
 #callcrm .crm-bank-loan-positioned .crm-card-head h2{margin:0}
-#callcrm .crm-bank-loan-move{cursor:grab;touch-action:none;user-select:none}
-#callcrm .crm-bank-loan-move:active{cursor:grabbing}
+.crm-popup-moved,
+#callcrm .crm-popup-moved,
+#callcrm-chat .crm-popup-moved{
+ position:fixed!important;top:auto!important;right:auto!important;
+ left:var(--crm-popup-left)!important;bottom:var(--crm-popup-bottom)!important;
+ margin:0!important;box-sizing:border-box;max-width:calc(100vw - 28px);max-height:calc(100dvh - 28px);overflow:auto
+}
+#callcrm .sim.crm-popup-moved{width:min(980px,calc(100vw - 28px))}
+.crm-guide.crm-popup-moved:not(.is-min){height:min(620px, 75dvh)}
+.crm-popup-move{cursor:grab;touch-action:none;user-select:none}
+.crm-popup-move:active{cursor:grabbing}

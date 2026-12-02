@@ -1728,59 +1728,6 @@ function bankLoanEstimate({price, down, age, income, coIncome, debts, rate, mont
   return {principal, payment, maxPayment, maxTerm, maxPrincipal, ratio, reasons};
 }
 
-function moveBankLoanDialog(dialog, handle) {
-  const key = 'callcrm_bank_loan_position';
-  const gap = 14;
-  let position, drag;
-  try { position = JSON.parse(localStorage.getItem(key)); } catch (error) {}
-  if (!Number.isFinite(position?.left) || !Number.isFinite(position?.bottom)) position = null;
-
-  const place = (left, bottom) => {
-    const rect = dialog.getBoundingClientRect();
-    const clamp = (value, limit) => Math.min(Math.max(gap, value), Math.max(gap, limit - gap));
-    position = {left:clamp(left, window.innerWidth - rect.width),
-      bottom:clamp(bottom, window.innerHeight - rect.height)};
-    Object.assign(dialog.style,{left:position.left+'px',right:'auto',bottom:position.bottom+'px',margin:'0'});
-  };
-  const keepVisible = () => { if (position) place(position.left, position.bottom); };
-  const save = () => { try { localStorage.setItem(key,JSON.stringify(position)); } catch (error) {} };
-  handle.addEventListener('pointerdown',event=>{
-    if (event.button!==0 || drag) return;
-    const rect = dialog.getBoundingClientRect();
-    drag={id:event.pointerId,x:event.clientX,y:event.clientY,left:rect.left,bottom:window.innerHeight-rect.bottom};
-    handle.setPointerCapture(event.pointerId);
-  });
-  handle.addEventListener('pointermove',event=>{
-    if (drag?.id!==event.pointerId) return;
-    const dx=event.clientX-drag.x, dy=event.clientY-drag.y;
-    if (!dx && !dy && !drag.moved) return;
-    drag.moved=true;
-    place(drag.left+dx,drag.bottom-dy);
-  });
-  handle.addEventListener('lostpointercapture',event=>{
-    if (drag?.id!==event.pointerId) return;
-    if (drag.moved) save();
-    drag=null;
-  });
-  const offsets = {ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,16],ArrowDown:[0,-16]};
-  handle.addEventListener('keydown',event=>{
-    const offset=offsets[event.key];
-    if(!offset)return;
-    event.preventDefault();
-    const rect=dialog.getBoundingClientRect();
-    place(rect.left+offset[0],window.innerHeight-rect.bottom+offset[1]);
-    save();
-  });
-  window.addEventListener('resize',keepVisible);
-  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(keepVisible) : null;
-  observer?.observe(dialog);
-  dialog.addEventListener('close',()=>{
-    window.removeEventListener('resize',keepVisible);
-    observer?.disconnect();
-  },{once:true});
-  keepVisible();
-}
-
 function bankLoanPage(client = null, initialProduct = null) {
   let product = null, simulation = 0;
   const field = (label, attributes) => {
@@ -1866,15 +1813,12 @@ function bankLoanPage(client = null, initialProduct = null) {
   if (!client) { show(title, form, output, notice); return; }
   const picker = productsCard({searchRequired:true, onSelect:row=>{selectProduct(row);birth.input.focus();}});
   selectProduct(initialProduct);
-  const handle = h('button',{type:'button',class:'crm-bank-loan-move',
-    'aria-label':'Déplacer le simulateur avec les flèches ou par glissement'},'Déplacer');
   const dialog = h('dialog', {class:'crm-bank-loan-dialog crm-bank-loan-positioned crm-noenhance','aria-labelledby':title.id},
-    h('div',{class:'crm-card-head'},handle,title,h('button',{type:'button',onclick:()=>dialog.close()},'Fermer')),
+    h('div',{class:'crm-card-head'},title,h('button',{type:'button',onclick:()=>dialog.close()},'Fermer')),
     picker, selected, form, output, notice);
   dialog.addEventListener('close',()=>dialog.remove());
   root.append(dialog);
   dialog.showModal();
-  moveBankLoanDialog(dialog,handle);
 }
 
 async function openSim(p) {
@@ -3068,7 +3012,7 @@ function syncPauseScreen() {
     const resume = h('button', {class:'primary', onclick:() => updateMyPresence(false)}, 'Reprendre le travail');
     pauseDialog = h('dialog', {class:'pause-screen', 'aria-labelledby':'pause-title', 'aria-modal':'true',
       oncancel:e => e.preventDefault(),
-      onkeydown:e => { if (e.key === 'Tab') { e.preventDefault(); resume.focus(); } }},
+      onkeydown:e => { if (e.key === 'Tab') { e.preventDefault(); (e.target===resume?pauseDialog.querySelector('.crm-popup-move')||resume:resume).focus(); } }},
       h('div', {class:'pause-panel'}, h('h2', {id:'pause-title'}, 'Vous êtes en pause'),
         h('p', {}, 'Reprenez le travail pour accéder à Call CRM.'),
         h('div', {class:'pause-timer', role:'timer', 'aria-label':'Durée de la pause'}, '00:00:00'),
@@ -4649,6 +4593,116 @@ new MutationObserver(records => {
 }).observe(root, {childList:true, subtree:true});
 
 
+/** Les fenêtres du CRM, y compris celles ajoutées dynamiquement, partagent le déplacement. */
+function movablePopup(dialog, handle, key) {
+  const gap = 14;
+  let position, drag;
+  try { position = JSON.parse(localStorage.getItem(key)); } catch (error) {}
+  if (!Number.isFinite(position?.left) || !Number.isFinite(position?.bottom)) position = null;
+
+  const place = (left, bottom) => {
+    const rect = dialog.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const clamp = (value, limit) => Math.min(Math.max(gap, value), Math.max(gap, limit - gap));
+    position = {left:clamp(left, window.innerWidth - rect.width),
+      bottom:clamp(bottom, window.innerHeight - rect.height)};
+    dialog.classList.add('crm-popup-moved');
+    dialog.style.setProperty('--crm-popup-left',position.left+'px');
+    dialog.style.setProperty('--crm-popup-bottom',position.bottom+'px');
+  };
+  const keepVisible = () => { if (position) place(position.left, position.bottom); };
+  const save = () => { try { localStorage.setItem(key,JSON.stringify(position)); } catch (error) {} };
+  handle.addEventListener('pointerdown',event=>{
+    if (event.button!==0 || drag) return;
+    const rect = dialog.getBoundingClientRect();
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,left:rect.left,bottom:window.innerHeight-rect.bottom};
+    handle.setPointerCapture?.(event.pointerId);
+  });
+  handle.addEventListener('pointermove',event=>{
+    if (drag?.id!==event.pointerId) return;
+    const dx=event.clientX-drag.x, dy=event.clientY-drag.y;
+    if (!dx && !dy && !drag.moved) return;
+    drag.moved=true;
+    place(drag.left+dx,drag.bottom-dy);
+  });
+  handle.addEventListener('lostpointercapture',event=>{
+    if (drag?.id!==event.pointerId) return;
+    if (drag.moved) save();
+    drag=null;
+  });
+  const offsets = {ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,16],ArrowDown:[0,-16]};
+  handle.addEventListener('keydown',event=>{
+    const offset=offsets[event.key];
+    if(!Array.isArray(offset))return;
+    event.preventDefault();
+    const rect=dialog.getBoundingClientRect();
+    place(rect.left+offset[0],window.innerHeight-rect.bottom+offset[1]);
+    save();
+  });
+  window.addEventListener('resize',keepVisible);
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(keepVisible) : null;
+  observer?.observe(dialog);
+  dialog.addEventListener('crm-popup-reset',()=>{
+    position=null;
+    dialog.classList.remove('crm-popup-moved');
+    try { localStorage.removeItem(key); } catch (error) {}
+  });
+  keepVisible();
+  return {keepVisible,dispose:()=>{
+    window.removeEventListener('resize',keepVisible);
+    observer?.disconnect();
+  }};
+}
+
+const popupControls = new Map();
+const popupSelector = '[data-crm-popup],dialog,[role="dialog"],[role="alertdialog"],.crm-guide,.crm-yeastar-popup,.ccp,.crm-dialog';
+function registerPopup(node) {
+  if (!root.contains(node) && !node.matches('[data-crm-popup],.pause-screen,.commercial-message,.crm-guide,.crm-yeastar-popup,.ccp,.crm-chat-panel')) return;
+  const popup = node.matches('.sim-bg') ? node.querySelector('.sim') :
+    node.matches('.pause-screen') ? node.querySelector('.pause-panel') : node;
+  if (!popup) return;
+  const header = popup.querySelector(':scope > .sim-head, :scope > .crm-guide-head, :scope > .crm-card-head, :scope > .crm-chat-head, :scope > .bar');
+  const control = popupControls.get(popup);
+  if (control) {
+    if (!popup.contains(control.handle)) (header || popup).prepend(control.handle);
+    return;
+  }
+  const label = popup.matches('.crm-bank-loan-positioned') ? 'bank_loan' :
+    node.dataset.crmPopup || node.getAttribute('aria-labelledby') || node.getAttribute('aria-label') ||
+    node.querySelector('h2,h3')?.textContent || node.className || 'dialog';
+  const key = label==='bank_loan' ? 'callcrm_bank_loan_position' : 'callcrm_popup_position:'+label;
+  const handle = h('button',{type:'button',class:'crm-popup-move',title:'Déplacer la fenêtre',
+    'aria-label':'Déplacer la fenêtre par glissement ou avec les flèches du clavier'},'↔');
+  (header || popup).prepend(handle);
+  popupControls.set(popup,{...movablePopup(popup,handle,key),handle});
+}
+new MutationObserver(records=>{
+  let removals=false;
+  for(const record of records){
+    if(record.type==='attributes'){
+      if(record.target.matches(popupSelector)){
+        registerPopup(record.target);
+        popupControls.get(record.target.querySelector(':scope > .pause-panel') || record.target)?.keepVisible();
+      }
+      continue;
+    }
+    if(record.removedNodes.length)removals=true;
+    if(record.addedNodes.length && record.target.matches?.(popupSelector))registerPopup(record.target);
+    for(const node of record.addedNodes){
+      if(node.nodeType!==1)continue;
+      if(node.matches(popupSelector))registerPopup(node);
+      node.querySelectorAll(popupSelector).forEach(registerPopup);
+    }
+  }
+  if(removals)for(const [popup,control] of popupControls){
+    if(popup.isConnected)continue;
+    control.dispose();
+    control.handle.remove();
+    popupControls.delete(popup);
+  }
+}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden']});
+document.querySelectorAll(popupSelector).forEach(registerPopup);
+
 /* ---- Guide d'appel : étapes à suivre pendant un appel (entrant, premier contact, relance), FR / AR. ---- */
 let guideData=null;
 async function guideScripts(){if(!guideData)guideData=await api('/scripts');return guideData;}
@@ -4703,7 +4757,7 @@ function guideLayout(box){
   big.textContent=st.large?'⤡':'⤢';big.title=big.ariaLabel=st.large?'Taille normale':'Agrandir le guide';big.hidden=!!st.min;
   side.textContent=st.side==='left'?'→':'←';side.title=side.ariaLabel=st.side==='left'?'Placer le guide à droite':'Placer le guide à gauche';tblStore.set('guide',st);};
  const mini=h('button',{type:'button',onclick:()=>{st.min=!st.min;apply();}}),big=h('button',{type:'button',onclick:()=>{st.large=!st.large;apply();}}),
-  side=h('button',{type:'button',onclick:()=>{st.side=st.side==='left'?'right':'left';apply();}});
+  side=h('button',{type:'button',onclick:()=>{st.side=st.side==='left'?'right':'left';box.dispatchEvent(new Event('crm-popup-reset'));apply();}});
  setTimeout(apply);return [side,big,mini];
 }
 /** Choix du guide selon la fiche : nouvelle fiche → premier contact, sinon relance. */
