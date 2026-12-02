@@ -48,6 +48,8 @@ return ['routes' => [
 	['name'=>'script#reset','url'=>'/api/scripts/reset','verb'=>'POST'],
 	['name'=>'quality#calls','url'=>'/api/quality/calls','verb'=>'GET'],
 	['name'=>'quality#stats','url'=>'/api/quality/stats','verb'=>'GET'],
+	['name'=>'survey#show','url'=>'/api/wa-survey','verb'=>'GET'],
+	['name'=>'survey#save','url'=>'/api/wa-survey','verb'=>'POST'],
 	['name'=>'quality#waList','url'=>'/api/quality/wa','verb'=>'GET'],
 	['name'=>'quality#waShow','url'=>'/api/quality/wa/{conv}','verb'=>'GET'],
 	['name'=>'quality#waEvaluate','url'=>'/api/quality/wa/{conv}','verb'=>'POST'],

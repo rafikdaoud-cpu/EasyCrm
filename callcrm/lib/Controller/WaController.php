@@ -8,6 +8,7 @@ use OCA\CallCrm\Service\Wa;
 use OCA\CallCrm\Service\WaChatbot;
 use OCA\CallCrm\Service\WaLearning;
 use OCA\CallCrm\Service\WaInsights;
+use OCA\CallCrm\Service\WaSurvey;
 use OCP\Server;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -102,6 +103,14 @@ class WaController extends Controller {
 				$who = ($c['linked'] ? trim(($c['p_firstname'] ?? '') . ' ' . ($c['p_lastname'] ?? '')) : '') ?: ((string)($c['name'] ?? '') ?: (string)($c['wa_id'] ?? ''));
 				\OCA\CallCrm\Service\ClientNotify::send((string)$c['owner'], 'client_message', 'wa', (string)$c['id'],
 					['name' => $who, 'kind' => (string)($ev['type'] ?? 'text'), 'text' => mb_substr(trim((string)($ev['text'] ?? '')), 0, 120)]);
+			}
+		}
+		if ($c && ($ev['direction'] ?? 'in') === 'in' && ($ev['type'] ?? 'text') === 'text') {
+			$survey = Server::get(WaSurvey::class);
+			$next = $survey->answer((int)$c['id'], (string)($ev['text'] ?? ''), time());
+			if ($next !== null) {
+				$survey->deliver((string)$c['wa_id'], $next);
+				return new JSONResponse(['ok' => true, 'survey' => true, 'routed' => false] + $r);
 			}
 		}
 		$data = ['ok'=>true, 'routed'=>$route !== null,

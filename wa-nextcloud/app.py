@@ -1622,7 +1622,9 @@ def handle_message(msg, value, direction="in"):
     crm = crm_post("/inbound", event, response=CHATBOT_ENABLED)
     mark_processed(msg_id)
     closed_sent = False
-    if CHATBOT_ENABLED and (num or uid):
+    # Note d'enquête de satisfaction : Call CRM a déjà répondu (question suivante ou remerciement) ; ni robot ni message hors horaires.
+    survey = isinstance(crm, dict) and bool(crm.get("survey"))
+    if CHATBOT_ENABLED and (num or uid) and not survey:
         if direction == "in":
             if choice not in ("closed_bot", "closed_agent") and (not isinstance(crm, dict) or not crm.get("stale_inbound")):
                 closed_sent = send_closed_notice(phone, num, uid, value, event)
@@ -1631,7 +1633,7 @@ def handle_message(msg, value, direction="in"):
         else:
             set_bot_state(phone, "done")
 
-    if (direction == "in" and mtype in MEDIA_TYPES and AUTO_REPLY and not closed_sent
+    if (direction == "in" and mtype in MEDIA_TYPES and AUTO_REPLY and not closed_sent and not survey
             and not (CHATBOT_ENABLED and (bot_state(phone) or ("", ""))[0] in ("done", "closed_choice", "closed_wait"))
             and should_reply_today(phone)):
         pnid = value.get("metadata", {}).get("phone_number_id") or WA_PHONE_NUMBER_ID

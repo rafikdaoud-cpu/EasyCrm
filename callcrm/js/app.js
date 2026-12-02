@@ -919,7 +919,7 @@ function nav() {
   t.push(['stats',me.can.all ? 'Statistiques' : 'Mes statistiques']);
   if (me.can.import || me.can.scripts || me.can.quality_grid || me.can.statuses) t.push(['admin','Administration']);
   if (['admin','superviseur','commercial'].includes(me.role) && !me.can.mask) t.push(['call-history','Historique des appels']);
-  if (me.can.quality || me.can.quality_scope) t.push(['qualite','Qualité']);
+  if (me.can.quality || me.can.quality_scope || me.can.satisfaction) t.push(['qualite','Qualité']);
   if (me.can.quality_mine) t.push(['evaluations','Mes évaluations']);
   if (['admin','superviseur'].includes(me.role)) t.push(['manques','Appels manqués'],['commerciaux','Commerciaux'],['documents','Pièces reçues'],['enregistrements','Enregistrements'],['annonce','Annonce']);
   const SEC = {pilotage:'Pilotage',qualite:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
@@ -5174,10 +5174,12 @@ function qualityTabs(tab){
  if(me.can.quality)tabs.push(['calls','Appels'],['wa','WhatsApp']);
  if(me.can.quality||me.can.quality_scope)tabs.push(['targets','Objectifs']);
  if(me.can.quality_scope)tabs.push(['response','Délais de réponse']);
+ if(me.can.satisfaction)tabs.push(['survey','Satisfaction']);
  return h('div',{class:'bar',role:'tablist'},tabs.map(([k,l])=>h('button',{role:'tab','aria-selected':String(k===tab),class:k===tab?'primary':'',onclick:()=>qualityPage(null,k)},l)));
 }
 function qualityPage(focus,tab){
- tab=tab||(me.can.quality?'calls':'targets');
+ tab=tab||(me.can.quality?'calls':(me.can.quality_scope?'targets':'survey'));
+ if(tab==='survey')return qualitySurveyTab();
  if(tab==='wa')return qualityWaTab();
  if(tab==='targets')return qualityTargetsTab();
  if(tab==='response')return qualityResponseTab();
@@ -5311,6 +5313,50 @@ async function qualityResponseTab(){
     h('tbody',{},r.waiting.map(w=>h('tr',{},h('td',{},w.name||w.phone||'Client'),h('td',{class:'crm-num','data-sort':w.wait},fmtWait(w.wait)),h('td',{},w.owner_name||'Non attribuée'),h('td',{},h('a',{href:'#wa='+w.conv_id},'Ouvrir'))))))):
     h('p',{class:'muted'},'Aucun client en attente. 👍'));
  }catch(e){out.replaceChildren();msg.textContent=e.message;}
+}
+/** Enquête de satisfaction WhatsApp : réglages (questions fr / ar, délai, intervalle) et notes par commercial. */
+async function qualitySurveyTab(){
+ const out=h('div',{},skel()),msg=h('p',{role:'status'});
+ const from=h('input',{type:'date','aria-label':'Du'}),to=h('input',{type:'date','aria-label':'Au'});
+ show(h('h2',{},'Qualité'),qualityTabs('survey'),out);
+ const stars=v=>v==null?'—':v.toLocaleString('fr-FR',{maximumFractionDigits:2})+' / 5 '+'★'.repeat(Math.round(v));
+ const load=async()=>{
+  try{
+   const r=await api('/wa-survey?'+new URLSearchParams({from:from.value,to:to.value}));
+   from.value=r.from;to.value=r.to;
+   const s=r.settings,res=r.results;
+   const enabled=h('input',{type:'checkbox',checked:s.enabled});
+   const delay=h('input',{type:'number',min:15,max:1380,value:s.delay,style:'width:6em','aria-label':'Délai en minutes','data-no-group':''});
+   const cooldown=h('input',{type:'number',min:1,max:365,value:s.cooldown,style:'width:5em','aria-label':'Intervalle en jours','data-no-group':''});
+   const qs=h('div');
+   const addQ=(q={fr:'',ar:''})=>{const fr=h('textarea',{rows:2,maxlength:600,'aria-label':'Question en français'},q.fr),ar=h('textarea',{rows:2,maxlength:600,dir:'rtl','aria-label':'Question en arabe'},q.ar);
+    const box=h('fieldset',{class:'crm-bank-settings'},h('legend',{},'Question'),h('label',{},'Français ',fr),h('label',{},'Arabe ',ar),h('button',{type:'button',onclick:()=>{if(qs.children.length>1)box.remove();}},'✕ Retirer'));
+    box.read=()=>({fr:fr.value,ar:ar.value});qs.append(box);};
+   s.questions.forEach(addQ);
+   const thFr=h('textarea',{rows:2,maxlength:600,'aria-label':'Remerciement en français'},s.thanks.fr),thAr=h('textarea',{rows:2,maxlength:600,dir:'rtl','aria-label':'Remerciement en arabe'},s.thanks.ar);
+   const form=h('form',{class:'card',onsubmit:async e=>{e.preventDefault();msg.textContent='…';
+     try{await api('/wa-survey',{method:'POST',body:{enabled:enabled.checked,delay:delay.valueAsNumber||30,cooldown:cooldown.valueAsNumber||30,questions:[...qs.children].map(b=>b.read()),thanks:{fr:thFr.value,ar:thAr.value}}});msg.textContent='✔ Enquête enregistrée.';}
+     catch(err){msg.textContent=err.message;}}},
+    h('h3',{},'Réglages de l’enquête'),
+    h('label',{},enabled,' Enquête activée'),
+    h('div',{class:'bar'},h('label',{},'Envoyée ',delay,' minutes après la fin de l’échange (dernier message du commercial, sans réponse du client)'),h('label',{},'Pas plus d’une enquête tous les ',cooldown,' jours par client')),
+    h('p',{class:'muted'},'1 à 3 questions, notées de 1 à 5 par le client. Le nom du commercial n’est jamais communiqué au client : {conseiller} devient « notre conseiller » / « مستشارنا ». La langue suit celle du client (arabe ou darija → arabe, sinon français). Envoi de 8 h à 20 h, sauf le vendredi, tant que WhatsApp autorise la réponse (moins de 24 h après le dernier message du client).'),
+    qs,h('button',{type:'button',onclick:()=>{if(qs.children.length<3)addQ();}},'+ Ajouter une question (3 au plus)'),
+    h('h4',{},'Remerciement après la dernière réponse'),h('label',{},'Français ',thFr),h('label',{},'Arabe ',thAr),
+    h('div',{class:'bar'},h('button',{type:'submit',class:'primary'},'Enregistrer')),msg);
+   const kpi=(label,value)=>h('div',{class:'card'},h('div',{class:'muted'},label),h('strong',{style:'font-size:1.4em'},value));
+   const rate=res.sent?Math.round(100*res.answered/res.sent)+' %':'—';
+   out.replaceChildren(form,h('div',{class:'card'},h('h3',{},'Résultats'),h('div',{class:'bar'},h('label',{},'Du ',from),h('label',{},'Au ',to)),
+    h('div',{class:'bar'},kpi('Enquêtes envoyées',String(res.sent)),kpi('Réponses',String(res.answered)),kpi('Taux de réponse',rate),kpi('Note moyenne',stars(res.avg))),
+    res.questions.length>1?h('p',{},res.questions.map((v,i)=>'Question '+(i+1)+' : '+stars(v)).join(' · ')):'',
+    h('div',{class:'crm-table-wrap'},h('table',{class:'t'},h('thead',{},h('tr',{},['Commercial','Enquêtes','Réponses','Taux de réponse','Note moyenne'].map(x=>h('th',{scope:'col'},x)))),
+     h('tbody',{},res.agents.map(a=>h('tr',{},h('td',{},a.name),h('td',{class:'crm-num'},String(a.sent)),h('td',{class:'crm-num'},String(a.answered)),
+      h('td',{class:'crm-num','data-sort':a.rate},a.rate+' %'),h('td',{class:'crm-num','data-sort':a.avg??-1},stars(a.avg))))))),
+    h('h4',{},'Dernières réponses'),res.recent.length?h('ul',{},res.recent.map(x=>h('li',{},fmt(x.at)+' · '+(x.name||'Client')+' · '+x.agent_name+' : '+x.answers.join(' / ')+' ',h('a',{href:'#wa='+x.conv_id},'Ouvrir')))):h('p',{class:'muted'},'Aucune réponse sur la période.')));
+  }catch(e){out.replaceChildren(h('p',{class:'err'},e.message));}
+ };
+ from.addEventListener('change',load);to.addEventListener('change',load);
+ load();
 }
 function myEvaluationsPage(focus){
  if(!me.can.quality_mine){show(h('p',{class:'err'},'Accès refusé.'));return;}
