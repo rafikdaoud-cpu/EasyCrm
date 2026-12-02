@@ -1708,22 +1708,36 @@ const bankLoanFactor = (monthlyRate, months) => monthlyRate
   ? -Math.expm1(-months * Math.log1p(monthlyRate)) / monthlyRate : months;
 
 // Formules D29 à D35 du simulateur Al Baraka.
-function bankLoanEstimate({price, down, age, income, coIncome, debts, rate, months, vehicle, productPayment = null}) {
+// Banques du simulateur (crédit à la consommation) : taux HT, multiplicateur TTC (TVA 19 %), endettement, salaire minimum, durées.
+// Taux relevés dans les simulateurs et barèmes des banques (12/2026) ; les mêmes que dans gestion (Administration → Banques).
+const BANK_LOAN_BANKS = [
+  {id:'albaraka', name:'Al Baraka (BAB)', rate:8.5, ttc:1.19, debt:30, minSalary:20000, minMonths:12, maxMonths:60},
+  {id:'abc', name:'ABC', rate:10, ttc:1.2065, debt:30, minSalary:25000, minMonths:12, maxMonths:60},
+  {id:'agb', name:'AGB', rate:9.8, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:60},
+  {id:'bdl', name:'BDL', rate:8.5, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:36},
+  {id:'bea', name:'BEA', rate:7.5, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:60},
+  {id:'bna', name:'BNA', rate:8.25, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:36},
+];
+
+function bankLoanEstimate({price, down, age, income, coIncome, debts, rate, months, vehicle, productPayment = null, bank = null}) {
+  // bank = banque choisie (taux × multiplicateur TTC, endettement, salaire et durée de la banque) ; sans banque, formule Al Baraka d'origine.
+  const debt = bank ? bank.debt / 100 : 0.3;
   const revenue = income + coIncome;
-  const principal = productPayment === null ? price - down : productPayment * bankLoanFactor(rate / 1200, months);
-  const monthlyRate = rate / 1200;
+  const monthlyRate = rate * (bank ? bank.ttc : 1) / 1200;
+  const principal = productPayment === null ? price - down : productPayment * bankLoanFactor(monthlyRate, months);
   const payment = productPayment ?? principal / bankLoanFactor(monthlyRate, months);
-  const maxPayment = Math.max(0, revenue * 0.3 - debts);
-  const maxTerm = Math.max(0, Math.min(60, (70 - age) * 12));
-  const maxPrincipal = maxPayment * bankLoanFactor(monthlyRate * 1.19, months);
+  const maxPayment = Math.max(0, revenue * debt - debts);
+  const maxTerm = Math.max(0, Math.min(bank ? bank.maxMonths : 60, (70 - age) * 12));
+  const maxPrincipal = maxPayment * bankLoanFactor(bank ? monthlyRate : monthlyRate * 1.19, months);
   const ratio = (payment + debts) / revenue;
   const reasons = [];
   if (age < 19) reasons.push('Âge minimum de 19 ans.');
   if (months > maxTerm) reasons.push(maxTerm < 12 ? 'La limite d’âge ne permet pas un financement sur 12 mois.' :
-    'La durée maximale liée à l’âge est de ' + maxTerm + ' mois.');
-  const minRevenue = vehicle ? 40000 : 25000;
+    (bank && maxTerm === bank.maxMonths ? 'Durée maximale de la banque : ' : 'La durée maximale liée à l’âge est de ') + maxTerm + ' mois.');
+  const minRevenue = bank && bank.minSalary ? bank.minSalary : (vehicle ? 40000 : 25000);
   if (revenue < minRevenue) reasons.push('Revenu net total inférieur à ' + minRevenue.toLocaleString('fr-DZ') + ' DA.');
-  if (ratio > 0.3) reasons.push('Endettement supérieur à 30 %.');
+  if (bank && months < bank.minMonths) reasons.push('Durée minimale de la banque : ' + bank.minMonths + ' mois.');
+  if (ratio > debt) reasons.push('Endettement supérieur à ' + Math.round(debt * 100) + ' %.');
   if (principal > maxPrincipal) reasons.push('Montant demandé supérieur au financement maximal indicatif.');
   return {principal, payment, maxPayment, maxTerm, maxPrincipal, ratio, reasons};
 }
@@ -1735,6 +1749,10 @@ function bankLoanPage(client = null, initialProduct = null) {
     return {input, label:h('label', {}, h('span', {}, label), input)};
   };
   const type = h('select', {}, h('option', {value:'consumption'}, 'Consommation'), h('option', {value:'vehicle'}, 'Véhicule'));
+  // Choix de la banque : remplit le taux et applique ses règles ; « Taux saisi » garde la formule Al Baraka d'origine.
+  const banks = BANK_LOAN_BANKS;
+  const bankSelect = h('select', {onchange:()=>{ const b = banks.find(x=>x.id===bankSelect.value); if (b) rate.input.value = b.rate; title.textContent = 'Simulateur bancaire ' + (b ? b.name : 'Al Baraka'); }},
+    h('option', {value:''}, 'Taux saisi (formule Al Baraka)'), banks.map(b=>h('option', {value:b.id}, b.name + ' · ' + b.rate.toLocaleString('fr-DZ') + ' %')));
   const price = field('Prix du bien (DA)', {min:'0.01'});
   const down = field('Apport personnel (DA)', {value:0});
   const birth = field('Date de naissance', {type:'date', min:'1900-01-01', step:1});
@@ -1770,12 +1788,12 @@ function bankLoanPage(client = null, initialProduct = null) {
     const [year, month, day] = birth.input.value.split('-').map(Number);
     const age = Number(date.year) - year - (100 * Number(date.month) + Number(date.day) < 100 * month + day ? 1 : 0);
     const inputs = {price:v(price), down:v(down), age, income:v(income), coIncome:v(coIncome),
-      debts:v(debts), rate:v(rate), months:term, vehicle:type.value==='vehicle'};
+      debts:v(debts), rate:v(rate), months:term, vehicle:type.value==='vehicle', bank:banks.find(x=>x.id===bankSelect.value)||null};
     let productPayment = null;
     if (selectedProduct) {
       output.textContent = 'Calcul de la mensualité…';
       try {
-        const quote = await api('/wa/products/payment',{method:'POST',body:{key:selectedProduct.key, months:term, rate:inputs.rate, down:inputs.down}});
+        const quote = await api('/wa/products/payment',{method:'POST',body:{key:selectedProduct.key, months:term, rate:inputs.rate*(inputs.bank?inputs.bank.ttc:1), down:inputs.down}});
         productPayment = quote.payment;
       } catch (error) {
         if(current===simulation)output.replaceChildren(h('p',{class:'err'},error.message));
@@ -1795,7 +1813,7 @@ function bankLoanPage(client = null, initialProduct = null) {
         resultRow('Mensualité maximale', da(result.maxPayment)),
         resultRow('Endettement avec le prêt', money.format(result.ratio*100)+' %'),
         resultRow('Financement maximal sur '+term+' mois', da(result.maxPrincipal)))));
-  }}, h('div', {class:'crm-bank-loan-fields'}, h('label', {}, h('span', {}, 'Type de financement'), type),
+  }}, h('div', {class:'crm-bank-loan-fields'}, h('label', {}, h('span', {}, 'Banque'), bankSelect), h('label', {}, h('span', {}, 'Type de financement'), type),
     price.label, down.label, birth.label, income.label, coIncome.label, debts.label, rate.label, monthsLabel),
     h('button', {type:'submit', class:'primary'}, 'Calculer'));
   form.addEventListener('input', ()=>{++simulation;output.replaceChildren();});
