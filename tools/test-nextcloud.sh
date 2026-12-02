@@ -13,6 +13,7 @@ for edition in callcrm nextcloud; do
 done
 node tests/transfers-ui.cjs
 node tests/bank-compare-ui.cjs
+node tests/amount-input.cjs
 node tests/admin-panels-ui.cjs
 node tests/callcrm-wall-ui.cjs
 node tests/yeastar-settings-ui.cjs

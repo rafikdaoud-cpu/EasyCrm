@@ -1,5 +1,6 @@
 <?php
 \OCP\Util::addScript('callcrm', 'xlsx');
+\OCP\Util::addScript('callcrm', 'amount-input');
 \OCP\Util::addScript('callcrm', 'app');
 \OCP\Util::addStyle('callcrm', 'style');
 ?>
