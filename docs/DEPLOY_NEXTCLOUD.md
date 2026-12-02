@@ -279,3 +279,7 @@ Déployer Call CRM avant d’importer le classeur avec les liens Multibanks. Dan
 ## Call CRM 0.58.73 · Disponibilité et WhatsApp
 
 Déployer Call CRM seul avec `crm-deploy deploy <commit> --only callcrm --dry-run`, puis sans `--dry-run`. Dans Administration → Produits, renseigner la disponibilité et le lien d’un produit ou importer un classeur muni d’une colonne de stock. Vérifier le statut et les deux actions depuis le catalogue et une fiche client. Pour le test d’envoi, utiliser une conversation WhatsApp ouverte par un message entrant récent.
+
+## Call CRM 0.58.74 · Position du simulateur bancaire
+
+Déployer Call CRM seul. Depuis une fiche, ouvrir le simulateur bancaire, le déplacer, puis le fermer et le rouvrir pour vérifier la position enregistrée. Le menu Simulateur bancaire hors fiche reste une page.

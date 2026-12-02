@@ -1728,6 +1728,59 @@ function bankLoanEstimate({price, down, age, income, coIncome, debts, rate, mont
   return {principal, payment, maxPayment, maxTerm, maxPrincipal, ratio, reasons};
 }
 
+function moveBankLoanDialog(dialog, handle) {
+  const key = 'callcrm_bank_loan_position';
+  const gap = 14;
+  let position, drag;
+  try { position = JSON.parse(localStorage.getItem(key)); } catch (error) {}
+  if (!Number.isFinite(position?.left) || !Number.isFinite(position?.bottom)) position = null;
+
+  const place = (left, bottom) => {
+    const rect = dialog.getBoundingClientRect();
+    const clamp = (value, limit) => Math.min(Math.max(gap, value), Math.max(gap, limit - gap));
+    position = {left:clamp(left, window.innerWidth - rect.width),
+      bottom:clamp(bottom, window.innerHeight - rect.height)};
+    Object.assign(dialog.style,{left:position.left+'px',right:'auto',bottom:position.bottom+'px',margin:'0'});
+  };
+  const keepVisible = () => { if (position) place(position.left, position.bottom); };
+  const save = () => { try { localStorage.setItem(key,JSON.stringify(position)); } catch (error) {} };
+  handle.addEventListener('pointerdown',event=>{
+    if (event.button!==0 || drag) return;
+    const rect = dialog.getBoundingClientRect();
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,left:rect.left,bottom:window.innerHeight-rect.bottom};
+    handle.setPointerCapture(event.pointerId);
+  });
+  handle.addEventListener('pointermove',event=>{
+    if (drag?.id!==event.pointerId) return;
+    const dx=event.clientX-drag.x, dy=event.clientY-drag.y;
+    if (!dx && !dy && !drag.moved) return;
+    drag.moved=true;
+    place(drag.left+dx,drag.bottom-dy);
+  });
+  handle.addEventListener('lostpointercapture',event=>{
+    if (drag?.id!==event.pointerId) return;
+    if (drag.moved) save();
+    drag=null;
+  });
+  const offsets = {ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,16],ArrowDown:[0,-16]};
+  handle.addEventListener('keydown',event=>{
+    const offset=offsets[event.key];
+    if(!offset)return;
+    event.preventDefault();
+    const rect=dialog.getBoundingClientRect();
+    place(rect.left+offset[0],window.innerHeight-rect.bottom+offset[1]);
+    save();
+  });
+  window.addEventListener('resize',keepVisible);
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(keepVisible) : null;
+  observer?.observe(dialog);
+  dialog.addEventListener('close',()=>{
+    window.removeEventListener('resize',keepVisible);
+    observer?.disconnect();
+  },{once:true});
+  keepVisible();
+}
+
 function bankLoanPage(client = null, initialProduct = null) {
   let product = null, simulation = 0;
   const field = (label, attributes) => {
@@ -1813,12 +1866,15 @@ function bankLoanPage(client = null, initialProduct = null) {
   if (!client) { show(title, form, output, notice); return; }
   const picker = productsCard({searchRequired:true, onSelect:row=>{selectProduct(row);birth.input.focus();}});
   selectProduct(initialProduct);
-  const dialog = h('dialog', {class:'crm-bank-loan-dialog crm-noenhance','aria-labelledby':title.id},
-    h('div',{class:'crm-card-head'},title,h('button',{type:'button',onclick:()=>dialog.close()},'Fermer')),
+  const handle = h('button',{type:'button',class:'crm-bank-loan-move',
+    'aria-label':'Déplacer le simulateur avec les flèches ou par glissement'},'Déplacer');
+  const dialog = h('dialog', {class:'crm-bank-loan-dialog crm-bank-loan-positioned crm-noenhance','aria-labelledby':title.id},
+    h('div',{class:'crm-card-head'},handle,title,h('button',{type:'button',onclick:()=>dialog.close()},'Fermer')),
     picker, selected, form, output, notice);
   dialog.addEventListener('close',()=>dialog.remove());
   root.append(dialog);
   dialog.showModal();
+  moveBankLoanDialog(dialog,handle);
 }
 
 async function openSim(p) {
