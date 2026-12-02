@@ -12,9 +12,10 @@ use OCP\IUserManager;
 
 /**
  * Client WhatsApp sans réponse depuis 2 heures ouvrées : une notification aux profils qui peuvent attribuer les conversations
- * (droit « Attribuer et transférer », sauf administrateurs), une seule fois par attente, pendant les heures d'ouverture.
+ * (droit « Attribuer et transférer », sauf administrateurs), une seule fois par attente commencée depuis moins de 48 h, pendant les heures d'ouverture.
  */
 final class WaWaitAlerts extends TimedJob {
+	public const RECENT = 2 * 86400;
 	public function __construct(ITimeFactory $time, private WaResponse $response, private IConfig $config, private IGroupManager $groups, private IUserManager $users) {
 		parent::__construct($time);
 		$this->setInterval(900);
@@ -42,7 +43,8 @@ final class WaWaitAlerts extends TimedJob {
 		foreach ($this->response->report($now)['waiting'] as $w) {
 			$key = (string)$w['conv_id'];
 			$keep[$key] = $w['since'];
-			if (($sent[$key] ?? 0) === $w['since']) continue;
+			// Attente ancienne (plus de 48 h) : visible dans Qualité → Délais de réponse, mais pas d'alerte (pas d'avalanche de notifications).
+			if (($sent[$key] ?? 0) === $w['since'] || $now - $w['since'] > self::RECENT) continue;
 			$owner = $w['owner'] !== '' ? ($this->users->getDisplayName($w['owner']) ?: $w['owner']) : '';
 			foreach ($recipients as $uid) {
 				ClientNotify::send($uid, 'wa_wait', 'wa_wait', $key, ['name' => $w['name'] ?: $w['phone'], 'minutes' => intdiv($w['wait'], 60), 'owner' => $owner]);
