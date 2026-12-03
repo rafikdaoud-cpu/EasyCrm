@@ -5414,6 +5414,20 @@ function anaPeriod(p, from, to) {
     year: [d(new Date(now.getFullYear(), 0, 1)), d(now)], custom: [from || d(now), to || d(now)]}[p] || [d(now), d(now)];
 }
 
+/** Infobulle qui suit la souris (ou le doigt) sur les éléments d'un graphique portant data-tip : série, catégorie et valeur. */
+function anaTips(node) {
+  const bubble = h('div', {class:'crm-ana-tip', role:'tooltip', hidden: true}), box = h('div', {class:'crm-ana-tipwrap'}, node, bubble);
+  const move = e => {
+    const t = e.target.closest?.('[data-tip]');
+    if (!t || !box.contains(t)) { bubble.hidden = true; return; }
+    const r = box.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    bubble.textContent = t.getAttribute('data-tip'); bubble.hidden = false;
+    bubble.style.left = Math.min(x + 14, Math.max(0, r.width - bubble.offsetWidth - 4)) + 'px'; bubble.style.top = Math.max(0, y - bubble.offsetHeight - 10) + 'px';
+  };
+  box.addEventListener('pointermove', move); box.addEventListener('pointerdown', move); box.addEventListener('pointerleave', () => { bubble.hidden = true; });
+  return box;
+}
+
 /** Dessin SVG d'un résultat (barres, empilées, courbe, aire, camembert, anneau, carte de chaleur), ou tableau / chiffres clés. */
 function anaChart(r, chart) {
   const S = r.series, X = r.x, unit = S[0]?.unit || '';
@@ -5436,7 +5450,7 @@ function anaChart(r, chart) {
   }
   const W = 860, H = 380, L = 64, R = 16, T = 16, B = X.length > 8 ? 96 : 44, cw = W - L - R, ch = H - T - B;
   const svg = svgEl('svg', {viewBox: `0 0 ${W} ${H}`, width: '100%', role: 'img', 'aria-label': S.map(s => s.label).join(', '), class: 'crm-ana-svg'});
-  const tip = (node, text) => { node.append(svgEl('title', {}, text)); return node; };
+  const tip = (node, text) => { node.setAttribute('data-tip', text); return node; };
   if (chart === 'pie' || chart === 'donut') {
     // Une mesure par catégorie ; avec plusieurs mesures sans axe, une part par mesure.
     const parts = X.length > 1 || S.length === 1 ? X.map((l, i) => [l, Number(S[0].data[i]) || 0]) : S.map(s => [s.label, Number(s.data[0]) || 0]);
@@ -5452,7 +5466,7 @@ function anaChart(r, chart) {
       a0 = a1;
     });
     if (chart === 'donut') svg.append(svgEl('circle', {cx, cy, r: 78, fill: 'var(--color-main-background,#fff)'}), svgEl('text', {x: cx, y: cy + 8, 'text-anchor': 'middle', class: 'crm-ana-total'}, anaFmt(total, unit)));
-    return svg;
+    return anaTips(svg);
   }
   if (chart === 'heatmap') {
     // Axe en colonnes, série en lignes, intensité de la couleur selon la valeur.
@@ -5467,7 +5481,7 @@ function anaChart(r, chart) {
       });
     });
     X.forEach((l, i) => hm.append(svgEl('text', {x: L + i * colW + colW / 2, y: T + S.length * rowH + 16, 'text-anchor': X.length > 8 ? 'end' : 'middle', transform: X.length > 8 ? `rotate(-40 ${L + i * colW + colW / 2} ${T + S.length * rowH + 16})` : null, class: 'crm-ana-axis'}, String(l).slice(0, 16))));
-    return hm;
+    return anaTips(hm);
   }
   // Barres, barres empilées, courbe, aire : axe des valeurs, graduations et légende.
   const stacked = chart === 'stacked';
@@ -5481,7 +5495,7 @@ function anaChart(r, chart) {
       const pts = s.data.map((v, i) => [L + band * i + band / 2, y(Number(v) || 0)]);
       if (chart === 'area') svg.append(svgEl('path', {d: `M${pts[0][0]},${y(0)}` + pts.map(([a, b]) => `L${a},${b}`).join('') + `L${pts[pts.length - 1][0]},${y(0)}Z`, fill: ANA_COLORS[j % 12], 'fill-opacity': 0.18}));
       svg.append(svgEl('polyline', {points: pts.map(p => p.join(',')).join(' '), fill: 'none', stroke: ANA_COLORS[j % 12], 'stroke-width': 2.5}));
-      pts.forEach(([a, b], i) => svg.append(tip(svgEl('circle', {cx: a, cy: b, r: 3.5, fill: ANA_COLORS[j % 12]}), `${s.label} · ${X[i]} : ${anaFmt(s.data[i], s.unit)}`)));
+      pts.forEach(([a, b], i) => svg.append(svgEl('circle', {cx: a, cy: b, r: 3.5, fill: ANA_COLORS[j % 12]}), tip(svgEl('circle', {cx: a, cy: b, r: 11, fill: 'transparent', class: 'crm-ana-hit'}), `${s.label} · ${X[i]} : ${anaFmt(s.data[i], s.unit)}`)));
     });
   } else {
     const inner = band * 0.8, bw = stacked ? inner : inner / S.length;
@@ -5496,7 +5510,7 @@ function anaChart(r, chart) {
     });
   }
   const legend = S.length > 1 ? h('p', {class:'crm-ana-legend-row'}, S.map((s, j) => h('span', {}, h('i', {style:'background:' + ANA_COLORS[j % 12]}), s.label))) : '';
-  return h('div', {}, svg, legend);
+  return anaTips(h('div', {}, svg, legend));
 }
 
 /** Copie autonome d'un graphique SVG (couleurs et polices écrites en dur) pour l'export PNG / PDF, hors feuille de style. */

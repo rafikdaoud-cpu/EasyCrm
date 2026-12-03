@@ -34,6 +34,11 @@ test('constructeur : mesure, axe, couleur, 9 graphiques, enregistrement',async()
   const out=d.querySelector('.crm-ana-out');
   assert.ok(out.querySelector(type==='table'?'table':type==='kpi'?'.crm-ana-kpi':'svg'),'rendu '+type);
  }
+ [...d.querySelectorAll('.crm-ana-charts button')].find(b=>b.textContent==='bar').click();
+ const bar=d.querySelector('.crm-ana-out rect[data-tip]');assert.ok(bar,'barre avec infobulle');
+ bar.dispatchEvent(new d.defaultView.MouseEvent('pointermove',{bubbles:true}));
+ const bubble=d.querySelector('.crm-ana-tip');assert.equal(bubble.hidden,false);assert.equal(bubble.textContent,'calls_n · Ali : 10','série, catégorie et valeur');
+ d.querySelector('.crm-ana-tipwrap').dispatchEvent(new d.defaultView.MouseEvent('pointerleave'));assert.equal(bubble.hidden,true);
  chip(d,'Source').click();[...d.querySelectorAll('.crm-ana-menu button')].find(b=>b.textContent==='Couleur').click();await tick();
  assert.equal(t.calls.at(-1)[1].body.series,'source');
  chip(d,'Appels entrants reçus').click();await tick();
