@@ -17,13 +17,16 @@ class BankLoan {
 		['id' => 'cnep', 'name' => 'CNEP', 'rate' => 8, 'ttc' => 1, 'debt' => 30, 'minSalary' => 40000, 'minMonths' => 12, 'maxMonths' => 60, 'insurance' => 0.023, 'minAge' => 19, 'maxAge' => 75,
 			'maxAmount' => 4000000, 'minDown' => 30,
 			'other' => 'Crédit « Achat d’un véhicule neuf » : véhicule produit ou assemblé en Algérie, prix jusqu’à 4 000 000 DA, 70 % du prix financé (30 % d’apport). Taux de 7 % pour les épargnants CNEP (LEP / LEL). Âge de 19 à 70 ans à la demande, 75 ans au plus à la dernière échéance. Résident en Algérie.'],
+		// Al Salam Bank : simulateur « Motos » public (12/2026) : marge 9,5 % + TVA 19 %, sans apport, 12 à 60 mois, différé de 2 mois, mensualité en début de mois, endettement 30 %.
+		['id' => 'alsalam', 'name' => 'Al Salam Bank', 'rate' => 9.5, 'ttc' => 1.19, 'debt' => 30, 'minSalary' => 0, 'minMonths' => 12, 'maxMonths' => 60, 'minAge' => 19, 'maxAge' => 75, 'grace' => 2, 'advance' => 1,
+			'other' => 'Financement Mourabaha de motos (simulateur Al Salam : partenaire VMS), sans apport. Marge 9,5 % HT + TVA 19 %, différé de 2 mois. Âge de 19 à 75 ans à la dernière échéance. Domiciliation du salaire chez Al Salam ou prélèvement CCP / bancaire.'],
 	];
 	/** champ => [minimum, maximum] */
 	private const NUM = ['rate' => [0, 100], 'ttc' => [0.5, 3], 'debt' => [1, 100], 'minSalary' => [0, 10000000], 'minMonths' => [1, 60], 'maxMonths' => [1, 60],
 		'fees' => [0, 10000000], 'filePercent' => [0, 100], 'fileMin' => [0, 10000000], 'fileMax' => [0, 10000000], 'guarantee' => [0, 100],
 		'insurance' => [0, 10], 'accountYearly' => [0, 10000000],
 		'minAge' => [18, 99], 'maxAge' => [18, 99], 'minAmount' => [0, 1000000000], 'maxAmount' => [0, 1000000000], 'maxSalary' => [0, 10000000],
-		'minDown' => [0, 99], 'seniority' => [0, 600]];
+		'minDown' => [0, 99], 'seniority' => [0, 600], 'grace' => [0, 24], 'advance' => [0, 1]];
 	/** Valeur d'un champ absent (anciennes listes enregistrées). */
 	private const DEFAULT = ['ttc' => 1, 'minAge' => 19, 'maxAge' => 70];
 	private static function cfg(): IConfig { return \OCP\Server::get(IConfig::class); }
@@ -37,7 +40,7 @@ class BankLoan {
 	private static function clean(array $b): array {
 		$out = ['id' => (string)($b['id'] ?? ''), 'name' => (string)($b['name'] ?? '')];
 		foreach (self::NUM as $k => [$lo, $hi]) { $out[$k] = (float)($b[$k] ?? self::DEFAULT[$k] ?? 0); }
-		foreach (['minMonths', 'maxMonths', 'minAge', 'maxAge', 'seniority'] as $k) { $out[$k] = (int)$out[$k]; }
+		foreach (['minMonths', 'maxMonths', 'minAge', 'maxAge', 'seniority', 'grace', 'advance'] as $k) { $out[$k] = (int)$out[$k]; }
 		$out['other'] = (string)($b['other'] ?? '');
 		return $out;
 	}
@@ -47,6 +50,8 @@ class BankLoan {
 		if ($price <= 0 || $months < $b['minMonths'] || $months > $b['maxMonths'] || $price < ($b['minAmount'] ?? 0) || (!empty($b['maxAmount']) && $price > $b['maxAmount'])) { return null; }
 		$rate = $b['rate'] * $b['ttc'] / 1200;
 		$credit = $price / ($rate > 0 ? -expm1(-$months * log1p($rate)) / $rate : $months);
+		// Différé : la marge des mois de différé s'ajoute au montant ; mensualité en début de mois : ÷ (1 + taux) (formule Al Salam).
+		$credit *= (1 + $rate * ($b['grace'] ?? 0)) / (!empty($b['advance']) ? 1 + $rate : 1);
 		return round($credit + $price * $b['insurance'] / 100 + $b['accountYearly'] / 12, 2);
 	}
 

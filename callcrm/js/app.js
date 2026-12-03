@@ -1766,6 +1766,8 @@ const BANK_LOAN_BANKS = [
   {id:'bdl', name:'BDL', rate:8.5, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:36},
   {id:'bea', name:'BEA', rate:7.5, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:60},
   {id:'bna', name:'BNA', rate:8.25, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:36, fees:4760},
+  {id:'cnep', name:'CNEP', rate:8, ttc:1, debt:30, minSalary:40000, minMonths:12, maxMonths:60, insurance:0.023, minAge:19, maxAge:75, maxAmount:4000000, minDown:30},
+  {id:'alsalam', name:'Al Salam Bank', rate:9.5, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:60, minAge:19, maxAge:75, grace:2, advance:1},
 ];
 
 // Autres frais de la banque choisie : frais fixes, dossier en % (min / max), garantie, assurance, tenue de compte.
@@ -1783,12 +1785,14 @@ function bankLoanEstimate({price, down, age, income, coIncome, debts, rate, mont
   const debt = bank ? bank.debt / 100 : 0.3;
   const revenue = income + coIncome;
   const monthlyRate = rate * (bank ? bank.ttc : 1) / 1200;
-  const principal = productPayment === null ? price - down : productPayment * bankLoanFactor(monthlyRate, months);
-  const payment = productPayment ?? principal / bankLoanFactor(monthlyRate, months);
+  // Différé (marge des mois de différé ajoutée au montant) et mensualité payée en début de mois (ex. Al Salam) : mensualité = montant × adj / facteur.
+  const adj = bank ? (1 + monthlyRate * (bank.grace || 0)) / (bank.advance ? 1 + monthlyRate : 1) : 1;
+  const principal = productPayment === null ? price - down : productPayment * bankLoanFactor(monthlyRate, months) / adj;
+  const payment = productPayment ?? principal * adj / bankLoanFactor(monthlyRate, months);
   const maxPayment = Math.max(0, revenue * debt - debts);
   const minAge = bank?.minAge || 19, maxAge = bank?.maxAge || 70;
   const maxTerm = Math.max(0, Math.min(bank ? bank.maxMonths : 60, (maxAge - age) * 12));
-  const maxPrincipal = maxPayment * bankLoanFactor(bank ? monthlyRate : monthlyRate * 1.19, months);
+  const maxPrincipal = maxPayment * bankLoanFactor(bank ? monthlyRate : monthlyRate * 1.19, months) / adj;
   const extra = bankLoanCosts(bank, principal);
   const ratio = (payment + extra.monthly + debts) / revenue;
   const reasons = [];
@@ -1819,6 +1823,8 @@ function bankLoanConditions(b) {
   if (b.maxSalary) items.push('Salaire maximum : ' + da(b.maxSalary));
   if (b.minDown) items.push('Apport minimum : ' + pct(b.minDown) + ' du prix');
   if (b.seniority) items.push('Ancienneté dans l’emploi : ' + b.seniority + ' mois minimum');
+  if (b.grace) items.push('Différé : ' + b.grace + ' mois (marge du différé ajoutée au financement)');
+  if (b.advance) items.push('Mensualité payée en début de mois');
   if (b.fees) items.push('Frais fixes : ' + da(b.fees));
   if (b.filePercent) items.push('Frais de dossier : ' + pct(b.filePercent) + ' du montant' + (b.fileMin ? ', minimum ' + da(b.fileMin) : '') + (b.fileMax ? ', maximum ' + da(b.fileMax) : ''));
   if (b.guarantee) items.push('Garantie : ' + pct(b.guarantee) + ' du montant');
@@ -2122,7 +2128,7 @@ const BANK_LOAN_FIELDS = [['rate','Taux HT (%)','0.01'],['ttc','Multiplicateur T
   ['guarantee','Garantie (% du montant)','0.001'],['insurance','Assurance (% du capital / mois)','0.0001'],['accountYearly','Tenue de compte (DA / an)','1'],
   ['minAge','Âge minimum (ans)','1'],['maxAge','Âge max. à la dernière échéance (ans)','1'],['minAmount','Montant financé minimum (DA)','1'],
   ['maxAmount','Montant financé maximum (DA, 0 = sans)','1'],['maxSalary','Salaire maximum (DA, 0 = sans)','1'],['minDown','Apport minimum (% du prix)','0.01'],
-  ['seniority','Ancienneté minimum dans l’emploi (mois)','1']];
+  ['seniority','Ancienneté minimum dans l’emploi (mois)','1'],['grace','Différé (mois, marge ajoutée au montant)','1'],['advance','Mensualité en début de mois (1 = oui, 0 = non)','1']];
 // Transcription des appels : service Whisper (serveur de bureau) relié par un jeton secret, montré une seule fois.
 function transcribeCard() {
   const box = h('div', {class:'card'}, h('h3', {}, 'Transcription des appels'), h('div', {class:'skel'}));
