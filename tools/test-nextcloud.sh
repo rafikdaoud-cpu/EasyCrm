@@ -31,6 +31,7 @@ node tests/callcrm-calls-ui.cjs
 node tests/callcrm-whatsapp-ui.cjs
 node tests/callcrm-missed-ui.cjs
 node tests/callcrm-neglected-ui.cjs
+node --test tests/callcrm-analytics-ui.cjs
 "$PHP_BIN" tests/client-activity.php callcrm
 "$PHP_BIN" tests/sms.php
 "$PHP_BIN" tests/sms-bulk.php
@@ -50,6 +51,7 @@ node tests/callcrm-chat-ui.cjs
 node tests/simulator-history-ui.cjs
 "$PHP_BIN" callcrm/tests/simulator.php
 "$PHP_BIN" tests/bank-loan.php
+"$PHP_BIN" tests/analytics.php
 "$PHP_BIN" tests/documents.php callcrm
 "$PHP_BIN" tests/documents.php nextcloud
 "$PHP_BIN" tests/collect.php

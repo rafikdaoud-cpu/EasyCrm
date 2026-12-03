@@ -943,7 +943,7 @@ function nav() {
       h('span', {}, h('strong', {}, who), h('small', {class:'muted'}, role))),
     h('div', {class:'crm-credit muted'}, 'By Rafik DAOUD'));
 }
-function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
+function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='analyses'){analysesPage();return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
 /** Onglets des états de dossiers (au-dessus de la liste). */
 function dossierTabs() {
   const states = TABS.slice(); if (me.can.all) states.push(['tous','Tous']);
@@ -2771,7 +2771,7 @@ async function stats() {
   const tablist = h('div', {class:'stats-tabs', role:'tablist', 'aria-label':'Sections des statistiques', onkeydown:e => {
     if (!['ArrowLeft','ArrowRight'].includes(e.key)) return; const i = tabs.findIndex(([k]) => k === current), n = tabs.length;
     const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n][0]; pick(next); tabButtons[tabs.findIndex(([k]) => k === next)].focus(); }}, tabButtons);
-  show(h('div', {class:'stats-head'}, h('h2', {}, me.can.all ? 'Statistiques' : 'Mes statistiques'), upd),
+  show(h('div', {class:'stats-head'}, h('h2', {}, me.can.all ? 'Statistiques' : 'Mes statistiques'), upd, me.can.analytics ? h('button', {type:'button', class:'primary', onclick: () => go('analyses')}, '📊 Mes analyses') : ''),
     h('div', {class:'card stats-filters bar'}, me.can.all ? [usr.el, grp.el] : '', cat.el, res, h('label', {}, 'Du ', from), h('label', {}, 'Au ', to), presets, rbtn, me.can.export ? h('button', {onclick: xl, title: me.can.export_phone ? '' : 'Export sans numéros de téléphone'}, '⬇ Excel' + (me.can.export_phone ? '' : ' (sans téléphone)')) : ''),
     tablist, ...tabs.map(([k]) => panels[k]));
   pick(current);
@@ -5396,6 +5396,223 @@ async function qualitySurveyTab(){
  from.addEventListener('change',load);to.addEventListener('change',load);
  load();
 }
+/* ---- Statistiques → Mes analyses : graphiques construits par glisser-déposer (droit « analytics », Call CRM 0.60.0) ---- */
+const ANA_COLORS = ['#2563eb', '#16a34a', '#f97316', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777', '#4f46e5', '#65a30d', '#0d9488', '#78716c'];
+const svgEl = (t, a = {}, ...c) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const [k, v] of Object.entries(a)) if (v !== null && v !== undefined) e.setAttribute(k, v); for (const x of c.flat()) e.append(x instanceof Node ? x : document.createTextNode(x ?? '')); return e; };
+const anaFmt = (v, unit) => v == null ? '—' : Number(v).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + (unit === '%' ? ' %' : unit === 'min' ? ' min' : unit === '/100' ? ' / 100' : '');
+/** Période → dates (AAAA-MM-JJ, heure locale). */
+function anaPeriod(p, from, to) {
+  const d = x => new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10), now = new Date(), day = n => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n);
+  return {today: [d(now), d(now)], '7': [d(day(6)), d(now)], '30': [d(day(29)), d(now)], '90': [d(day(89)), d(now)],
+    month: [d(new Date(now.getFullYear(), now.getMonth(), 1)), d(now)], lastmonth: [d(new Date(now.getFullYear(), now.getMonth() - 1, 1)), d(new Date(now.getFullYear(), now.getMonth(), 0))],
+    year: [d(new Date(now.getFullYear(), 0, 1)), d(now)], custom: [from || d(now), to || d(now)]}[p] || [d(now), d(now)];
+}
+
+/** Dessin SVG d'un résultat (barres, empilées, courbe, aire, camembert, anneau, carte de chaleur), ou tableau / chiffres clés. */
+function anaChart(r, chart) {
+  const S = r.series, X = r.x, unit = S[0]?.unit || '';
+  if (!S.length || (!X.length && chart !== 'kpi')) return h('p', {class:'muted'}, 'Aucune donnée pour ces critères.');
+  if (chart === 'kpi') return h('div', {class:'crm-ana-kpis'}, r.totals.map((t, i) => h('div', {class:'crm-ana-kpi', style:'border-top:4px solid ' + ANA_COLORS[i % 12]}, h('span', {}, t.label), h('strong', {}, anaFmt(t.value, t.unit)))));
+  if (chart === 'table') {
+    let sort = {k: -1, d: 'asc'};
+    const wrap = h('div', {class:'crm-table-wrap'});
+    const paint = () => {
+      const idx = X.map((_, i) => i);
+      if (sort.k >= 0) idx.sort((a, b) => ((S[sort.k].data[a] ?? -Infinity) - (S[sort.k].data[b] ?? -Infinity)) * (sort.d === 'asc' ? 1 : -1));
+      else if (sort.d === 'desc') idx.reverse();
+      const change = k => { const key = Number(k); sort = {k: key, d: sort.k === key && sort.d === 'asc' ? 'desc' : 'asc'}; paint(); };
+      wrap.replaceChildren(h('table', {class:'crm-table'},
+        h('thead', {}, h('tr', {}, sortableHeading(r.xLabel || 'Catégorie', '-1', String(sort.k), sort.d, change), S.map((s, i) => sortableHeading(s.label, String(i), String(sort.k), sort.d, change)))),
+        h('tbody', {}, idx.map(i => h('tr', {}, h('th', {scope:'row'}, X[i]), S.map(s => h('td', {class:'crm-num'}, anaFmt(s.data[i], s.unit))))))));
+    };
+    paint();
+    return wrap;
+  }
+  const W = 860, H = 380, L = 64, R = 16, T = 16, B = X.length > 8 ? 96 : 44, cw = W - L - R, ch = H - T - B;
+  const svg = svgEl('svg', {viewBox: `0 0 ${W} ${H}`, width: '100%', role: 'img', 'aria-label': S.map(s => s.label).join(', '), class: 'crm-ana-svg'});
+  const tip = (node, text) => { node.append(svgEl('title', {}, text)); return node; };
+  if (chart === 'pie' || chart === 'donut') {
+    // Une mesure par catégorie ; avec plusieurs mesures sans axe, une part par mesure.
+    const parts = X.length > 1 || S.length === 1 ? X.map((l, i) => [l, Number(S[0].data[i]) || 0]) : S.map(s => [s.label, Number(s.data[0]) || 0]);
+    const total = parts.reduce((a, [, v]) => a + Math.max(0, v), 0) || 1, cx = 230, cy = H / 2, rad = 150;
+    let a0 = -Math.PI / 2;
+    parts.forEach(([label, v], i) => {
+      const a1 = a0 + 2 * Math.PI * Math.max(0, v) / total, big = a1 - a0 > Math.PI ? 1 : 0;
+      const p = (a, r) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+      const [x0, y0] = p(a0, rad), [x1, y1] = p(a1, rad);
+      const d = parts.length === 1 ? `M${cx - rad},${cy}a${rad},${rad} 0 1,0 ${2 * rad},0a${rad},${rad} 0 1,0 ${-2 * rad},0` : `M${cx},${cy}L${x0},${y0}A${rad},${rad} 0 ${big},1 ${x1},${y1}Z`;
+      svg.append(tip(svgEl('path', {d, fill: ANA_COLORS[i % 12], stroke: 'var(--color-main-background,#fff)', 'stroke-width': 2}), `${label} : ${anaFmt(v, unit)} (${Math.round(100 * v / total)} %)`));
+      if (i < 14) svg.append(svgEl('rect', {x: 430, y: 24 + i * 24, width: 14, height: 14, fill: ANA_COLORS[i % 12]}), svgEl('text', {x: 452, y: 36 + i * 24, class: 'crm-ana-legend'}, `${label} · ${anaFmt(v, unit)} (${Math.round(100 * v / total)} %)`));
+      a0 = a1;
+    });
+    if (chart === 'donut') svg.append(svgEl('circle', {cx, cy, r: 78, fill: 'var(--color-main-background,#fff)'}), svgEl('text', {x: cx, y: cy + 8, 'text-anchor': 'middle', class: 'crm-ana-total'}, anaFmt(total, unit)));
+    return svg;
+  }
+  if (chart === 'heatmap') {
+    // Axe en colonnes, série en lignes, intensité de la couleur selon la valeur.
+    const max = Math.max(1, ...S.flatMap(s => s.data.map(v => Number(v) || 0))), rowH = Math.min(40, ch / Math.max(1, S.length)), colW = cw / X.length;
+    const hm = svgEl('svg', {viewBox: `0 0 ${W} ${T + S.length * rowH + B}`, width: '100%', role: 'img', 'aria-label': 'Carte de chaleur', class: 'crm-ana-svg'});
+    S.forEach((s, j) => {
+      hm.append(svgEl('text', {x: L - 6, y: T + j * rowH + rowH / 2 + 4, 'text-anchor': 'end', class: 'crm-ana-axis'}, s.label.slice(0, 12)));
+      s.data.forEach((v, i) => {
+        const k = (Number(v) || 0) / max;
+        hm.append(tip(svgEl('rect', {x: L + i * colW + 1, y: T + j * rowH + 1, width: Math.max(1, colW - 2), height: rowH - 2, rx: 3, fill: `rgba(37,99,235,${0.06 + 0.94 * k})`}), `${s.label} · ${X[i]} : ${anaFmt(v, s.unit)}`));
+        if (colW > 34 && v) hm.append(svgEl('text', {x: L + i * colW + colW / 2, y: T + j * rowH + rowH / 2 + 4, 'text-anchor': 'middle', class: 'crm-ana-cell', fill: k > 0.55 ? '#fff' : 'currentColor'}, anaFmt(v, '')));
+      });
+    });
+    X.forEach((l, i) => hm.append(svgEl('text', {x: L + i * colW + colW / 2, y: T + S.length * rowH + 16, 'text-anchor': X.length > 8 ? 'end' : 'middle', transform: X.length > 8 ? `rotate(-40 ${L + i * colW + colW / 2} ${T + S.length * rowH + 16})` : null, class: 'crm-ana-axis'}, String(l).slice(0, 16))));
+    return hm;
+  }
+  // Barres, barres empilées, courbe, aire : axe des valeurs, graduations et légende.
+  const stacked = chart === 'stacked';
+  const tops = X.map((_, i) => stacked ? S.reduce((a, s) => a + Math.max(0, Number(s.data[i]) || 0), 0) : Math.max(0, ...S.map(s => Number(s.data[i]) || 0)));
+  const max = Math.max(1, ...tops), step = Math.pow(10, Math.floor(Math.log10(max))), top = Math.ceil(max / step) * step, y = v => T + ch - ch * v / top;
+  for (let k = 0; k <= 4; k++) { const v = top * k / 4; svg.append(svgEl('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'crm-ana-grid'}), svgEl('text', {x: L - 6, y: y(v) + 4, 'text-anchor': 'end', class: 'crm-ana-axis'}, anaFmt(v, ''))); }
+  const band = cw / X.length;
+  X.forEach((l, i) => { const cx = L + band * i + band / 2; if (X.length <= 40 || i % Math.ceil(X.length / 40) === 0) svg.append(svgEl('text', {x: cx, y: T + ch + 16, 'text-anchor': X.length > 8 ? 'end' : 'middle', transform: X.length > 8 ? `rotate(-40 ${cx} ${T + ch + 16})` : null, class: 'crm-ana-axis'}, String(l).slice(0, 18))); });
+  if (chart === 'line' || chart === 'area') {
+    S.forEach((s, j) => {
+      const pts = s.data.map((v, i) => [L + band * i + band / 2, y(Number(v) || 0)]);
+      if (chart === 'area') svg.append(svgEl('path', {d: `M${pts[0][0]},${y(0)}` + pts.map(([a, b]) => `L${a},${b}`).join('') + `L${pts[pts.length - 1][0]},${y(0)}Z`, fill: ANA_COLORS[j % 12], 'fill-opacity': 0.18}));
+      svg.append(svgEl('polyline', {points: pts.map(p => p.join(',')).join(' '), fill: 'none', stroke: ANA_COLORS[j % 12], 'stroke-width': 2.5}));
+      pts.forEach(([a, b], i) => svg.append(tip(svgEl('circle', {cx: a, cy: b, r: 3.5, fill: ANA_COLORS[j % 12]}), `${s.label} · ${X[i]} : ${anaFmt(s.data[i], s.unit)}`)));
+    });
+  } else {
+    const inner = band * 0.8, bw = stacked ? inner : inner / S.length;
+    X.forEach((_, i) => {
+      let base = 0;
+      S.forEach((s, j) => {
+        const v = Math.max(0, Number(s.data[i]) || 0), x0 = L + band * i + band * 0.1 + (stacked ? 0 : j * bw);
+        const y1 = y(base + v), hgt = y(base) - y1;
+        svg.append(tip(svgEl('rect', {x: x0, y: y1, width: Math.max(1, bw - 1), height: Math.max(0, hgt), rx: 2, fill: ANA_COLORS[j % 12]}), `${s.label} · ${X[i]} : ${anaFmt(s.data[i], s.unit)}`));
+        if (stacked) base += v;
+      });
+    });
+  }
+  const legend = S.length > 1 ? h('p', {class:'crm-ana-legend-row'}, S.map((s, j) => h('span', {}, h('i', {style:'background:' + ANA_COLORS[j % 12]}), s.label))) : '';
+  return h('div', {}, svg, legend);
+}
+
+async function analysesPage() {
+  if (!me.can.analytics) { show(h('p', {class:'err'}, 'Accès refusé.')); return; }
+  show(h('h2', {}, 'Mes analyses'), skel());
+  let cat;
+  try { cat = await api('/analytics'); } catch (e) { show(h('h2', {}, 'Mes analyses'), h('p', {class:'err'}, e.message)); return; }
+  const M = Object.fromEntries(cat.measures.map(m => [m.key, m])), D = Object.fromEntries(cat.dims.map(d => [d.key, d])), DS = Object.fromEntries(cat.datasets.map(d => [d.key, d]));
+  const state = {measures: [], x: '', series: '', filters: {}, chart: 'bar', period: 'month', from: '', to: ''};
+  let saved = cat.saved || [], current = null, last = null, timer = 0;
+  const msg = h('p', {class:'muted', role:'status', 'aria-live':'polite'}), out = h('div', {class:'crm-ana-out'}), totals = h('div', {class:'crm-ana-totals'});
+  const dataset = () => state.measures.length ? M[state.measures[0]].dataset : '';
+  const allowedDim = k => !dataset() || DS[dataset()].dims.includes(k);
+  const run = () => { clearTimeout(timer); timer = setTimeout(calc, 150); };
+  const calc = async () => {
+    paint();
+    if (!state.measures.length) { out.replaceChildren(h('p', {class:'muted'}, 'Glissez une mesure dans « Valeurs », puis une dimension dans « Axe ».')); totals.replaceChildren(); msg.textContent = ''; return; }
+    const [from, to] = anaPeriod(state.period, state.from, state.to);
+    msg.textContent = 'Calcul…';
+    try {
+      const r = await api('/analytics/query', {method: 'POST', body: {measures: state.measures, x: state.x, series: state.series, from, to, filters: state.filters}});
+      r.xLabel = state.x ? D[state.x].label : '';
+      last = r;
+      out.replaceChildren(anaChart(r, state.chart));
+      totals.replaceChildren(...r.totals.map(t => h('span', {}, t.label + ' : ', h('strong', {}, anaFmt(t.value, t.unit)))));
+      msg.textContent = `Du ${from.split('-').reverse().join('/')} au ${to.split('-').reverse().join('/')} · ${r.rows.toLocaleString('fr-FR')} ligne(s) analysée(s)` + (r.truncated ? ' · les 60 premières catégories sont affichées' : '');
+    } catch (e) { out.replaceChildren(h('p', {class:'err'}, e.message)); msg.textContent = ''; }
+  };
+  // Dépôt d'un champ dans une zone (glisser-déposer ou clic).
+  const put = (zone, kind, key) => {
+    if (zone === 'measures') {
+      if (kind !== 'measure') return;
+      if (dataset() && M[key].dataset !== dataset()) { state.measures = []; state.x = state.x && DS[M[key].dataset].dims.includes(state.x) ? state.x : ''; state.series = ''; state.filters = {}; }
+      if (!state.measures.includes(key) && state.measures.length < 6) state.measures.push(key);
+      if (state.series && state.measures.length > 1) state.series = '';
+    } else {
+      if (kind !== 'dim' || !allowedDim(key)) return;
+      if (zone === 'x') { state.x = key; if (state.series === key) state.series = ''; }
+      if (zone === 'series') { if (state.x === key) return; state.series = key; state.measures = state.measures.slice(0, 1); }
+      if (zone === 'filters' && !state.filters[key]) { state.filters[key] = []; openFilter(key); }
+    }
+    run();
+  };
+  const chip = (kind, key, label, extra = '') => {
+    const c = h('button', {type:'button', class:'crm-ana-chip crm-ana-' + kind + extra, draggable:'true', 'data-key':key}, label);
+    c.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', kind + ':' + key); e.dataTransfer.effectAllowed = 'copy'; });
+    c.addEventListener('click', () => {
+      if (kind === 'measure') { put('measures', kind, key); return; }
+      if (!allowedDim(key)) return;
+      const menu = h('span', {class:'crm-ana-menu', role:'group', 'aria-label':'Ajouter ' + label},
+        [['x', 'Axe'], ['series', 'Couleur'], ['filters', 'Filtre']].map(([z, t]) => h('button', {type:'button', onclick: e => { e.stopPropagation(); menu.remove(); put(z, kind, key); }}, t)));
+      document.querySelectorAll('.crm-ana-menu').forEach(m => m.remove());
+      c.after(menu); menu.querySelector('button').focus();
+    });
+    return c;
+  };
+  const zone = (key, title, hint) => {
+    const z = h('div', {class:'crm-ana-zone', 'data-zone':key}, h('strong', {}, title), h('div', {class:'crm-ana-drop'}), h('small', {class:'muted'}, hint));
+    z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('is-over'); });
+    z.addEventListener('dragleave', () => z.classList.remove('is-over'));
+    z.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('is-over'); const [kind, k] = (e.dataTransfer.getData('text/plain') || '').split(':'); if (kind && k) put(key, kind, k); });
+    return z;
+  };
+  const zones = {measures: zone('measures', 'Valeurs', 'Mesures d’une même source, 6 au plus'), x: zone('x', 'Axe / catégories', 'Une dimension (vide = total)'),
+    series: zone('series', 'Couleur / série', 'Une dimension, avec une seule valeur'), filters: zone('filters', 'Filtres', 'Dimensions : choisissez les valeurs à garder')};
+  const tag = (label, remove, extra) => h('span', {class:'crm-ana-tag'}, label, extra || '', h('button', {type:'button', 'aria-label':'Retirer ' + label, onclick: () => { remove(); run(); }}, '×'));
+  async function openFilter(dim) {
+    const [from, to] = anaPeriod(state.period, state.from, state.to);
+    const box = h('div', {class:'crm-ana-filter'}, h('p', {class:'muted'}, 'Chargement des valeurs…'));
+    filterBox.replaceChildren(box);
+    try {
+      const r = await api('/analytics/values?' + new URLSearchParams({dataset: dataset() || cat.datasets.find(d => d.dims.includes(dim)).key, dim, from, to}));
+      const picks = r.values.map(v => { const i = h('input', {type:'checkbox', value: v.value}); i.checked = (state.filters[dim] || []).includes(v.value); return h('label', {class:'crm-ana-pick'}, i, ' ' + v.label); });
+      box.replaceChildren(h('strong', {}, 'Filtre · ' + D[dim].label), h('div', {class:'crm-ana-picks'}, picks),
+        h('div', {class:'bar'}, h('button', {type:'button', class:'primary', onclick: () => { state.filters[dim] = picks.map(p => p.querySelector('input')).filter(i => i.checked).map(i => i.value); filterBox.replaceChildren(); run(); }}, 'Appliquer'),
+          h('button', {type:'button', onclick: () => { filterBox.replaceChildren(); paint(); }}, 'Fermer')));
+    } catch (e) { box.replaceChildren(h('p', {class:'err'}, e.message)); }
+  }
+  const filterBox = h('div');
+  const fields = h('div', {class:'crm-ana-fields'});
+  const chartBar = h('div', {class:'crm-ana-charts', role:'radiogroup', 'aria-label':'Type de graphique'});
+  const period = h('select', {'aria-label':'Période', onchange: () => { state.period = period.value; custom.hidden = state.period !== 'custom'; run(); }},
+    [['today', 'Aujourd’hui'], ['7', '7 derniers jours'], ['30', '30 derniers jours'], ['month', 'Ce mois-ci'], ['lastmonth', 'Mois dernier'], ['90', '90 derniers jours'], ['year', 'Cette année'], ['custom', 'Dates au choix']].map(([v, t]) => h('option', {value: v}, t)));
+  const from = h('input', {type:'date', 'aria-label':'Du', onchange: () => { state.from = from.value; run(); }}), to = h('input', {type:'date', 'aria-label':'Au', onchange: () => { state.to = to.value; run(); }});
+  const custom = h('span', {hidden: true}, ' du ', from, ' au ', to);
+  const name = h('input', {type:'text', maxlength: 80, placeholder:'Nom de l’analyse', 'aria-label':'Nom de l’analyse'});
+  const savedBox = h('div', {class:'crm-ana-saved'});
+  const paint = () => {
+    const ds = dataset();
+    fields.replaceChildren(
+      h('details', {open: true}, h('summary', {}, 'Mesures'), cat.datasets.map(d => h('div', {class:'crm-ana-group'}, h('small', {class:'muted'}, d.label),
+        h('div', {}, cat.measures.filter(m => m.dataset === d.key).map(m => chip('measure', m.key, m.label, ds && ds !== d.key ? ' is-other' : '')))))),
+      h('details', {open: true}, h('summary', {}, 'Dimensions'), h('div', {}, cat.dims.map(d => chip('dim', d.key, d.label, allowedDim(d.key) ? '' : ' is-off')))));
+    zones.measures.querySelector('.crm-ana-drop').replaceChildren(...state.measures.map(k => tag(M[k].label, () => { state.measures = state.measures.filter(x => x !== k); if (!state.measures.length) state.filters = {}; })));
+    zones.x.querySelector('.crm-ana-drop').replaceChildren(state.x ? tag(D[state.x].label, () => { state.x = ''; }) : '');
+    zones.series.querySelector('.crm-ana-drop').replaceChildren(state.series ? tag(D[state.series].label, () => { state.series = ''; }) : '');
+    zones.filters.querySelector('.crm-ana-drop').replaceChildren(...Object.keys(state.filters).map(k => tag(D[k].label + (state.filters[k].length ? ' (' + state.filters[k].length + ')' : ' (tout)'), () => { delete state.filters[k]; },
+      h('button', {type:'button', class:'crm-ana-edit', 'aria-label':'Choisir les valeurs ' + D[k].label, onclick: () => openFilter(k)}, '✎'))));
+    chartBar.replaceChildren(...cat.charts.map(c => h('button', {type:'button', role:'radio', 'aria-checked': String(state.chart === c.key), class: state.chart === c.key ? 'primary' : '', onclick: () => { state.chart = c.key; last ? (out.replaceChildren(anaChart(last, state.chart)), paint()) : run(); }}, c.label)));
+    period.value = state.period; custom.hidden = state.period !== 'custom';
+    savedBox.replaceChildren(saved.length ? h('ul', {class:'crm-ana-list'}, saved.map(a => h('li', {},
+      h('button', {type:'button', class: current === a.id ? 'primary' : '', onclick: () => { Object.assign(state, {filters: {}, series: '', x: ''}, a.config); state.from = a.config.from || ''; state.to = a.config.to || ''; from.value = state.from; to.value = state.to; current = a.id; name.value = a.name; run(); }}, a.name),
+      h('button', {type:'button', 'aria-label':'Supprimer ' + a.name, title:'Supprimer', onclick: async () => { if (!confirm('Supprimer l’analyse « ' + a.name + ' » ?')) return; await api('/analytics/saved/' + a.id, {method: 'DELETE'}); saved = saved.filter(x => x.id !== a.id); if (current === a.id) current = null; paint(); }}, '🗑')))) : h('p', {class:'muted'}, 'Aucune analyse enregistrée.'));
+  };
+  const save = async () => {
+    try {
+      const r = await api('/analytics/saved', {method: 'POST', body: {id: current || '', name: name.value, config: state}});
+      saved = [r.analysis, ...saved.filter(a => a.id !== r.analysis.id)]; current = r.analysis.id; msg.textContent = '✔ Analyse « ' + r.analysis.name + ' » enregistrée.'; paint();
+    } catch (e) { msg.textContent = e.message; }
+  };
+  const reset = () => { Object.assign(state, {measures: [], x: '', series: '', filters: {}, chart: 'bar'}); current = null; last = null; name.value = ''; filterBox.replaceChildren(); run(); };
+  show(h('div', {class:'bar'}, h('h2', {style:'margin:0;flex:1'}, 'Mes analyses'), h('button', {type:'button', onclick: () => go('stats')}, '← Statistiques')),
+    h('div', {class:'crm-ana'},
+      h('aside', {class:'card crm-ana-side'}, h('p', {class:'muted'}, 'Glissez un champ dans une zone, ou cliquez dessus.'), fields, h('h3', {}, 'Mes analyses enregistrées'), savedBox),
+      h('section', {class:'crm-ana-main'},
+        h('div', {class:'card'}, h('div', {class:'crm-ana-zones'}, Object.values(zones)), filterBox,
+          h('div', {class:'bar'}, h('label', {}, 'Période ', period), custom), chartBar,
+          h('div', {class:'bar'}, name, h('button', {type:'button', class:'primary', onclick: save}, current ? 'Enregistrer les modifications' : 'Enregistrer'), h('button', {type:'button', onclick: reset}, 'Nouvelle analyse'))),
+        h('div', {class:'card'}, msg, totals, out))));
+  calc();
+}
+
 /** Rapport d'activité : période au choix (du … au …), analyse et graphiques ; impression / PDF ; réglages de l'envoi automatique (heure, destinataires : droit report_settings). */
 async function reportPage(){
  const today=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);

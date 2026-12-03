@@ -703,6 +703,10 @@ Le montant à 60 mois est en gras dans le catalogue, les produits ajoutés à la
 
 Le droit « Archiver et réactiver des fiches » apparaît dans Administration → Droits des profils. Il commande les archives et les actions sur une fiche ou une sélection. Le serveur vérifie le droit et conserve le périmètre de chaque utilisateur. Par défaut, les administrateurs et superviseurs le conservent et les profils personnalisés héritent du modèle. Les administrateurs gardent ce droit. La suite Nextcloud nécessite PHP, absent du workspace.
 
+## Call CRM 0.60.0 · Statistiques → Mes analyses
+
+Droit `analytics` (admin, superviseur ; profils créés : héritage de leur modèle). `Service/Analytics` : liste fermée de sources (`DATASETS` : calls, phone, inbound, dossiers, whatsapp, sms, quality), dimensions (`DIMS`) et mesures (`MEASURES` : count avec indicateur `f`, sum, avg, distinct, ratio en %), aucune requête libre ; mesures d'un graphique = une seule source ; période ≤ 1 an, 300 000 lignes au plus, 60 catégories hors temps, 12 séries ; périmètre `TeamScope` (superviseur limité à ses équipes). Analyses enregistrées par utilisateur (valeur utilisateur `callcrm/analyses`, 50 au plus). Interface `analysesPage()` (app.js) : glisser-déposer HTML5 + clic (menu Axe / Couleur / Filtre, utilisable au doigt et au clavier), 9 graphiques dessinés en SVG sans bibliothèque. Tests : `tests/analytics.php`, `tests/callcrm-analytics-ui.cjs`. Étapes suivantes proposées : tableau de bord à disposer, partage, export PNG / Excel / PDF, portage gestion.
+
 ## Call CRM 0.58.99 · Taux de contact corrigé
 
 Contact = client joint : toutes les réponses sauf « Ne répond pas » (`injoignable`), « À rappeler (occupé) » (`rappel`) et « Faux numéro » (`faux_numero`) — constante JS `NOT_REACHED` (Statistiques) et `DailyReport::figures`. Avant, tout statut avec date de rappel était exclu, donc « Intéressé » (date de rappel en production) n'était pas compté comme contact.

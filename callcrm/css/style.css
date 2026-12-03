@@ -1103,3 +1103,30 @@ body[data-theme-dark] #callcrm .crm-page .card.crm-client-strip{background:#2b2d
 .crm-guide.crm-popup-moved:not(.is-min){height:min(620px, 75dvh)}
 .crm-popup-move{cursor:grab;touch-action:none;user-select:none}
 .crm-popup-move:active{cursor:grabbing}
+
+/* Statistiques → Mes analyses (Call CRM 0.60.0) */
+.crm-ana{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:12px;align-items:start}
+@media (max-width:900px){.crm-ana{grid-template-columns:1fr}}
+.crm-ana-side details{margin:6px 0}.crm-ana-side summary{font-weight:600;cursor:pointer}
+.crm-ana-group{margin:6px 0}.crm-ana-group>div{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.crm-ana-chip{font-size:12px;padding:3px 8px;border-radius:12px;border:1px solid var(--color-border,#ccc);background:var(--color-main-background,#fff);cursor:grab;min-height:0}
+.crm-ana-measure{border-color:#2563eb}.crm-ana-dim{border-color:#16a34a}
+.crm-ana-chip.is-other{opacity:.45}.crm-ana-chip.is-off{opacity:.35;cursor:not-allowed}
+.crm-ana-menu{display:inline-flex;gap:2px;margin:2px}.crm-ana-menu button{font-size:12px;padding:2px 6px;min-height:0}
+.crm-ana-zones{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.crm-ana-zone{border:2px dashed var(--color-border,#ccc);border-radius:8px;padding:8px;min-height:74px;display:flex;flex-direction:column;gap:4px}
+.crm-ana-zone.is-over{border-color:var(--color-primary-element,#2563eb);background:var(--color-primary-element-light,rgba(37,99,235,.08))}
+.crm-ana-drop{display:flex;flex-wrap:wrap;gap:4px}
+.crm-ana-tag{display:inline-flex;align-items:center;gap:2px;font-size:12px;padding:2px 4px 2px 8px;border-radius:12px;background:var(--color-background-dark,#eef)}
+.crm-ana-tag button{min-height:0;padding:0 6px;border:0;background:none;font-size:14px}
+.crm-ana-charts{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}.crm-ana-charts button{font-size:12px;padding:4px 10px}
+.crm-ana-filter{margin:8px 0;padding:8px;border:1px solid var(--color-border,#ccc);border-radius:8px}
+.crm-ana-picks{display:flex;flex-wrap:wrap;gap:4px 14px;max-height:180px;overflow:auto;margin:6px 0}.crm-ana-pick{font-size:13px}
+.crm-ana-totals{display:flex;flex-wrap:wrap;gap:6px 18px;margin:4px 0 8px}
+.crm-ana-svg{max-width:100%;height:auto;color:var(--color-main-text,#222)}
+.crm-ana-svg text{fill:currentColor;font-size:12px}.crm-ana-svg .crm-ana-total{font-size:20px;font-weight:700}
+.crm-ana-grid{stroke:var(--color-border,#ddd);stroke-width:1}
+.crm-ana-legend-row{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px}.crm-ana-legend-row i{display:inline-block;width:12px;height:12px;margin-right:4px;vertical-align:middle;border-radius:2px}
+.crm-ana-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.crm-ana-kpi{padding:12px;border:1px solid var(--color-border,#ddd);border-radius:8px;display:flex;flex-direction:column;gap:6px}.crm-ana-kpi strong{font-size:26px}
+.crm-ana-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:4px}.crm-ana-list li{display:flex;gap:4px}.crm-ana-list li button:first-child{flex:1;text-align:left}
