@@ -128,14 +128,19 @@ class ClientActivity {
  }
  /** Stable cursor across the three sources, including equal-second events. */
  public function timeline(int $pid, string $filter, string $cursor='', int $limit=30): array {
-  if (!in_array($filter,['all','call','note','sim','assign','appointment','sms','edit','share','product','archive'],true)) throw new \InvalidArgumentException('Filtre de chronologie invalide.');
+  if (!in_array($filter,['all','call','note','sim','assign','appointment','sms','whatsapp','edit','share','product','archive'],true)) throw new \InvalidArgumentException('Filtre de chronologie invalide.');
   $limit=max(1,min(100,$limit));$boundary=null;
   if ($cursor!=='') { $boundary=json_decode(base64_decode($cursor,true) ?: '',true);if (!is_array($boundary) || count($boundary)!==3 || !is_int($boundary[0]) || !is_int($boundary[1]) || !is_int($boundary[2])) throw new \InvalidArgumentException('Page de chronologie invalide.'); }
   $events=[];
-  foreach ([['callcrm_calls',3],['callcrm_client_events',2],['callcrm_audit',1]] as [$table,$origin]) {
+  // Messages WhatsApp reçus et envoyés des conversations reliées à la fiche (origine 4).
+  $convs=[];
+  if (in_array($filter,['all','whatsapp'],true)) { $cq=$this->db->getQueryBuilder();$cq->select('id')->from('callcrm_wa_conv')->where($cq->expr()->eq('prospect_id',$cq->createNamedParameter($pid)));$convs=array_map(fn($r)=>(int)$r['id'],$cq->executeQuery()->fetchAll()); }
+  foreach ([['callcrm_calls',3],['callcrm_client_events',2],['callcrm_audit',1],['callcrm_wa_msg',4]] as [$table,$origin]) {
+   if ($origin===4 && !$convs) continue;
+   if ($filter==='whatsapp' && $origin!==4) continue;
    if ($origin===3 && !in_array($filter,['all','call'],true)) continue;
    if ($origin===1 && !in_array($filter,['all','sim'],true)) continue;
-   $q=$this->db->getQueryBuilder();$q->select('*')->from($table)->where($q->expr()->eq('prospect_id',$q->createNamedParameter($pid)));
+   $q=$this->db->getQueryBuilder();$q->select('*')->from($table)->where($origin===4?$q->expr()->in('conv_id',$q->createNamedParameter($convs,\OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT_ARRAY)):$q->expr()->eq('prospect_id',$q->createNamedParameter($pid)));
    if ($origin===1) $q->andWhere($q->expr()->eq('action',$q->createNamedParameter('sim')));
    if ($origin===2 && $filter!=='all') $q->andWhere($q->expr()->eq('kind',$q->createNamedParameter($filter)));
    if ($boundary) {
@@ -149,6 +154,12 @@ class ClientActivity {
    }
    $q->orderBy('created_at','DESC')->addOrderBy('id','DESC')->setMaxResults($limit+1);
    foreach ($q->executeQuery()->fetchAll() as $r) {
+    if ($origin===4) {
+     $u=(string)($r['user_id']??'');
+     $events[]=['id'=>'4:'.$r['id'],'kind'=>'whatsapp','created_at'=>(int)$r['created_at'],'author'=>$r['direction']==='in'?'Client':($u==='auto'?'Robot WhatsApp':($u===''?'':$this->userName($u))),
+      'body'=>['direction'=>$r['direction'],'type'=>(string)$r['type'],'text'=>(string)($r['body']??''),'file'=>(string)($r['file_name']??''),'status'=>(string)($r['status']??''),'conv_id'=>(int)$r['conv_id']],'sort'=>[(int)$r['created_at'],4,(int)$r['id']]];
+     continue;
+    }
     $body=$origin===3?['result'=>$r['result'],'reason'=>$r['reason']??'','note'=>$r['note']??'','callback_at'=>(int)($r['callback_at']??0)]:json_decode($r[$origin===2?'body':'detail']??'',true);
     if (!is_array($body)) $body=[];
     if ($origin===2 && ($r['kind']??'')==='assign') { $body=['from'=>$this->userName($body['from']??null),'to'=>$this->userName($body['to']??null)]; }
