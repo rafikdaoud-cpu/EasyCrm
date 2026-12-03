@@ -118,6 +118,18 @@ class DailyReport {
 			$missed['total'] += (int)$r['n'];
 			if ($r['state'] === 'open') { $missed['open'] += (int)$r['n']; $a = &$agents[(string)$r['assigned_to']]; $a ??= ['calls' => 0, 'contacts' => 0, 'interested' => 0, 'qualified' => 0]; $a['missed_open'] = ($a['missed_open'] ?? 0) + (int)$r['n']; unset($a); }
 		}
+		// SMS envoyés (journal) : à l'unité (« sms »), en masse (« sms_bulk », nombre envoyé), automatiques (« sms_auto ») ; échecs exclus.
+		$sms = ['total' => 0, 'manual' => 0, 'bulk' => 0, 'auto' => 0];
+		foreach ($this->db->executeQuery("SELECT user_id, action, detail FROM `*PREFIX*callcrm_audit` WHERE action IN ('sms', 'sms_bulk', 'sms_auto') AND created_at >= ? AND created_at < ?" . $in('user_id'),
+				array_merge([$from, $to], $ids))->fetchAll() as $r) {
+			$d = (string)$r['detail']; $n = 0;
+			if ($r['action'] === 'sms' && str_starts_with($d, 'envoyé')) { $n = 1; $sms['manual']++; }
+			elseif ($r['action'] === 'sms_bulk' && preg_match('/^(\d+) envoyé/u', $d, $m)) { $n = (int)$m[1]; $sms['bulk'] += $n; }
+			elseif ($r['action'] === 'sms_auto' && str_ends_with($d, '· envoyé')) { $sms['auto']++; $sms['total']++; continue; }
+			if (!$n) continue;
+			$sms['total'] += $n;
+			$a = &$agents[(string)$r['user_id']]; $a ??= ['calls' => 0, 'contacts' => 0, 'interested' => 0, 'qualified' => 0]; $a['sms'] = ($a['sms'] ?? 0) + $n; unset($a);
+		}
 		$sat = $this->survey->results($from, $to);
 		foreach ($sat['agents'] as $s) { if ($scope !== null && !in_array($s['uid'], $scope, true)) continue; $a = &$agents[$s['uid']]; $a ??= ['calls' => 0, 'contacts' => 0, 'interested' => 0, 'qualified' => 0]; $a['satisfaction'] = $s['avg']; unset($a); }
 		$q = Quality::aggregate($this->quality->report($from, $to, ['agent' => '', 'evaluator' => '', 'members' => null, 'kind' => ''], false));
@@ -129,7 +141,7 @@ class DailyReport {
 		unset($agents['auto'], $agents['']);
 		arsort($results);
 		return ['calls' => $calls, 'contacts' => $contacts, 'interested' => $interested, 'qualified' => $qual, 'created' => array_sum(array_column($created, 'n')),
-			'results' => $results, 'hours' => $hours, 'sources' => $sources, 'wa' => $wa, 'missed' => $missed,
+			'results' => $results, 'hours' => $hours, 'sources' => $sources, 'wa' => $wa, 'missed' => $missed, 'sms' => $sms,
 			'satisfaction' => ['avg' => $sat['avg'], 'answered' => $sat['answered'], 'sent' => $sat['sent']], 'quality' => ['count' => $q['count'], 'avg' => $q['count'] ? $q['avg'] : null],
 			'agents' => $agents];
 	}
@@ -164,6 +176,7 @@ class DailyReport {
 		if ($idle) $out[] = '⚠ Sans appel ni réponse WhatsApp mais avec des appels manqués à rappeler : ' . implode(', ', array_map($name, $idle)) . '.';
 		if ($c['wa']['in']) $out[] = 'WhatsApp : ' . $c['wa']['in'] . ' messages de clients, ' . $c['wa']['agent'] . ' réponses des conseillers et ' . $c['wa']['bot'] . ' du robot, ' . $c['wa']['conversations'] . ' conversations actives ; délai moyen de réponse ' . ($c['wa']['avg_delay'] === null ? 'non mesuré' : self::duration($c['wa']['avg_delay'])) . ' (heures ouvrées).';
 		if ($waiting) $out[] = '⚠ ' . $waiting . ' client(s) WhatsApp attendent une réponse depuis plus de 2 heures ouvrées (Qualité → Délais de réponse).';
+		if (($c['sms']['total'] ?? 0) > 0) { $t = self::trend($c['sms']['total'], $p['sms']['total'] ?? 0); $out[] = $c['sms']['total'] . ' SMS envoyés' . ($t !== '' ? ' (' . $t . ')' : '') . ' : ' . $c['sms']['manual'] . ' par les commerciaux, ' . $c['sms']['bulk'] . ' en envoi groupé, ' . $c['sms']['auto'] . ' automatiques.'; }
 		if ($c['missed']['open']) $out[] = '⚠ ' . $c['missed']['open'] . ' appel(s) manqué(s) de la période ne sont pas encore rappelés.';
 		if ($c['satisfaction']['avg'] !== null) $out[] = 'Satisfaction client : ' . number_format((float)$c['satisfaction']['avg'], 1, ',', '') . ' / 5 sur ' . $c['satisfaction']['answered'] . ' réponse(s).';
 		if ($c['quality']['avg'] !== null) $out[] = 'Qualité : ' . $c['quality']['count'] . ' évaluation(s), moyenne ' . $c['quality']['avg'] . ' / 100.';
@@ -195,7 +208,7 @@ class DailyReport {
 		$h .= '<h1 style="font-size:22px;margin:0 0 4px">Rapport d’activité CSM Taksit</h1><p style="color:#6b7280;margin:0 0 16px">Du ' . $e($day($r['from'])) . ' au ' . $e($day($r['to'])) . ' · comparé à la période précédente de même durée</p>';
 		$h .= '<table style="width:100%;border-collapse:separate;border-spacing:6px"><tr>' . $kpi('Appels', $c['calls'], $p['calls']) . $kpi('Contacts', $c['contacts'], $p['contacts'])
 			. $kpi('Intéressés', $c['interested'], $p['interested']) . $kpi('Qualifiés', $c['qualified'], $p['qualified']) . $kpi('Nouveaux dossiers', $c['created'], $p['created'])
-			. $kpi('Messages WhatsApp reçus', $c['wa']['in'], $p['wa']['in']) . '</tr><tr>' . $kpi('Taux de contact', $pct($c['contacts'], $c['calls'])) . $kpi('Taux d’intérêt', $pct($c['interested'], $c['contacts']))
+			. $kpi('Messages WhatsApp reçus', $c['wa']['in'], $p['wa']['in']) . $kpi('SMS envoyés', $c['sms']['total'] ?? 0, $p['sms']['total'] ?? 0) . '</tr><tr>' . $kpi('Taux de contact', $pct($c['contacts'], $c['calls'])) . $kpi('Taux d’intérêt', $pct($c['interested'], $c['contacts']))
 			. $kpi('Délai moyen WhatsApp', self::duration($c['wa']['avg_delay'])) . $kpi('Appels manqués non rappelés', $c['missed']['open'] . ' / ' . $c['missed']['total'])
 			. $kpi('Satisfaction', $c['satisfaction']['avg'] === null ? '—' : number_format((float)$c['satisfaction']['avg'], 1, ',', '') . ' / 5') . $kpi('Qualité', $c['quality']['avg'] === null ? '—' : $c['quality']['avg'] . ' / 100') . '</tr></table>';
 		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">Analyse</h2><ul style="margin:0;padding-left:20px;line-height:1.6">' . implode('', array_map(fn($s) => '<li>' . $e($s) . '</li>', $r['analysis'])) . '</ul>';
@@ -209,10 +222,10 @@ class DailyReport {
 		$h .= '</table>';
 		$agents = $c['agents']; uasort($agents, fn($a, $b) => $b['interested'] <=> $a['interested'] ?: $b['calls'] <=> $a['calls']);
 		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">Par commercial</h2><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:#f3f4f6">';
-		foreach (['Commercial', 'Appels', 'Contacts', 'Taux de contact', 'Intéressés', 'Qualifiés', 'Réponses WhatsApp', 'Délai WhatsApp', 'Manqués non rappelés', 'Satisfaction', 'Qualité'] as $t) $h .= '<th style="padding:6px;text-align:left">' . $e($t) . '</th>';
+		foreach (['Commercial', 'Appels', 'Contacts', 'Taux de contact', 'Intéressés', 'Qualifiés', 'SMS', 'Réponses WhatsApp', 'Délai WhatsApp', 'Manqués non rappelés', 'Satisfaction', 'Qualité'] as $t) $h .= '<th style="padding:6px;text-align:left">' . $e($t) . '</th>';
 		$h .= '</tr>';
 		foreach ($agents as $u => $a) {
-			$cells = [$name((string)$u), $a['calls'], $a['contacts'], $pct($a['contacts'], $a['calls']), $a['interested'], $a['qualified'], $a['wa_replies'] ?? 0, self::duration($a['wa_avg'] ?? null),
+			$cells = [$name((string)$u), $a['calls'], $a['contacts'], $pct($a['contacts'], $a['calls']), $a['interested'], $a['qualified'], $a['sms'] ?? 0, $a['wa_replies'] ?? 0, self::duration($a['wa_avg'] ?? null),
 				$a['missed_open'] ?? 0, isset($a['satisfaction']) && $a['satisfaction'] !== null ? number_format((float)$a['satisfaction'], 1, ',', '') . ' / 5' : '—', isset($a['quality']) ? $a['quality'] . ' / 100' : '—'];
 			$h .= '<tr>' . implode('', array_map(fn($v) => '<td style="padding:6px;border-top:1px solid #e5e7eb">' . $e($v) . '</td>', $cells)) . '</tr>';
 		}
