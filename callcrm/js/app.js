@@ -5680,6 +5680,47 @@ function anaBoard(cat, saved, shared, board, query, saveBoard, toBuild) {
   const results = {};
   let dragged = null;
   const move = async (i, j) => { if (j < 0 || j >= board.length) return; board.splice(j, 0, board.splice(i, 1)[0]); paint(); await saveBoard(); };
+  const D = Object.fromEntries(cat.dims.map(d => [d.key, d])), dsOf = a => cat.measures.find(m => m.key === a.config.measures[0])?.dataset;
+  const OVR = ['period', 'from', 'to', 'filters'];
+  // Réglages appliqués : ceux de l'analyse, remplacés par la période et les filtres choisis sur ce tableau de bord.
+  const eff = (a, c) => Object.assign({}, a.config, ...OVR.filter(k => c[k] !== undefined).map(k => ({[k]: c[k]})));
+  const labelCache = {};
+  const labels = async (a, c, dim) => {
+    const cfg = eff(a, c), [from, to] = anaPeriod(cfg.period, cfg.from, cfg.to), key = [dsOf(a), dim, from, to].join('|');
+    labelCache[key] ??= api('/analytics/values?' + new URLSearchParams({dataset: dsOf(a), dim, from, to})).then(r => r.values);
+    return labelCache[key];
+  };
+  const changed = async c => { delete results[c.id]; paint(); await saveBoard(); };
+  /** Barre de période et de filtres d'un graphique du tableau de bord (modifiable sur place). */
+  const filterBar = (a, c) => {
+    const cfg = eff(a, c), ds = cat.datasets.find(d => d.key === dsOf(a)), filters = cfg.filters || {}, picker = h('div');
+    const set = (k, v) => { c[k] = v; changed(c); };
+    const period = h('select', {'aria-label':'Période de ' + a.name, onchange: () => set('period', period.value)},
+      [['today', 'Aujourd’hui'], ['7', '7 derniers jours'], ['30', '30 derniers jours'], ['month', 'Ce mois-ci'], ['lastmonth', 'Mois dernier'], ['90', '90 derniers jours'], ['year', 'Cette année'], ['custom', 'Dates au choix']].map(([v, t]) => h('option', {value: v}, t)));
+    period.value = cfg.period || 'month';
+    const date = k => { const i = h('input', {type:'date', 'aria-label': k === 'from' ? 'Du' : 'Au', value: cfg[k] || '', onchange: () => set(k, i.value)}); return i; };
+    const edit = async dim => {
+      picker.replaceChildren(h('p', {class:'muted'}, 'Chargement des valeurs…'));
+      try {
+        const vals = await labels(a, c, dim), chosen = (filters[dim] || []).map(String);
+        const picks = vals.map(v => { const i = h('input', {type:'checkbox', value: v.value}); i.checked = chosen.includes(v.value); return h('label', {class:'crm-ana-pick'}, i, ' ' + v.label); });
+        picker.replaceChildren(h('div', {class:'crm-ana-filter'}, h('strong', {}, 'Filtre · ' + D[dim].label), h('div', {class:'crm-ana-picks'}, picks),
+          h('div', {class:'bar'}, h('button', {type:'button', class:'primary', onclick: () => set('filters', Object.assign({}, filters, {[dim]: picks.map(p => p.querySelector('input')).filter(i => i.checked).map(i => i.value)}))}, 'Appliquer'),
+            h('button', {type:'button', onclick: () => picker.replaceChildren()}, 'Fermer'))));
+      } catch (e) { picker.replaceChildren(h('p', {class:'err'}, e.message)); }
+    };
+    const chips = Object.keys(filters).filter(d => D[d]).map(dim => {
+      const text = h('span', {}, D[dim].label + ' : ' + (filters[dim].length ? filters[dim].length + ' valeur(s)' : 'tout'));
+      if (filters[dim].length) labels(a, c, dim).then(vals => { const m = Object.fromEntries(vals.map(v => [v.value, v.label])); text.textContent = D[dim].label + ' : ' + filters[dim].map(v => m[v] ?? v).join(', '); }).catch(() => {});
+      return h('span', {class:'crm-ana-tag'}, h('button', {type:'button', class:'crm-ana-edit', title:'Choisir les valeurs', onclick: () => edit(dim)}, text),
+        h('button', {type:'button', 'aria-label':'Retirer le filtre ' + D[dim].label, onclick: () => { const f = Object.assign({}, filters); delete f[dim]; set('filters', f); }}, '×'));
+    });
+    const add = h('select', {'aria-label':'Ajouter un filtre', onchange: () => { if (add.value) edit(add.value); }},
+      h('option', {value:''}, '+ Filtre'), (ds?.dims || []).filter(d => !filters[d] && D[d]).map(d => h('option', {value: d}, D[d].label)));
+    const custom = OVR.some(k => c[k] !== undefined);
+    return h('div', {class:'crm-ana-card-filters'}, h('div', {class:'bar'}, period, cfg.period === 'custom' ? [date('from'), date('to')] : '', chips, add,
+      custom ? h('button', {type:'button', class:'crm-ana-reset', title:'Période et filtres de l’analyse enregistrée', onclick: () => { OVR.forEach(k => delete c[k]); changed(c); }}, '↺ Revenir aux réglages de l’analyse') : ''), picker);
+  };
   const card = (c, i) => {
     const a = byId[c.id], body = h('div', {class:'crm-ana-card-body'}, skel()), out = h('div');
     const el = h('article', {class:'card crm-ana-card' + (c.size === 'full' ? ' is-full' : ''), draggable:'true', 'data-id':c.id},
@@ -5689,12 +5730,12 @@ function anaBoard(cat, saved, shared, board, query, saveBoard, toBuild) {
           h('button', {type:'button', 'aria-label':'Déplacer après', title:'Après', disabled: i === board.length - 1, onclick: () => move(i, i + 1)}, '→'),
           h('button', {type:'button', title: c.size === 'full' ? 'Demi-largeur' : 'Pleine largeur', 'aria-label':'Changer la taille', onclick: async () => { c.size = c.size === 'full' ? 'half' : 'full'; paint(); await saveBoard(); }}, c.size === 'full' ? '⇤⇥' : '⇔'),
           h('button', {type:'button', 'aria-label':'Retirer du tableau de bord', title:'Retirer', onclick: async () => { board.splice(i, 1); paint(); await saveBoard(); }}, '✕'))),
-      body, anaExportBar(() => a.name, out, () => results[c.id], msg));
+      filterBar(a, c), body, anaExportBar(() => a.name, out, () => results[c.id], msg));
     el.addEventListener('dragstart', e => { dragged = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.id); });
     el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('is-over'); });
     el.addEventListener('dragleave', () => el.classList.remove('is-over'));
     el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('is-over'); if (dragged !== null && dragged !== i) move(dragged, i); dragged = null; });
-    (results[c.id] ? Promise.resolve(results[c.id]) : query(a.config)).then(r => {
+    (results[c.id] ? Promise.resolve(results[c.id]) : query(eff(a, c))).then(r => {
       results[c.id] = r;
       out.replaceChildren(anaChart(r, a.config.chart));
       body.replaceChildren(h('p', {class:'muted crm-ana-card-sub'}, `${r.from.split('-').reverse().join('/')} → ${r.to.split('-').reverse().join('/')} · ` + r.totals.map(t => t.label + ' : ' + anaFmt(t.value, t.unit)).join(' · ')), out);

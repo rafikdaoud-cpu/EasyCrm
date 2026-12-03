@@ -61,4 +61,19 @@ test('export Excel et tableau de bord : affichage, déplacement, taille, retrait
  bd.querySelector('button[aria-label="Retirer du tableau de bord"]').click();await tick();
  assert.equal(bd.querySelectorAll('.crm-ana-card').length,2);
 });
+test('tableau de bord : période et filtres modifiables sur le graphique',async()=>{
+ const cfg={measures:['calls_n'],x:'user',series:'',filters:{source:['import']},chart:'bar',period:'month'};
+ const b=setup(true,'board',Object.assign({},catalog,{saved:[{id:'aaaaaaaaaaaa',name:'Un',config:cfg}],board:[{id:'aaaaaaaaaaaa',size:'half'}]}));
+ await tick();const d=b.document;
+ const card=d.querySelector('.crm-ana-card');assert.ok(card.querySelector('.crm-ana-card-filters'),'barre de filtres');
+ const per=card.querySelector('select[aria-label^="Période"]');assert.equal(per.value,'month');
+ per.value='30';per.dispatchEvent(new d.defaultView.Event('change'));await tick();
+ const saved=b.calls.filter(c=>c[0]==='/analytics/board').at(-1)[1].body.cards[0];assert.equal(saved.period,'30');
+ assert.equal(b.calls.filter(c=>c[0]==='/analytics/query').at(-1)[1].body.from.length,10,'graphique recalculé');
+ d.querySelector('button[aria-label="Retirer le filtre Source"]').click();await tick();
+ assert.deepEqual({...b.calls.filter(c=>c[0]==='/analytics/board').at(-1)[1].body.cards[0].filters},{},'filtre retiré sur le tableau de bord');
+ assert.deepEqual([...cfg.filters.source],['import'],'analyse d’origine inchangée');
+ [...d.querySelectorAll('button')].find(x=>x.textContent.includes('Revenir aux réglages')).click();await tick();
+ const back=b.calls.filter(c=>c[0]==='/analytics/board').at(-1)[1].body.cards[0];assert.equal(back.period,undefined);assert.equal(back.filters,undefined);
+});
 test('sans le droit : accès refusé',async()=>{const t=setup(false);await tick();assert.ok(t.document.querySelector('.err').textContent.includes('Accès refusé'));});

@@ -393,7 +393,16 @@ class Analytics {
 			$id = (string)($c['id'] ?? '');
 			if (!in_array($id, $known, true) || isset($out[$id])) continue;
 			$out[$id] = ['id' => $id, 'size' => ($c['size'] ?? '') === 'full' ? 'full' : 'half'];
+			// Période et filtres propres à ce tableau de bord (l'analyse d'origine reste inchangée).
+			if (in_array($c['period'] ?? '', ['today', '7', '30', 'month', 'lastmonth', '90', 'year', 'custom'], true)) $out[$id]['period'] = $c['period'];
+			foreach (['from', 'to'] as $k) if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($c[$k] ?? ''))) $out[$id][$k] = $c[$k];
+			if (isset($c['filters']) && is_array($c['filters'])) {
+				$f = [];
+				foreach (array_slice($c['filters'], 0, 10, true) as $dim => $vals) if (isset(self::DIMS[$dim]) && is_array($vals)) $f[$dim] = array_slice(array_map('strval', $vals), 0, 200);
+				$out[$id]['filters'] = (object)$f;
+			}
 		}
+		if (strlen(json_encode(array_values($out))) > 60000) throw new \InvalidArgumentException('Filtres du tableau de bord trop volumineux.');
 		$this->config->setUserValue($uid, 'callcrm', 'analyses_board', json_encode(array_values($out)));
 		return array_values($out);
 	}

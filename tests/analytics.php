@@ -46,6 +46,9 @@ $copy = $s->save('sara', ['id' => $mine['id'], 'name' => 'Ma version', 'config' 
 ok($copy['id'] !== $mine['id'] && $s->sharedFor('ali')[0]['name'] === 'Ma version' && $s->sharedFor('bob')[0]['name'] !== null && count($s->sharedFor('bob')) === 2, 'modifier l’analyse d’un autre crée une copie');
 $board = $s->saveBoard('sara', [['id' => $mine['id'], 'size' => 'full'], ['id' => $priv['id']], ['id' => $copy['id']], ['id' => $copy['id']]]);
 ok(array_column($board, 'id') === [$mine['id'], $copy['id']] && $board[0]['size'] === 'full' && $board[1]['size'] === 'half', 'tableau de bord : analyses visibles, sans doublon, tailles');
+$ov = $s->saveBoard('sara', [['id' => $copy['id'], 'period' => '30', 'from' => 'x', 'filters' => ['source' => ['import'], 'inconnue' => ['a']]], ['id' => $mine['id'], 'period' => 'jamais']]);
+ok($ov[0]['period'] === '30' && !isset($ov[0]['from']) && (array)$ov[0]['filters'] === ['source' => ['import']] && !isset($ov[1]['period']), 'tableau de bord : période et filtres propres, valeurs invalides écartées');
+$s->saveBoard('sara', [['id' => $mine['id'], 'size' => 'full'], ['id' => $copy['id']]]);
 $s->delete('ali', $mine['id']);
 ok(count($s->sharedFor('sara')) === 0 && array_column($s->board('sara'), 'id') === [$copy['id']], 'suppression : retirée du partage et des tableaux de bord');
 $s->delete('sara', $priv['id']);
