@@ -5412,8 +5412,8 @@ async function reportPage(){
  const send=async e=>{const b=e.currentTarget;b.disabled=true;msg.textContent='Envoi…';
   try{const r=await api('/report/send',{method:'POST',body:{from:from.value,to:to.value}});msg.textContent='✔ Envoyé à '+r.sent+' adresse(s)'+(r.failed.length?' · échec : '+r.failed.join(', '):'')+'.';}
   catch(err){msg.textContent=err.message;}finally{b.disabled=false;}};
- show(h('h2',{},'Rapport d’activité'),h('div',{class:'card'},h('p',{class:'muted'},'Choisissez la période puis générez le rapport : chiffres clés comparés à la période précédente de même durée, analyse, graphiques, tableau par commercial. « Envoyer maintenant » l’adresse aux destinataires réglés.'),
-  h('div',{class:'bar'},h('label',{},'Du ',from),h('label',{},'Au ',to),h('button',{class:'primary',onclick:gen},'Générer'),h('button',{onclick:print},'🖨 Imprimer / PDF'),h('button',{onclick:send},'✉ Envoyer maintenant')),msg),out,cfg);
+ show(h('h2',{},'Rapport d’activité'),h('div',{class:'card'},h('p',{class:'muted'},'Choisissez la période puis générez le rapport : chiffres clés comparés à la période précédente de même durée, analyse, graphiques, tableau par commercial. « Imprimer / PDF » permet de l’imprimer ou de l’enregistrer en PDF.'),
+  h('div',{class:'bar'},h('label',{},'Du ',from),h('label',{},'Au ',to),h('button',{class:'primary',onclick:gen},'Générer'),h('button',{onclick:print},'🖨 Imprimer / PDF'),me.can.report_settings?h('button',{onclick:send},'✉ Envoyer maintenant'):''),msg),out,cfg);
  gen();
  if(!me.can.report_settings)return;
  try{

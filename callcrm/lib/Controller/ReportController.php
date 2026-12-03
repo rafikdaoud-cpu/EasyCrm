@@ -11,7 +11,7 @@ use OCP\IGroupManager;
 use OCP\IRequest;
 use OCP\IUserManager;
 
-/** Rapport d'activité : à la demande sur une période (droit « report ») ; réglages de l'envoi automatique : heure, destinataires (droit « report_settings »). */
+/** Rapport d'activité : à la demande sur une période (droit « report ») ; envoi immédiat et réglages de l'envoi automatique (heure, destinataires) : super administrateur seul. */
 class ReportController extends Controller {
 	public function __construct(IRequest $request, private Access $access, private DailyReport $report, private Store $store, private IUserManager $users, private IGroupManager $groups) {
 		parent::__construct(Application::APP_ID, $request);
@@ -50,7 +50,7 @@ class ReportController extends Controller {
 	/** Envoie tout de suite le rapport de la période choisie aux destinataires réglés. */
 	#[NoAdminRequired]
 	public function send(): JSONResponse {
-		if (!$this->access->can('report')) return $this->deny();
+		if (!$this->access->isSuperAdmin()) return $this->deny();
 		try { [$r, $html] = $this->make(); } catch (\InvalidArgumentException $e) { return new JSONResponse(['error' => $e->getMessage()], 400); }
 		$zone = new \DateTimeZone('Africa/Algiers');
 		$d = fn(int $t) => (new \DateTimeImmutable('@' . $t))->setTimezone($zone)->format('d/m/Y');
@@ -61,7 +61,7 @@ class ReportController extends Controller {
 
 	#[NoAdminRequired]
 	public function settings(): JSONResponse {
-		if (!$this->access->can('report') || !$this->access->can('report_settings')) return $this->deny();
+		if (!$this->access->isSuperAdmin()) return $this->deny();
 		$people = [];
 		$groups = array_values(\OCA\CallCrm\Service\Access::groups());
 		foreach (\OCA\CallCrm\Service\Access::customProfiles() as $p) $groups[] = $p['group'];
@@ -72,7 +72,7 @@ class ReportController extends Controller {
 
 	#[NoAdminRequired]
 	public function saveSettings(): JSONResponse {
-		if (!$this->access->can('report') || !$this->access->can('report_settings')) return $this->deny();
+		if (!$this->access->isSuperAdmin()) return $this->deny();
 		$emails = $this->request->getParam('emails', []);
 		try { $s = $this->report->saveSettings((bool)$this->request->getParam('enabled', true), (array)$this->request->getParam('recipients', []), is_array($emails) ? $emails : preg_split('/[\s,;]+/', (string)$emails), (string)$this->request->getParam('time', '16:30')); }
 		catch (\InvalidArgumentException $e) { return new JSONResponse(['error' => $e->getMessage()], 400); }
