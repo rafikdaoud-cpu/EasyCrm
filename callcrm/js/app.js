@@ -4433,7 +4433,7 @@ async function waConv(id, back) {
   const c0 = d.conv;
   // ---- réponse ----
   const txt = h('textarea', {rows:3, placeholder:'Votre réponse…'});
-  const file = h('input', {type:'file', accept:'application/pdf,image/jpeg,image/png,image/webp,image/gif'});
+  const file = h('input', {type:'file', accept:'application/pdf,image/jpeg,image/png,image/webp,image/gif,audio/*,.mp3,.m4a,.ogg,.opus,.aac,.amr,.wav'});
   const msg = h('div', {class:'err'});
   const sendBtn = h('button', {class:'primary', onclick: async () => {
     msg.className = 'err'; msg.textContent = '';

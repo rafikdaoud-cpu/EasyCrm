@@ -1935,8 +1935,29 @@ def templates():
 VOICE_FORMATS = {
     "audio/ogg": "ogg", "application/ogg": "ogg",
     "audio/webm": "matroska", "video/webm": "matroska",
-    "audio/mp4": "mov", "video/mp4": "mov",
+    "audio/mp4": "mov", "video/mp4": "mov", "audio/x-m4a": "mov", "audio/m4a": "mov",
+    # Fichiers audio joints (📎) : convertis en vocal comme les enregistrements.
+    "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/aac": "aac", "audio/x-hx-aac-adts": "aac", "audio/amr": "amr",
+    "audio/wav": "wav", "audio/x-wav": "wav", "audio/flac": "flac", "audio/x-flac": "flac",
 }
+# Sans FFmpeg : formats que WhatsApp lit tels quels (type réel → type déclaré à WhatsApp).
+WA_AUDIO_DIRECT = {"audio/ogg": "audio/ogg", "application/ogg": "audio/ogg", "audio/mpeg": "audio/mpeg", "audio/mp3": "audio/mpeg",
+                   "audio/mp4": "audio/mp4", "audio/x-m4a": "audio/mp4", "audio/m4a": "audio/mp4", "audio/aac": "audio/aac",
+                   "audio/x-hx-aac-adts": "audio/aac", "audio/amr": "audio/amr"}
+
+
+class NoFfmpeg(ValueError):
+    pass
+
+
+def audio_without_ffmpeg(data, mime):
+    """Sans FFmpeg : (octets, type, vocal ?) si WhatsApp lit le fichier tel quel ; un OGG Opus part en vocal, le reste en message audio."""
+    target = WA_AUDIO_DIRECT.get(mime)
+    if not target or not 0 < len(data) <= 16 * 1024 * 1024:
+        raise ValueError("FFmpeg est indisponible sur le service WhatsApp : ce format audio ne peut pas être converti pour le moment (MP3, M4A, AAC, AMR ou OGG passent).")
+    if target == "audio/ogg" and not (data.startswith(b"OggS") and b"OpusHead" in data[:128]):
+        raise ValueError("FFmpeg est indisponible sur le service WhatsApp : cet OGG n'est pas en Opus et ne peut pas être converti pour le moment.")
+    return data, target, target == "audio/ogg"
 
 
 def ffmpeg_path():
@@ -1965,7 +1986,7 @@ def encode_voice(data, mime):
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=25, check=True,
             ).stdout
         except FileNotFoundError:
-            raise ValueError("FFmpeg est indisponible sur le service WhatsApp.")
+            raise NoFfmpeg("FFmpeg est indisponible sur le service WhatsApp.")
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             raise ValueError("Impossible de convertir le vocal.")
     if not output.startswith(b"OggS") or b"OpusHead" not in output[:128] or len(output) < 150:
@@ -2084,10 +2105,14 @@ def send():
             voice = f.get("voice") is True
             if voice:
                 try:
-                    data = encode_voice(base64.b64decode(f.get("b64") or "", validate=True), mime)
+                    raw = base64.b64decode(f.get("b64") or "", validate=True)
+                    try:
+                        data, mime = encode_voice(raw, mime), "audio/ogg"
+                    except NoFfmpeg:
+                        data, mime, voice = audio_without_ffmpeg(raw, mime)
                 except ValueError as e:
                     return jsonify(error=str(e)), 400
-                mime, name = "audio/ogg", "vocal.ogg"
+                name = "vocal.ogg" if mime == "audio/ogg" else "audio" + (mimetypes.guess_extension(mime) or "")
             else:
                 if mime not in SEND_IMAGE | SEND_DOC:
                     return jsonify(error=f"Type de fichier non accepté par WhatsApp ({mime}) : utilisez JPG, PNG, PDF, Word, Excel ou PowerPoint."), 400
@@ -2095,6 +2120,8 @@ def send():
             media_id = wa_upload_media(WA_PHONE_NUMBER_ID, data, name, mime)
             if voice:
                 payload = {"to": to, "type": "audio", "audio": {"id": media_id, "voice": True}}
+            elif mime.startswith("audio/"):  # audio lu tel quel par WhatsApp (repli sans FFmpeg)
+                payload = {"to": to, "type": "audio", "audio": {"id": media_id}}
             elif mime in SEND_IMAGE:
                 payload = {"to": to, "type": "image", "image": {"id": media_id, **({"caption": text} if text else {})}}
             else:

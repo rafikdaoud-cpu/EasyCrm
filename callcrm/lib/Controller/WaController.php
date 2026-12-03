@@ -620,8 +620,18 @@ class WaController extends Controller {
 		if ($f && !empty($f['tmp_name']) && is_uploaded_file($f['tmp_name'])) {
 			if ((int)$f['size'] > 50 * 1024 * 1024) { return $this->err('Fichier trop volumineux (50 Mo maximum)'); }
 			$bytes = (string)file_get_contents($f['tmp_name']);
-			try { $mime = \OCA\CallCrm\Service\Antivirus::vet($bytes, (string)$f['name']); } catch (\InvalidArgumentException $e) { return $this->err($e->getMessage()); }
-			$file = ['name' => basename((string)$f['name']), 'mime' => $mime, 'b64' => base64_encode($bytes)];
+			$sniff = (string)(new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
+			if (str_starts_with($bytes, "#!AMR")) $sniff = 'audio/amr';  // non reconnu par finfo
+			// Fichier audio joint : envoyé comme vocal WhatsApp (converti par le service), comme un enregistrement.
+			if (str_starts_with($sniff, 'audio/') || $sniff === 'application/ogg' || ($sniff === 'video/mp4' && preg_match('/\.m4a$/i', (string)$f['name']))) {
+				if ($text !== '') return $this->err('Envoyez le vocal séparément.');
+				if ((int)$f['size'] > 16 * 1024 * 1024) return $this->err('Fichier audio trop volumineux (16 Mo maximum).');
+				try { \OCA\CallCrm\Service\Antivirus::scan($bytes, (string)$f['name']); } catch (\InvalidArgumentException $e) { return $this->err($e->getMessage()); }
+				$file = ['name' => 'vocal.ogg', 'mime' => $sniff, 'b64' => base64_encode($bytes), 'voice' => true];
+			} else {
+				try { $mime = \OCA\CallCrm\Service\Antivirus::vet($bytes, (string)$f['name']); } catch (\InvalidArgumentException $e) { return $this->err($e->getMessage()); }
+				$file = ['name' => basename((string)$f['name']), 'mime' => $mime, 'b64' => base64_encode($bytes)];
+			}
 		}
 		$voice = $this->request->getUploadedFile('voice');
 		if ($voice) {
@@ -648,9 +658,10 @@ class WaController extends Controller {
 			$j = json_decode((string)$res->getBody(), true) ?: [];
 			if ($res->getStatusCode() >= 300 || empty($j['wamid'])) { return $this->err('Envoi refusé : ' . ($j['error'] ?? ('erreur ' . $res->getStatusCode())), Http::STATUS_BAD_GATEWAY); }
 		} catch (\Throwable $e) { return $this->err('Service WhatsApp injoignable : ' . $e->getMessage(), Http::STATUS_BAD_GATEWAY); }
-		$type = $voice ? 'audio' : ($file ? (str_starts_with($file['mime'], 'image/') ? 'image' : 'document') : 'text');
-		$this->wa->record(['wa_id' => $c['wa_id'], 'wamid' => $j['wamid'], 'direction' => 'out', 'type' => $type, 'text' => $voice && empty($j['file_path']) ? '🎤 Vocal envoyé' : $text, 'file_path' => $j['file_path'] ?? '',
-			'file_name' => $file['name'] ?? '', 'mime' => $voice ? 'audio/ogg' : ($file['mime'] ?? ''), 'user' => $me, 'ts' => time(), 'status' => 'sent']);
+		$isAudio = $voice || !empty($file['voice']);
+		$type = $isAudio ? 'audio' : ($file ? (str_starts_with($file['mime'], 'image/') ? 'image' : 'document') : 'text');
+		$this->wa->record(['wa_id' => $c['wa_id'], 'wamid' => $j['wamid'], 'direction' => 'out', 'type' => $type, 'text' => $isAudio && empty($j['file_path']) ? '🎤 Vocal envoyé' : $text, 'file_path' => $j['file_path'] ?? '',
+			'file_name' => $file['name'] ?? '', 'mime' => $isAudio ? 'audio/ogg' : ($file['mime'] ?? ''), 'user' => $me, 'ts' => time(), 'status' => 'sent']);
 		$this->wa->updateConv($id, ['status' => 'ouvert']);
 		return new JSONResponse(['ok' => true, 'wamid' => $j['wamid']]);
 	}
