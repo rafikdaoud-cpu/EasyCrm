@@ -33,6 +33,19 @@ class BankLoan {
 	private const DEFAULT = ['ttc' => 1, 'minAge' => 19, 'maxAge' => 70];
 	private static function cfg(): IConfig { return \OCP\Server::get(IConfig::class); }
 
+	/** Mensualités 60 mois par banque sur le montant financé (prix moins l'apport minimal de la banque) ; null si la banque ne finance pas. */
+	public static function banks60(float $price, ?array $banks = null): array {
+		$out = [];
+		foreach ($banks ?? self::all() as $b) { $out[$b['id']] = self::monthly($b, $price * (1 - ($b['minDown'] ?? 0) / 100), 60); }
+		return $out;
+	}
+
+	/** « Moyenne 60 mois » de la page Produits : moyenne des banques qui financent ce produit sur 60 mois, null si aucune. */
+	public static function average60(float $price): ?float {
+		$v = array_values(array_filter(self::banks60($price), fn($m) => $m !== null));
+		return $v ? round(array_sum($v) / count($v), 2) : null;
+	}
+
 	public static function all(): array {
 		$j = json_decode((string)self::cfg()->getAppValue('callcrm', 'bank_loan_banks', ''), true);
 		return array_map([self::class, 'clean'], is_array($j) ? $j : self::DEF);

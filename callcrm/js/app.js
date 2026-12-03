@@ -3544,9 +3544,9 @@ function wallSettingsCard() {
       h('button',{type:'button',onclick:()=>{if(confirm('Désactiver le lien de l’écran du plateau ?'))send({disable:1});}},'Désactiver le lien')));
 }
 
-function productPayments(row){
+function productPayments(row){ // « Moyenne 60 mois » du jour (moyenne des banques, comme la page Produits), plus jamais la mensualité du classeur
   const money=new Intl.NumberFormat('fr-DZ',{maximumFractionDigits:2});
-  return row.m60 ? ['60 mois · ', h('strong', {}, money.format(Number(row.m60))+' DA')] : '—';
+  return row.avg60!=null ? ['Moyenne 60 mois · ', h('strong', {}, money.format(Number(row.avg60))+' DA')] : '—';
 }
 
 function productDetails(row){

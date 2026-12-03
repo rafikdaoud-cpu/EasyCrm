@@ -33,16 +33,22 @@ class ActivityController extends Controller {
   if (!is_string($kind)||!is_string($cursor)||strlen($cursor)>256) return $this->error('Page invalide',400);
   try {
    $timeline = $this->activity->timeline($id,$kind,$cursor);
-   if ($kind==='product' && $timeline['rows']) {
+   // Produits ajoutés (onglet Produits et chronologie complète) : disponibilité, lien et « Moyenne 60 mois » du jour,
+   // calculée comme dans la page Produits (moyenne des banques, prix moins l’apport minimal) ; les mensualités du classeur sont retirées.
+   if (in_array($kind, ['product', 'all'], true) && array_filter($timeline['rows'], fn($e) => ($e['kind'] ?? '') === 'product')) {
     $products = [];
-    foreach (Server::get(WaChatbot::class)->publishedConfig()['listing'] as $row) {
+    foreach (Server::get(WaChatbot::class)->get()['listing'] as $row) {
      $products[WaChatbot::productId($row)] = $row;
     }
     foreach ($timeline['rows'] as &$event) {
+     if (($event['kind'] ?? '') !== 'product') continue;
      $live = $products[WaChatbot::productId($event['body'])] ?? [];
      $event['body']['product_url'] = $live['product_url'] ?? '';
      $event['body']['availability'] = $live['availability'] ?? '';
      $event['body']['stock_location'] = $live['stock_location'] ?? '';
+     $price = (float)($live['sale_ttc'] ?? 0);
+     $event['body']['avg60'] = $price > 0 ? \OCA\CallCrm\Service\BankLoan::average60($price) : null;
+     unset($event['body']['m60'], $event['body']['m12'], $event['body']['m24'], $event['body']['m36'], $event['body']['m48']);
     }
     unset($event);
    }
