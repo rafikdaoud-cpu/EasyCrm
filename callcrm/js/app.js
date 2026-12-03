@@ -2618,6 +2618,8 @@ function sourceStats(rows, nameOf) {
   return h('section', {class:'card stats-panel'}, h('div', {class:'bar'}, h('h3', {}, 'Clients par source'), pick),
     h('p', {class:'muted'}, 'Dossiers actuellement au statut choisi (Qualifié par défaut), par source d’arrivée et par commercial attribué, avec les filtres ci-dessus (période du dernier appel, commerciaux, groupes, catégories).'), out);
 }
+// Contact = client joint : toutes les réponses sauf « Ne répond pas », « À rappeler (occupé) » et « Faux numéro » (Call CRM 0.58.99).
+const NOT_REACHED = ['injoignable', 'rappel', 'faux_numero'];
 async function stats() {
   const nameOf = u => (me.commerciaux.find(c => c.uid === u) || {name:u}).name;
   const box = h('div', {}, skel()), kpis = h('div', {class:'stats-kpis', 'aria-live':'polite'}), overview = h('div'), team = h('div'), teamTable = h('div');
@@ -2683,7 +2685,7 @@ async function stats() {
       const by = {};
       s.calls.forEach(c => { (by[c.user_id] = by[c.user_id] || {})[c.result] = c.n; });
       const cbk = new Set(Object.values(STD).filter(x => x.callback).map(x => x.key)), perf = {};
-      s.calls.forEach(c => { const o = perf[c.user_id] = perf[c.user_id] || {n:0, ct:0, it:0}; const n = Number(c.n); o.n += n; if (!cbk.has(c.result) && c.result !== 'faux_numero') o.ct += n; if (c.result === 'interesse') o.it += n; });
+      s.calls.forEach(c => { const o = perf[c.user_id] = perf[c.user_id] || {n:0, ct:0, it:0}; const n = Number(c.n); o.n += n; if (!NOT_REACHED.includes(c.result)) o.ct += n; if (c.result === 'interesse') o.it += n; });
       Object.keys(s.today || {}).forEach(u => { perf[u] = perf[u] || {n:0, ct:0, it:0}; });
       const pct = (a, b) => b ? Math.round(100 * a / b) + ' %' : '—';
       const goal = Number(s.goal) || 0;

@@ -79,7 +79,8 @@ class DailyReport {
 			$n = (int)$c['n']; $u = (string)$c['user_id']; $r = (string)$c['result'];
 			$a = &$agents[$u]; $a ??= ['calls' => 0, 'contacts' => 0, 'interested' => 0, 'qualified' => 0];
 			$a['calls'] += $n; $calls += $n; $results[$r] = ($results[$r] ?? 0) + $n;
-			if (!in_array($r, $cb, true) && $r !== 'faux_numero') { $a['contacts'] += $n; $contacts += $n; }
+			// Contact = client joint : tout sauf « Ne répond pas », « À rappeler (occupé) », « Faux numéro ».
+			if (!in_array($r, ['injoignable', 'rappel', 'faux_numero'], true)) { $a['contacts'] += $n; $contacts += $n; }
 			if ($r === 'interesse') { $a['interested'] += $n; $interested += $n; }
 			if (in_array($r, $qualified, true)) { $a['qualified'] += $n; $qual += $n; }
 			unset($a);
