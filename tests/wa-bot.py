@@ -84,6 +84,16 @@ for q, want in (("bonjour je veux une moto", "fr"), ("salam khouya kayen moto", 
     ok(app.bot_first_lang(q.casefold()) == want, f"langue du premier message : {q} → {app.bot_first_lang(q.casefold())} (attendu {want or 'question'})")
 ok(app.bot_step(None, "", "slm", {})[0] == "language", "hésitation : la langue est demandée")
 ok(app.bot_step(None, "", "bonjour", {})[1] == "fr", "français net : pas de question")
+for q, want in (("En français", "fr"), ("francais svp", "fr"), ("بالعربية", "ar"), ("en arabe stp", "ar"), ("je veux un climatiseur", ""), ("عربي", "ar")):
+    ok(app.bot_lang_switch(q) == want, f"changement de langue : {q} → {app.bot_lang_switch(q)}")
+r = app.bot_learned_reply(("faq", "ar"), "", "en français", {})[0]
+ok(r[0] == "product" and r[1] == "fr" and "Comment pouvons-nous" in r[2], f"« En français » : menu en français → {r}")
+r = app.bot_learned_reply(('pq_age|{"name":"Karim"}', "fr"), "", "بالعربية", {})[0]
+ok(r[0].startswith("pq_age|") and r[1] == "ar" and "كم عمركم" in r[2], f"changement de langue pendant les questions → {r}")
+# Conversation réelle du 03/12/2026 (hors horaires, client sans réponse) : chaque message reçoit maintenant une réponse utile.
+for q, want in (("je veut un climatiseur", "model"), ("bonsoir", "product"), ("répond", "product"), ("en français", "product"), ("السلام عليكم", "product")):
+    r = app.bot_learned_reply(("faq", "fr"), "", q, {})[0]
+    ok(r and r[0] == want, f"{q} → {r}")
 m = app.bot_step(None, "fr", "", {})
 ok(m[0] == "product" and [k for k, _ in m[3]] == ["moto", "appliance", "furniture", "finance", "track", "docs", "shops", "agent"], f"menu principal → {m}")
 ok("Dely Brahim" in app.bot_step(("product", "fr"), "shops", "", {})[2], "menu : agences")

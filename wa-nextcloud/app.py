@@ -494,6 +494,23 @@ BOT_FRENCH_WORDS = {"bonjour", "bonsoir", "salut", "je", "j", "vous", "est", "le
                     "facilite", "facilites", "disponible", "acheter", "aimerais", "renseignement", "information", "informations", "et", "avec"}
 
 
+BOT_GREETINGS_LATIN = {"slm", "salam", "salem", "slam", "saha", "sahit", "cc", "coucou", "hi", "hello", "bjr", "bsr", "ahlan", "marhba", "svp"}
+BOT_GREETINGS = BOT_GREETINGS_LATIN | {"bonjour", "bonsoir", "salut", "repond", "repondez", "allo", "alo", "السلام", "عليكم", "سلام", "مرحبا", "صباح", "مساء", "الخير",
+                                       "النور", "اهلا", "رد", "ردو", "جاوب", "جاوبو", "svp", "stp", "merci", "?", "؟"}
+
+
+def bot_lang_switch(text):
+    """« en français », « français svp », « parlez français », « بالعربية », « en arabe »… : langue demandée, sinon « »."""
+    key = bot_key(text)
+    if len(key.split()) > 4:
+        return ""
+    if re.search(r"\b(francais|french|fr)\b", key) or "بالفرنسية" in key or "فرنسية" in key or "بالفرنسي" in key:
+        return "fr"
+    if re.search(r"\b(arabe|arabic|3arbia|3arbiya|bel3arbia)\b", key) or re.search(r"(^|\s)(بالعربية|العربية|عربية|بالعربي|عربي)($|\s)", key):
+        return "ar"
+    return ""
+
+
 def bot_first_lang(text):
     """Premier message : « ar » ou « fr » quand c'est net, « » quand le robot hésite (il demande alors la langue).
     Écriture arabe dominante ou darija en lettres latines → arabe ; un mot français courant → français ; sinon (« slm », « ok », « cuxi »,
@@ -505,7 +522,7 @@ def bot_first_lang(text):
     if arabic:
         return ""
     words = set(bot_key(text).split())
-    if words <= {"slm", "salam", "salem", "slam", "saha", "sahit", "cc", "coucou", "hi", "hello", "bjr", "bsr", "ahlan", "marhba", "svp"}:
+    if words <= BOT_GREETINGS_LATIN:
         return ""  # une salutation seule ne dit pas la langue
     if latin and bot_is_darija(text):
         return "ar"
@@ -528,7 +545,8 @@ def send_closed_notice(phone, num, uid, value, event, now=None):
         if claim.rowcount != 1:
             return False
     state = bot_state(phone)
-    language = closed_notice_language(event.get("text", ""), state[1] if state else "")
+    previous = state[1] if state and state[1] in ("fr", "ar") else ""
+    language = bot_first_lang(event.get("text", "").casefold()) or previous or closed_notice_language(event.get("text", ""), "")
     text = closed_notice(language)
     labels = ("اسأل الروبوت", "انتظار مستشار") if language == "ar" else ("Poser une question", "Attendre un agent")
     buttons = [{"type": "reply", "reply": {"id": "crm_" + key, "title": title}}
@@ -1468,6 +1486,12 @@ def bot_step(state, choice, body, config=None):
     if step in ("faq", "product", "language") and bot_matches_phrase(bot_key(body), BOT_OFFER_TERMS + ("kayen", "كاين", "عندكم", "vous avez")) \
             and not bot_category(choice, body):
         return bot_step(("language", ""), lang, "", config)
+    # Message libre après une réponse : une catégorie citée (« je veux un climatiseur ») enchaîne sur le modèle,
+    # une salutation ou une relance seule (« bonsoir », « répond ») affiche le menu au lieu de passer la main.
+    if step == "faq" and not choice and bot_category("", body):
+        return ("model", lang, t.get("model", "ما هو الموديل المطلوب؟" if arabic else "Quel modèle recherchez-vous ?"), [])
+    if step == "faq" and not choice and body and set(bot_key(body).split()) <= BOT_GREETINGS:
+        return bot_step(("language", ""), lang, "", config)
     if step == "product":
         if bot_key(choice or body) in {"moto", "appliance", "electromenager", "furniture", "meuble", "meubles",
                                       "amenagement", "meuble amenagement", "meubles amenagement", "دراجة نارية", "اجهزة منزلية", "اثاث",
@@ -1549,6 +1573,16 @@ def bot_classify_intent(phrase):
 
 
 def bot_learned_reply(state, choice, body, config):
+    # « En français » / « بالعربية » : la langue change et la question en cours (ou le menu) est reposée dans cette langue.
+    switch = "" if choice else bot_lang_switch(body)
+    if switch:
+        name, _, raw = (state[0] if state else "").partition("|")
+        if name.startswith("pq_"):
+            try:
+                return bot_pq_ask(name[3:], switch, json.loads(raw) if raw else {}), None
+            except ValueError:
+                pass
+        return bot_step(("language", ""), switch, "", config), None
     # La réponse suit la langue du message reçu ; un bouton garde la langue de la conversation.
     if state and not choice:
         state = (state[0], bot_message_lang(body, state[1]))
@@ -1650,8 +1684,15 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
             prompt = "واش هو سؤالك؟" if language == "ar" else "Quelle est votre question ?"
             reply = ("faq", language, prompt, [])
         unresolved = None
+    elif step in ("closed_choice", "closed_wait") and not choice:
+        # Hors horaires, client en attente : une question claire (produit, prix, langue) reçoit quand même la réponse du robot
+        # (03/12/2026 : un client sans réponse après « En français ») ; sinon le silence jusqu'à la réouverture.
+        reply, unresolved = bot_learned_reply(("faq", language), "", event["text"].strip().casefold(), crm.get("chatbot") or {})
+        if not reply or reply[0].partition("|")[0] in ("waiting_agent", "language"):
+            return
+        opted_in, state = True, ("faq", language)
     else:
-        if step in ("closed_choice", "closed_wait") or choice in ("closed_bot", "closed_agent"):
+        if choice in ("closed_bot", "closed_agent"):
             return
         if opted_in:
             state = (step[len(CLOSED_BOT_PREFIX):], language)
@@ -1661,9 +1702,11 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
     if reply is None:
         return
     step, lang, text, buttons = reply
+    if opted_in and step.startswith("waiting_agent") and not business_open() and "16" not in text:
+        text += "\n" + ("سيرد عليكم أحد مستشارينا عند استئناف العمل." if lang == "ar" else "Un conseiller vous répondra à la réouverture.")
     previous = state[0].partition("|")[0] if state else None
     said = {}
-    if previous == "product" and step == "model":
+    if previous in ("product", "faq") and step == "model":
         said["category"] = bot_category(choice, event["text"])
     elif previous == "model" and step.startswith("wilaya"):
         said["model"] = event["text"].strip()[:120]
