@@ -244,7 +244,8 @@ class WaController extends Controller {
 		$banks = $manage ? [] : \OCA\CallCrm\Service\BankLoan::all();
 		// Mensualité totale sur 60 mois pour chaque banque du simulateur (prix TTC, sans apport).
 		foreach ($page as &$item) {
-			if ($banks) { $price = $prices[WaChatbot::productId($item)] ?? 0; $item['banks60'] = []; foreach ($banks as $b) { $item['banks60'][$b['id']] = \OCA\CallCrm\Service\BankLoan::monthly($b, $price * (1 - ($b['minDown'] ?? 0) / 100), 60); }  // montant financé : prix moins l'apport minimal de la banque }
+			// Mensualité par banque sur le montant financé : prix moins l'apport minimal de la banque.
+			if ($banks) { $price = $prices[WaChatbot::productId($item)] ?? 0; $item['banks60'] = []; foreach ($banks as $b) { $item['banks60'][$b['id']] = \OCA\CallCrm\Service\BankLoan::monthly($b, $price * (1 - ($b['minDown'] ?? 0) / 100), 60); } }
 		}
 		unset($item);
 		return new JSONResponse(['rows'=>$page,'total'=>count($rows),'families'=>array_values($families),'banks'=>array_map(fn($b)=>['id'=>$b['id'],'name'=>$b['name']],$banks)]);
