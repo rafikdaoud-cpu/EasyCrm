@@ -1287,10 +1287,8 @@ def bot_prequal(step, lang, choice, body):
     elif question == "email":
         if bot_key(text) in ("non", "no", "لا", "la", "aucun", "ma3andich", "معنديش"):
             value = ""
-        elif re.fullmatch(r"[^@\s]{1,64}@[^@\s]+\.[a-z]{2,}", text.casefold()) and len(text) <= 120:
-            value = text.casefold()
-        else:
-            return bot_pq_ask(question, lang, data, "عنوان البريد غير صحيح." if arabic else "Cette adresse e-mail ne semble pas valide.")
+        else:  # adresse douteuse : pas bloquant, on passe à la suite sans l'enregistrer
+            value = text.casefold() if re.fullmatch(r"[^@\s]{1,64}@[^@\s]+\.[a-z]{2,}", text.casefold()) and len(text) <= 120 else ""
     else:  # âge et montants
         value = bot_pq_number(text)
         bounds = {"age": (15, 99), "income": (0, 10_000_000), "loan_amount": (0, 10_000_000)}[question]
@@ -1310,15 +1308,18 @@ def bot_prequal(step, lang, choice, body):
         following = PQ_NEXT[question]
     if following:
         return bot_pq_ask(following, lang, data)
-    data["verdict"] = "cdd" if data.get("contract") == "cdd" else "senior" if data.get("age", 0) >= PQ_MAX_AGE else "ok"
+    data["verdict"] = ("cdd" if data.get("contract") == "cdd" else "self" if data.get("job") == "self"
+                       else "senior" if data.get("age", 0) >= PQ_MAX_AGE else "ok")
     product, wilaya = data.get("m") or "—", data.get("w") or "—"
     if arabic:
         text = f"شكراً لكم، تم تسجيل طلبكم ✅\nالمنتج: {product}\nالولاية: {wilaya}\n"
         text += {"cdd": "بما أنكم بعقد محدد المدة، سيتصل بكم أحد مستشارينا لتأكيد ودراسة ملفكم.",
+                 "self": "سيتصل بكم أحد مستشارينا لدراسة ملفكم.",
                  "senior": "سيتصل بكم أحد مستشارينا لمعالجة ملفكم."}.get(data["verdict"], "سيرد عليكم أحد مستشارينا هنا، من الأحد إلى الخميس من 8:30 إلى 16:30.")
     else:
         text = f"Merci, votre demande est bien enregistrée ✅\nProduit : {product}\nWilaya : {wilaya}\n"
         text += {"cdd": "Comme vous êtes en CDD, un conseiller vous appellera pour confirmer et étudier votre dossier.",
+                 "self": "Un conseiller vous appellera pour étudier votre dossier.",
                  "senior": "Un conseiller vous appellera pour traiter votre dossier."}.get(data["verdict"], "Un conseiller vous répond ici, du dimanche au jeudi de 8 h 30 à 16 h 30.")
     return "waiting_agent|" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), lang, text, []
 

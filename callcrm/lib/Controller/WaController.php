@@ -256,7 +256,7 @@ class WaController extends Controller {
 				isset($pq['bank']) ? 'domiciliation ' . (['ccp' => 'CCP', 'public_bank' => 'banque publique', 'private_bank' => 'banque privée', 'no_account' => 'pas de compte'][$pq['bank']] ?? '') : '',
 				isset($pq['statement']) ? 'relevé 6 mois ' . ($yes[$pq['statement']] ?? '') : '', isset($pq['down']) ? 'apport ' . ($yes[$pq['down']] ?? '') : '']);
 			$result = ['income' => 'NON ÉLIGIBLE (revenu : sans revenu fixe ou moins de 25 000 DA)', 'age' => 'NON ÉLIGIBLE (âge hors 19-70 ans)',
-				'cdd' => 'CDD : à rappeler pour confirmer et étudier le dossier', 'senior' => 'retraité de 70 ans ou plus : à rappeler pour traiter le dossier', 'ok' => 'éligible à étudier'][$verdict] ?? '';
+				'cdd' => 'CDD : à rappeler pour confirmer et étudier le dossier', 'self' => 'commerçant / profession libérale : à rappeler pour étudier le dossier', 'senior' => 'retraité de 70 ans ou plus : à rappeler pour traiter le dossier', 'ok' => 'éligible à étudier'][$verdict] ?? '';
 			$note = 'Pré-qualification WhatsApp : ' . implode(', ', $parts) . ($result !== '' ? '. Résultat : ' . $result . '.' : '.');
 			if ($refused && ($p['status'] ?? '') === 'nouveau') { $upd['status'] = 'non_eligible'; }
 		}
