@@ -795,7 +795,7 @@ body.crm-glass-on #callcrm-chat .crm-chat-panel,body.crm-glass-on #callcrm-chat 
 /* Liste des dossiers : colonnes choisies et largeurs (grille) */
 #callcrm .crm-list{--crm-cols:minmax(200px,2.2fr) minmax(90px,1fr) minmax(110px,1.2fr) 178px minmax(120px,1.2fr) 110px 130px minmax(110px,1fr) minmax(110px,1fr) 84px}
 @media(min-width:1101px){#callcrm .crm-list .row{grid-template-columns:var(--crm-cols)}#callcrm .crm-list .row:has(.cell-ck){grid-template-columns:24px var(--crm-cols)}}
-#callcrm .crm-list.hide-cell-w .cell-w,#callcrm .crm-list.hide-cell-c .cell-c,#callcrm .crm-list.hide-cell-s .cell-s,#callcrm .crm-list.hide-cell-cb .cell-cb,#callcrm .crm-list.hide-cell-d .cell-d,#callcrm .crm-list.hide-cell-m .cell-m,#callcrm .crm-list.hide-cell-t .cell-t,#callcrm .crm-list.hide-cell-src .cell-src{display:none!important}
+#callcrm .crm-list.hide-cell-w .cell-w,#callcrm .crm-list.hide-cell-c .cell-c,#callcrm .crm-list.hide-cell-s .cell-s,#callcrm .crm-list.hide-cell-cb .cell-cb,#callcrm .crm-list.hide-cell-d .cell-d,#callcrm .crm-list.hide-cell-m .cell-m,#callcrm .crm-list.hide-cell-ab .cell-ab,#callcrm .crm-list.hide-cell-at .cell-at,#callcrm .crm-list.hide-cell-t .cell-t,#callcrm .crm-list.hide-cell-src .cell-src{display:none!important}
 #callcrm .crm-tbl-tools{flex-wrap:wrap}
 #callcrm .crm-tbl-cols[open]{flex-basis:100%;order:2}
 #callcrm .crm-tbl-cols>summary{margin-left:auto;width:max-content}

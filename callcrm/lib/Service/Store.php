@@ -113,12 +113,20 @@ class Store {
 		}
 		return $rows;
 	}
+	private const ASSIGNED_AT_SQL = "(SELECT MAX(e.created_at) FROM *PREFIX*callcrm_client_events e WHERE e.prospect_id = p.id AND e.kind = 'assign')";
 	public function search(?string $uid, array $f, int $limit, int $off): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('p.*')->from('callcrm_prospects', 'p');
+		// Dernière affectation (chronologie) : qui l'a faite et quand.
+		$qb->selectAlias($qb->createFunction("(SELECT e.user_id FROM *PREFIX*callcrm_client_events e WHERE e.prospect_id = p.id AND e.kind = 'assign' ORDER BY e.created_at DESC, e.id DESC LIMIT 1)"), 'assigned_by');
+		$qb->selectAlias($qb->createFunction(self::ASSIGNED_AT_SQL), 'assigned_at');
 		$this->where($qb, $uid, $f);
 		$cols = ['nom' => 'lastname', 'date' => 'created_at', 'statut' => 'status', 'wilaya' => 'c5', 'categorie' => 'c2', 'source' => 'source', 'appel' => 'last_call_at', 'rappel' => 'callback_at'];
-		if (($f['sort'] ?? '') === 'modif') {
+		if (($f['sort'] ?? '') === 'assigne') {
+			$qb->orderBy($qb->createFunction(self::ASSIGNED_AT_SQL), ($f['dir'] ?? '') === 'desc' ? 'DESC' : 'ASC')->addOrderBy('id', 'DESC');
+		} elseif (($f['sort'] ?? '') === 'assignepar') {
+			$qb->orderBy($qb->createFunction("(SELECT e.user_id FROM *PREFIX*callcrm_client_events e WHERE e.prospect_id = p.id AND e.kind = 'assign' ORDER BY e.created_at DESC, e.id DESC LIMIT 1)"), ($f['dir'] ?? '') === 'desc' ? 'DESC' : 'ASC')->addOrderBy('id', 'DESC');
+		} elseif (($f['sort'] ?? '') === 'modif') {
 			$qb->orderBy($qb->createFunction(self::MODIFIED_SQL), ($f['dir'] ?? '') === 'desc' ? 'DESC' : 'ASC')->addOrderBy('id', 'DESC');
 		} elseif (!empty($f['sort']) && isset($cols[$f['sort']])) {
 			$qb->orderBy($cols[$f['sort']], ($f['dir'] ?? '') === 'desc' ? 'DESC' : 'ASC')->addOrderBy('id', 'DESC');

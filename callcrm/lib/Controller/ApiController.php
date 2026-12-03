@@ -282,7 +282,10 @@ class ApiController extends Controller {
 			$eff = $lim === 0 ? 5000 : $lim; if ($lim === 0) { $off = 0; }
 			$rows = $this->s->withActivity($this->s->search($this->scope(), $f, $eff, $off));
 			$names = [];
-			foreach ($rows as &$r) { $u = $r['handled_by']; $r['handled_name'] = $u === null ? null : ($names[$u] ??= ($this->um->getDisplayName($u) ?: $u)); }
+			foreach ($rows as &$r) {
+				$u = $r['handled_by']; $r['handled_name'] = $u === null ? null : ($names[$u] ??= ($this->um->getDisplayName($u) ?: $u));
+				$a = (string)($r['assigned_by'] ?? ''); $r['assigned_by_name'] = $a === '' ? null : (in_array($a, ['system', 'auto', 'chatbot'], true) ? ($a === 'chatbot' ? 'Robot WhatsApp' : 'Automatique') : ($names[$a] ??= ($this->um->getDisplayName($a) ?: $a)));
+			}
 			unset($r);
 			return new JSONResponse(['rows' => $this->maskRows($rows), 'total' => $this->s->count($this->scope(), $f), 'limit' => $lim]);
 		}
