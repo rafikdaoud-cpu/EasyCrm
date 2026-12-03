@@ -91,9 +91,13 @@ ok(r[0] == "product" and r[1] == "fr" and "Comment pouvons-nous" in r[2], f"« E
 r = app.bot_learned_reply(('pq_age|{"name":"Karim"}', "fr"), "", "بالعربية", {})[0]
 ok(r[0].startswith("pq_age|") and r[1] == "ar" and "كم عمركم" in r[2], f"changement de langue pendant les questions → {r}")
 # Conversation réelle du 03/12/2026 (hors horaires, client sans réponse) : chaque message reçoit maintenant une réponse utile.
-for q, want in (("je veut un climatiseur", "model"), ("bonsoir", "product"), ("répond", "product"), ("en français", "product"), ("السلام عليكم", "product")):
+for q, want in (("je veut un climatiseur", "waiting_agent"), ("bonsoir", "product"), ("répond", "product"), ("en français", "product"), ("السلام عليكم", "product")):
     r = app.bot_learned_reply(("faq", "fr"), "", q, {})[0]
     ok(r and r[0] == want, f"{q} → {r}")
+clim = {"listing": [dict(zip(("reference", "designation", "family", "brand", "availability", "m60"), r)) for r in [
+    ("MX-X12UT-IMVS", "CLIMATISEUR", "Climatiseur", "MAXWELL", "in_stock", "2005"), ("Mx-CH09-INV4-C", "AC Maxwell 9000 Btu/h", "Climatiseur", "MAXWELL", "in_stock", "1883.99")]]}
+r = app.bot_learned_reply(("faq", "fr"), "", "je veut un climatiseur", clim)[0]
+ok("Mx-CH09-INV4-C" in r[2] and "MX-X12UT-IMVS" in r[2], f"« je veut un climatiseur » : liste des climatiseurs, pas un seul modèle → {r}")
 m = app.bot_step(None, "fr", "", {})
 ok(m[0] == "product" and [k for k, _ in m[3]] == ["moto", "appliance", "furniture", "finance", "track", "docs", "shops", "agent"], f"menu principal → {m}")
 ok("Dely Brahim" in app.bot_step(("product", "fr"), "shops", "", {})[2], "menu : agences")

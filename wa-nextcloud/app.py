@@ -967,7 +967,9 @@ BOT_FAMILIES = (
 BOT_OFFER_TERMS = ("متوفر", "متوفرة", "المتوفرة", "المتوفرين", "متوفرين", "انواع", "الانواع", "نوع", "واش من", "شنو", "ماهي", "ما هي",
                    "واش عندكم", "قائمة", "الموديلات", "موديلات", "احتاج", "نحتاج", "حاب", "نحب", "بغيت", "nheb", "bghit", "حابب",
                    "types", "type", "modeles", "modele", "models", "disponible", "disponibles", "quels", "quelles", "liste", "gamme",
-                   "catalogue", "je veux", "je cherche", "cherche", "besoin")
+                   "catalogue", "je veux", "je cherche", "cherche", "besoin",
+                   # Fautes et tournures courantes (« je veut un climatiseur », 03/12/2026).
+                   "je veut", "je voudrais", "je voudrai", "j aimerais", "acheter", "nchri", "نشري", "نشتري")
 
 
 def bot_strip_articles(question):
