@@ -316,7 +316,7 @@ class DailyReport {
 				$h .= '<tr><td style="padding:3px 6px">' . sprintf('%02d h', $hr) . '</td><td style="padding:3px 0;white-space:nowrap">' . $seg($v['answered'], '#16a34a') . $seg($v['lost'], '#f97316') . $seg($v['closed'], '#9ca3af') . '</td>'
 					. '<td style="text-align:center">' . $v['received'] . '</td><td style="text-align:center">' . $v['answered'] . '</td><td style="text-align:center">' . $v['lost'] . '</td><td style="text-align:center">' . $v['closed'] . '</td></tr>';
 			}
-			$h .= '</table><p style="font-size:12px;color:#6b7280;margin:4px 0">Vert : répondus par un conseiller · orange : perdus pendant l’ouverture (raccroché dans le menu ou la file) · gris : établissement fermé.</p>';
+			$h .= '</table><p style="font-size:12px;color:#6b7280;margin:4px 0"><span style="display:inline-block;width:12px;height:12px;background:#16a34a;vertical-align:middle;margin-right:4px"></span>Répondus par un conseiller · <span style="display:inline-block;width:12px;height:12px;background:#f97316;vertical-align:middle;margin-right:4px"></span>Perdus pendant l’ouverture (raccroché dans le menu ou la file) · <span style="display:inline-block;width:12px;height:12px;background:#9ca3af;vertical-align:middle;margin-right:4px"></span>Établissement fermé</p>';
 		}
 		$s = $c['sms'] ?? [];
 		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">SMS envoyés</h2>' . $bars(array_filter(['Par les commerciaux' => $s['manual'] ?? 0, 'Envoi groupé' => $s['bulk'] ?? 0,
