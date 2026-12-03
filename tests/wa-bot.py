@@ -47,20 +47,29 @@ ok("0553 553 553" in say("اذا سجلة على دراجة متا  يتصلون
 ok("نقدًا" in say("وشحال راه تدير بلا تقصيد")[2], "paiement comptant")
 ok(say("Donne moi tout les modèles disponibles", ("faq", "fr"))[0] == "product", "demande générale : menu des produits")
 r = say("Alger", ('wilaya|{"m":"CUXI II"}', "fr"))
-ok("Alger" in r[2] and r[0].startswith("pq_job|") and "situation professionnelle" in r[2] and len(r[3]) == 6, f"wilaya puis pré-qualification → {r}")
-def pq(state, choice, lang="fr"):
-    return app.bot_step(state, choice, "", {})
-s = r
-for c in ("pq_public", "pq_cdd", "pq_30_50", "pq_ccp", "pq_yes", "pq_depends"):
-    s = pq((s[0], "fr"), c)
-ok(s[0] == "waiting_agent" and "CUXI II" in s[2] and "Alger" in s[2] and "CDD" in s[2] and "appellera" in s[2], f"fin de parcours CDD → {s}")
-ok("n'acceptent pas" in pq((r[0], "fr"), "pq_none")[2], "sans revenu : refus des banques partenaires")
-s = pq((r[0], "ar"), "pq_military"); ok(s[0].startswith("pq_income|") and "أقل من 25.000 دج" in [x[1] for x in s[3]], f"militaire : revenu directement → {s}")
-ok("لا تقبل" in pq((s[0], "ar"), "pq_lt25")[2], "moins de 25 000 DA : refus")
-s = pq((r[0], "fr"), "pq_retired"); s = pq((s[0], "fr"), "pq_lt25")
-ok(s[0].startswith("pq_bank|"), f"retraité sous 25 000 DA : pas de refus → {s}")
-ok(pq((s[0], "fr"), "")[0].startswith("pq_bank|") and "pas compris" in app.bot_step((s[0], "fr"), "", "bonjour", {})[2], "réponse non comprise : question reposée")
-ok(app.bot_step((s[0], "fr"), "", "banque publique", {})[0].startswith("pq_statement|"), "réponse écrite reconnue")
+ok("Alger" in r[2] and r[0].startswith("pq_name|") and "nom" in r[2], f"wilaya puis pré-qualification → {r}")
+def go(state, answer, lang="fr"):
+    choice = answer if answer.startswith("pq_") else ""
+    return app.bot_step((state[0], lang), choice, "" if choice else answer.casefold(), {})
+def run(answers, lang="fr", start=r):
+    s = start
+    for a in answers:
+        s = go(s, a, lang)
+    return s
+import json as _j
+data = lambda s: _j.loads(s[0].partition("|")[2])
+s = run(["Karim Benali", "34", "karim@exemple.dz", "pq_public", "pq_cdd", "45 000", "pq_yes", "8.000", "pq_ccp", "pq_yes", "pq_depends"])
+ok(s[0].startswith("waiting_agent|") and "CUXI II" in s[2] and "Alger" in s[2] and "appellera" in s[2], f"fin de parcours CDD → {s}")
+d = data(s); ok((d["name"], d["age"], d["email"], d["income"], d["loan_amount"], d["verdict"]) == ("Karim Benali", 34, "karim@exemple.dz", 45000, 8000, "cdd"), f"réponses gardées → {d}")
+s = run(["Karim Benali", "30", "non", "pq_self", "60000", "pq_no", "pq_private_bank", "pq_no", "pq_no"]); ok(data(s)["verdict"] == "ok" and data(s)["email"] == "", f"sans e-mail ni crédit → {s}")
+ok("n'acceptent pas" in run(["Karim Benali", "40", "non", "pq_none"])[2], "sans revenu : refus")
+s = run(["Karim Benali", "40", "non", "pq_military", "20000"]); ok("n'acceptent pas" in s[2] and data(s)["verdict"] == "income", "moins de 25 000 DA : refus")
+s = run(["Karim Benali", "65", "non", "pq_retired", "20000"]); ok(s[0].startswith("pq_loan|"), f"retraité de 65 ans sous 25 000 DA : accepté → {s}")
+s = run(["Karim Benali", "72"]); ok("19 à 70 ans" in s[2] and data(s)["verdict"] == "age", f"72 ans : refus → {s}")
+ok("19 و70" in run(["كريم بن علي", "١٧"], "ar")[2], "17 ans (chiffres arabes) : refus")
+ok("nombre" in run(["Karim Benali", "trente"])[2], "âge non numérique : question reposée")
+ok("valide" in run(["Karim Benali", "30", "karim@"])[2], "e-mail invalide : question reposée")
+s = run(["Karim Benali", "30", "non"]); ok("pas compris" in go(s, "bonjour")[2] and go(s, "retraité")[0].startswith("pq_income|"), "liste : réponse écrite reconnue ou reposée")
 m = app.bot_step(None, "fr", "", {})
 ok(m[0] == "product" and [k for k, _ in m[3]] == ["moto", "appliance", "furniture", "finance", "track", "docs", "shops", "agent"], f"menu principal → {m}")
 ok("Dely Brahim" in app.bot_step(("product", "fr"), "shops", "", {})[2], "menu : agences")

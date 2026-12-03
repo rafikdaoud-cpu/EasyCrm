@@ -1203,18 +1203,21 @@ def bot_finance_flow(state, choice, body, config):
     return None
 
 
-# Pré-qualification après la wilaya (textes validés le 03/12/2026). Les réponses voyagent dans l'étape : « pq_job|{json} ».
+# Pré-qualification après la wilaya (textes validés le 03/12/2026). Les réponses voyagent dans l'étape : « pq_name|{json} ».
+# Questions libres (nom, âge, e-mail, montants) : options vides ; les autres : liste ou boutons.
 PQ_QUESTIONS = {
+    "name": ("Quels sont votre nom et votre prénom ?", "ما هو اسمكم ولقبكم؟", []),
+    "age": ("Quel âge avez-vous ?", "كم عمركم؟", []),
+    "email": ("Quelle est votre adresse e-mail ? (répondez « non » si vous n'en avez pas)", "ما هو بريدكم الإلكتروني؟ (أجيبوا بـ « لا » إن لم يكن لديكم)", []),
     "job": ("Quelle est votre situation professionnelle ?", "ما هي وضعيتكم المهنية؟", [
         ("public", "Salarié secteur public", "موظف في القطاع العام"), ("private", "Salarié secteur privé", "موظف في القطاع الخاص"),
         ("military", "Militaire / Armée, police, gendarmerie, protection civile", "عسكري / جيش، شرطة، درك، حماية مدنية"),
         ("retired", "Retraité", "متقاعد"), ("self", "Commerçant / libéral", "تاجر / مهنة حرة"), ("none", "Sans revenu fixe", "بدون دخل ثابت")]),
     "contract": ("Quel est votre type de contrat ?", "ما هو نوع عقد عملكم؟", [
         ("cdi", "CDI", "عقد غير محدد المدة"), ("cdd", "CDD", "عقد محدد المدة"), ("other", "Autre", "آخر")]),
-    "income": ("Quel est votre revenu net mensuel ?", "ما هو دخلكم الشهري الصافي؟", [
-        ("lt25", "Moins de 25 000 DA", "أقل من 25.000 دج"), ("25_30", "De 25 000 à 30 000 DA", "بين 25.000 و30.000 دج"),
-        ("30_50", "De 30 000 à 50 000 DA", "بين 30.000 و50.000 دج"), ("50_80", "De 50 000 à 80 000 DA", "بين 50.000 و80.000 دج"),
-        ("80_120", "De 80 000 à 120 000 DA", "بين 80.000 و120.000 دج"), ("gt120", "Plus de 120 000 DA", "أكثر من 120.000 دج")]),
+    "income": ("Quel est votre revenu net mensuel, en DA ? (exemple : 45000)", "ما هو دخلكم الشهري الصافي بالدينار؟ (مثال: 45000)", []),
+    "loan": ("Avez-vous déjà un crédit en cours ?", "هل لديكم قرض جارٍ حالياً؟", [("yes", "Oui", "نعم"), ("no", "Non", "لا")]),
+    "loan_amount": ("Quelle est la mensualité de ce crédit, en DA ? (exemple : 8000)", "ما هو القسط الشهري لهذا القرض بالدينار؟ (مثال: 8000)", []),
     "bank": ("Où votre salaire ou votre pension est-il versé ?", "أين يُصَبّ راتبكم أو معاشكم؟", [
         ("ccp", "CCP (Algérie Poste)", "بريد الجزائر (CCP)"), ("public_bank", "Banque publique", "بنك عمومي"),
         ("private_bank", "Banque privée", "بنك خاص"), ("no_account", "Pas de compte", "لا أملك حساباً")]),
@@ -1223,7 +1226,15 @@ PQ_QUESTIONS = {
     "down": ("Pouvez-vous verser un apport personnel ?", "هل يمكنكم دفع مساهمة شخصية؟", [
         ("yes", "Oui", "نعم"), ("no", "Non", "لا"), ("depends", "Selon le montant", "حسب المبلغ")]),
 }
-PQ_NEXT = {"contract": "income", "income": "bank", "bank": "statement", "statement": "down", "down": ""}
+PQ_NEXT = {"name": "age", "age": "email", "email": "job", "contract": "income", "income": "loan", "loan_amount": "bank",
+           "bank": "statement", "statement": "down", "down": ""}
+PQ_MIN_INCOME, PQ_MIN_AGE, PQ_MAX_AGE = 25000, 19, 70
+
+
+def bot_pq_number(body):
+    """« 45 000 », « 45.000 da », « ٤٥٠٠٠ » → 45000 ; « 45k » ou « 4.5 millions » non devinés (question reposée)."""
+    digits = re.sub(r"[\s.,']|da|dzd|دج|دينار", "", str(body).translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")).casefold())
+    return int(digits) if digits.isdigit() and len(digits) <= 9 else None
 
 
 def bot_pq_ask(question, lang, data, prefix=""):
@@ -1234,8 +1245,23 @@ def bot_pq_ask(question, lang, data, prefix=""):
             [("pq_" + key, a if arabic else f) for key, f, a in options])
 
 
+def bot_pq_refuse(lang, data, reason):
+    """Non éligible : message au client, fiche classée « Non éligible » par Call CRM (motif dans la note)."""
+    data = {**data, "verdict": reason}
+    arabic = lang == "ar"
+    if reason == "age":
+        text = ("شكراً على إجابتكم. للأسف، لا تقبل البنوك الشريكة لنا الملفات إلا للأشخاص الذين تتراوح أعمارهم بين 19 و70 سنة." if arabic else
+                "Merci pour votre réponse. Malheureusement, nos banques partenaires n'acceptent que les dossiers des personnes âgées de 19 à 70 ans.")
+    else:
+        text = ("شكراً على إجابتكم. للأسف، لا تقبل البنوك الشريكة لنا الملفات بدون دخل منتظم أو بدخل أقل من 25.000 دج." if arabic else
+                "Merci pour votre réponse. Malheureusement, nos banques partenaires n'acceptent pas les dossiers sans revenu régulier "
+                "ou avec un revenu inférieur à 25 000 DA.")
+    return "waiting_agent|" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), lang, text, []
+
+
 def bot_prequal(step, lang, choice, body):
-    """Une question par message ; refus des banques partenaires sans revenu ou sous 25 000 DA (retraités exclus), CDD : rappel d'un conseiller."""
+    """Une question par message. Non éligibles : sans revenu, revenu sous 25 000 DA (sauf retraités), âge hors 19-70 ans.
+    CDD : un conseiller rappelle pour confirmer. Les réponses complètent la fiche client (route /bot)."""
     name, _, raw = step.partition("|")
     question = name[3:]
     try:
@@ -1244,31 +1270,56 @@ def bot_prequal(step, lang, choice, body):
         data = {}
     arabic = lang == "ar"
     options = PQ_QUESTIONS[question][2]
-    pick = choice[3:] if choice.startswith("pq_") and any(choice[3:] == k for k, _, _ in options) else ""
-    if not pick:
-        said = bot_key(body)
-        pick = next((k for k, f, a in options if said and said in (bot_key(f), bot_key(a), bot_key(f.split(" / ")[0]), bot_key(a.split(" / ")[0]))), "")
-    if not pick:
-        return bot_pq_ask(question, lang, data, "لم نفهم إجابتكم. يرجى اختيار أحد الخيارات من القائمة." if arabic else
-                          "Je n'ai pas compris votre réponse. Merci de choisir une option dans la liste.")
-    data[question] = pick
-    if (question == "job" and pick == "none") or (question == "income" and pick == "lt25" and data.get("job") != "retired"):
-        return ("waiting_agent", lang, "شكراً على إجابتكم. للأسف، لا تقبل البنوك الشريكة لنا الملفات بدون دخل منتظم أو بدخل أقل من 25.000 دج." if arabic else
-                "Merci pour votre réponse. Malheureusement, nos banques partenaires n'acceptent pas les dossiers sans revenu régulier "
-                "ou avec un revenu inférieur à 25 000 DA.", [])
-    following = ("contract" if pick in ("public", "private") else "income") if question == "job" else PQ_NEXT[question]
+    again = "لم نفهم إجابتكم. يرجى اختيار أحد الخيارات من القائمة." if arabic else "Je n'ai pas compris votre réponse. Merci de choisir une option dans la liste."
+    text = str(body).strip()
+    if options:
+        pick = choice[3:] if choice.startswith("pq_") and any(choice[3:] == k for k, _, _ in options) else ""
+        if not pick:
+            said = bot_key(text)
+            pick = next((k for k, f, a in options if said and said in (bot_key(f), bot_key(a), bot_key(f.split(" / ")[0]), bot_key(a.split(" / ")[0]))), "")
+        if not pick:
+            return bot_pq_ask(question, lang, data, again)
+        value = pick
+    elif question == "name":
+        if not 3 <= len(text) <= 80 or bot_pq_number(text) is not None:
+            return bot_pq_ask(question, lang, data, "يرجى كتابة الاسم واللقب." if arabic else "Merci d'écrire votre nom et votre prénom.")
+        value = re.sub(r"\s+", " ", text).title()  # le texte arrive en minuscules : « karim benali » → « Karim Benali »
+    elif question == "email":
+        if bot_key(text) in ("non", "no", "لا", "la", "aucun", "ma3andich", "معنديش"):
+            value = ""
+        elif re.fullmatch(r"[^@\s]{1,64}@[^@\s]+\.[a-z]{2,}", text.casefold()) and len(text) <= 120:
+            value = text.casefold()
+        else:
+            return bot_pq_ask(question, lang, data, "عنوان البريد غير صحيح." if arabic else "Cette adresse e-mail ne semble pas valide.")
+    else:  # âge et montants
+        value = bot_pq_number(text)
+        bounds = {"age": (15, 99), "income": (0, 10_000_000), "loan_amount": (0, 10_000_000)}[question]
+        if value is None or not bounds[0] <= value <= bounds[1]:
+            return bot_pq_ask(question, lang, data, "يرجى كتابة رقم فقط." if arabic else "Merci de répondre par un nombre.")
+    data[question] = value
+    if question == "age" and not PQ_MIN_AGE <= value < PQ_MAX_AGE:
+        return bot_pq_refuse(lang, data, "age")
+    if (question == "job" and value == "none") or (question == "income" and value < PQ_MIN_INCOME and data.get("job") != "retired"):
+        return bot_pq_refuse(lang, data, "income")
+    if question == "job":
+        following = "contract" if value in ("public", "private") else "income"
+    elif question == "loan":
+        following = "loan_amount" if value == "yes" else "bank"
+    else:
+        following = PQ_NEXT[question]
     if following:
         return bot_pq_ask(following, lang, data)
+    data["verdict"] = "cdd" if data.get("contract") == "cdd" else "ok"
     product, wilaya = data.get("m") or "—", data.get("w") or "—"
     if arabic:
         text = f"شكراً لكم، تم تسجيل طلبكم ✅\nالمنتج: {product}\nالولاية: {wilaya}\n"
-        text += ("بما أنكم بعقد محدد المدة، سيتصل بكم أحد مستشارينا لتأكيد ودراسة ملفكم." if data.get("contract") == "cdd" else
+        text += ("بما أنكم بعقد محدد المدة، سيتصل بكم أحد مستشارينا لتأكيد ودراسة ملفكم." if data["verdict"] == "cdd" else
                  "سيرد عليكم أحد مستشارينا هنا، من الأحد إلى الخميس من 8:30 إلى 16:30.")
     else:
         text = f"Merci, votre demande est bien enregistrée ✅\nProduit : {product}\nWilaya : {wilaya}\n"
-        text += ("Comme vous êtes en CDD, un conseiller vous appellera pour confirmer et étudier votre dossier." if data.get("contract") == "cdd" else
+        text += ("Comme vous êtes en CDD, un conseiller vous appellera pour confirmer et étudier votre dossier." if data["verdict"] == "cdd" else
                  "Un conseiller vous répond ici, du dimanche au jeudi de 8 h 30 à 16 h 30.")
-    return "waiting_agent", lang, text, []
+    return "waiting_agent|" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), lang, text, []
 
 
 # Entrées du menu principal qui renvoient aux réponses existantes (suivi, pièces, showrooms).
@@ -1402,7 +1453,7 @@ def bot_step(state, choice, body, config=None):
         return handoff
     if step == "wilaya" and body and len(body) <= 40:
         place = body.strip().title() if re.fullmatch(r"[a-zà-ÿ' -]+", body.strip()) else body.strip()
-        return bot_pq_ask("job", lang, {**step_data, "w": place[:40]},
+        return bot_pq_ask("name", lang, {**step_data, "w": place[:40]},
                           f"شكراً، سجّلنا ولايتكم ({place})." if arabic else f"Merci, nous avons noté votre wilaya ({place}).")
     if step == "model" and body and not (tokens & PRICE_WORDS or "?" in body or "؟" in body):
         return ("wilaya|" + json.dumps({"m": body.strip()[:60]}, ensure_ascii=False), lang,
@@ -1592,6 +1643,14 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
         said["model"] = event["text"].strip()[:120]
     elif previous == "wilaya":
         said["wilaya"] = event["text"].strip()[:80]
+    if previous and previous.startswith("pq_") and "|" in step:
+        name, _, raw = step.partition("|")
+        try:
+            said["prequal"] = {**json.loads(raw), "final": not name.startswith("pq_")}
+        except ValueError:
+            pass
+        if not name.startswith("pq_"):
+            step = name
     payload = {"to": num or uid, "type": "text", "text": {"body": text}}
     if len(buttons) > 3:
         payload = {"to": num or uid, "type": "interactive", "interactive": {

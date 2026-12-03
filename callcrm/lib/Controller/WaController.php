@@ -166,9 +166,16 @@ class WaController extends Controller {
 		$upd = [];
 		if ($cat !== '' && trim((string)$p['c2']) === '') { $upd['c2'] = $cat; }
 		if ($wilaya !== '' && trim((string)$p['c5']) === '') { $upd['c5'] = $wilaya; }
+		$pq = $this->request->getParam('prequal');
+		$refused = false;
+		if (is_array($pq)) {
+			[$more, $pqNote, $refused] = self::prequal($pq, $p, (string)($c['name'] ?? ''));
+			$upd = $more + $upd;
+		}
 		$routed = null;
 		$category = $cat !== '' ? $cat : (string)$p['c2'];
-		if (empty($p['assigned_to']) && empty($c['routed_to']) && $category !== '') {
+		// Non éligible d'après ses réponses : pas d'attribution à un commercial (la fiche reste visible, classée « Non éligible »).
+		if (!$refused && empty($p['assigned_to']) && empty($c['routed_to']) && $category !== '') {
 			$gid = Access::cats()[$category] ?? null;
 			$group = $gid ? $this->gm->get($gid) : null;
 			$com = $this->commerciaux();
@@ -178,6 +185,7 @@ class WaController extends Controller {
 			if ($routed) { $upd['assigned_to'] = $routed; }
 		}
 		if ($upd) { $this->s->update($pid, $upd, 'chatbot'); }
+		if (!empty($pqNote)) { $this->s->addClientNote($pid, 'chatbot', $pqNote); }
 		$said = array_filter(['produit' => $cat, 'modèle' => $model, 'wilaya' => $wilaya]);
 		if ($said) {
 			$this->s->addClientNote($pid, 'chatbot', 'WhatsApp (chatbot) : ' . implode(', ', array_map(fn($k, $v) => $k . ' ' . $v, array_keys($said), $said)));
@@ -193,6 +201,66 @@ class WaController extends Controller {
 			} catch (\Throwable $e) {}
 		}
 		return new JSONResponse(['ok' => true, 'prospect' => $pid, 'routed' => $routed]);
+	}
+
+	/** Clé d'un champ de fiche d'après son libellé (champs personnalisés réglés par l'admin), ou '' s'il n'existe pas. */
+	private static function fieldKey(string ...$labels): string {
+		$want = array_map(fn($l) => mb_strtolower(Lookup::latin($l)), $labels);
+		foreach (\OCA\CallCrm\Service\Fields::all() as $f) {
+			if (in_array(mb_strtolower(Lookup::latin((string)$f['label'])), $want, true)) { return (string)$f['key']; }
+		}
+		return '';
+	}
+
+	/**
+	 * Réponses de pré-qualification du robot → champs de la fiche (sans écraser ce qu'un conseiller a déjà saisi) ;
+	 * en fin de parcours, une note récapitulative ; refus (revenu, âge) : statut « Non éligible » si la fiche est encore « Nouveau ».
+	 * @return array{0: array, 1: string, 2: bool}
+	 */
+	public static function prequal(array $pq, array $p, string $profile = ''): array {
+		$upd = [];
+		$name = mb_substr(trim((string)($pq['name'] ?? '')), 0, 120);
+		// Le nom déclaré remplace le nom du profil WhatsApp, jamais un nom saisi par un conseiller.
+		$current = trim((string)$p['lastname']);
+		if ($name !== '' && ($current === '' || str_starts_with($current, 'Client WhatsApp') || $current === trim($profile))) {
+			$upd['lastname'] = $name;
+		}
+		$email = trim((string)($pq['email'] ?? ''));
+		if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) && trim((string)$p['email']) === '') { $upd['email'] = mb_substr($email, 0, 255); }
+		$jobs = ['public' => 'Salarié', 'private' => 'Salarié', 'military' => 'Militaire', 'retired' => 'Retraité', 'self' => 'Profession libre'];
+		$job = (string)($pq['job'] ?? '');
+		if (isset($jobs[$job]) && trim((string)$p['c3']) === '') { $upd['c3'] = $jobs[$job]; }
+		$income = isset($pq['income']) && is_numeric($pq['income']) ? (int)$pq['income'] : null;
+		if ($income !== null && trim((string)$p['c4']) === '') { $upd['c4'] = number_format($income, 0, ',', ' '); }
+		$extra = json_decode((string)($p['extra'] ?? ''), true) ?: [];
+		$before = $extra;
+		$account = ['ccp' => 'حساب بريد جاري - CCP', 'public_bank' => 'حساب بنكي', 'private_bank' => 'حساب بنكي'][(string)($pq['bank'] ?? '')] ?? '';
+		$contract = ['cdi' => 'CDI', 'cdd' => 'CDD', 'other' => 'Autre'][(string)($pq['contract'] ?? '')] ?? '';
+		$charges = ($pq['loan'] ?? '') === 'no' ? 0 : (isset($pq['loan_amount']) && is_numeric($pq['loan_amount']) ? (int)$pq['loan_amount'] : null);
+		foreach ([[self::fieldKey('Age', 'Âge'), isset($pq['age']) && is_numeric($pq['age']) ? (int)$pq['age'] : null],
+				[self::fieldKey('Type de compte'), $account ?: null], [self::fieldKey('Type de contrat'), $contract ?: null],
+				[self::fieldKey('Charges mensuelles en cours (DA)', 'Charges mensuelles en cours'), $charges]] as [$key, $value]) {
+			if ($key !== '' && $value !== null && ($extra[$key] ?? '') === '') { $extra[$key] = $value; }
+		}
+		if ($extra !== $before) { $upd['extra'] = json_encode($extra, JSON_UNESCAPED_UNICODE); }
+		$verdict = (string)($pq['verdict'] ?? '');
+		$refused = in_array($verdict, ['income', 'age'], true);
+		$note = '';
+		if (!empty($pq['final'])) {
+			$yes = ['yes' => 'oui', 'no' => 'non', 'unknown' => 'ne sait pas', 'depends' => 'selon le montant'];
+			$parts = array_filter([
+				$name !== '' ? 'nom ' . $name : '', isset($pq['age']) ? 'âge ' . (int)$pq['age'] . ' ans' : '', $email !== '' ? 'e-mail ' . $email : '',
+				$job !== '' ? 'situation ' . (['none' => 'sans revenu fixe', 'public' => 'salarié public', 'private' => 'salarié privé'][$job] ?? mb_strtolower($jobs[$job] ?? $job)) : '',
+				$contract !== '' ? 'contrat ' . $contract : '', $income !== null ? 'revenu ' . number_format($income, 0, ',', ' ') . ' DA' : '',
+				isset($pq['loan']) ? 'crédit en cours ' . ($pq['loan'] === 'yes' ? 'oui' . ($charges ? ' (' . number_format($charges, 0, ',', ' ') . ' DA/mois)' : '') : 'non') : '',
+				isset($pq['bank']) ? 'domiciliation ' . (['ccp' => 'CCP', 'public_bank' => 'banque publique', 'private_bank' => 'banque privée', 'no_account' => 'pas de compte'][$pq['bank']] ?? '') : '',
+				isset($pq['statement']) ? 'relevé 6 mois ' . ($yes[$pq['statement']] ?? '') : '', isset($pq['down']) ? 'apport ' . ($yes[$pq['down']] ?? '') : '']);
+			$result = ['income' => 'NON ÉLIGIBLE (revenu : sans revenu fixe ou moins de 25 000 DA)', 'age' => 'NON ÉLIGIBLE (âge hors 19-70 ans)',
+				'cdd' => 'CDD : à rappeler pour confirmer et étudier le dossier', 'ok' => 'éligible à étudier'][$verdict] ?? '';
+			$note = 'Pré-qualification WhatsApp : ' . implode(', ', $parts) . ($result !== '' ? '. Résultat : ' . $result . '.' : '.');
+			if ($refused && ($p['status'] ?? '') === 'nouveau') { $upd['status'] = 'non_eligible'; }
+		}
+		return [$upd, $note, $refused];
 	}
 
 	#[PublicPage]
