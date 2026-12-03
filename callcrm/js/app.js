@@ -1178,6 +1178,9 @@ function listGridColumns(card) {
   const apply = () => {
     const cols = LIST_COLS.filter(([c]) => !st.hidden.includes(c)).map(([c, , def]) => st.widths[c] ? st.widths[c] + 'px' : def).join(' ');
     card.style.setProperty('--crm-cols', cols);
+    // Largeur minimale d'une ligne (colonnes visibles + espaces + case à cocher) : au-delà de l'écran, la liste défile horizontalement.
+    const vis = LIST_COLS.filter(([c]) => !st.hidden.includes(c)), px = d => Number((/(\d+)px/.exec(String(d)) || [0, 0])[1]);
+    card.style.setProperty('--crm-min', (vis.reduce((a, [c, , def]) => a + (st.widths[c] || px(def)), 0) + 12 * vis.length + 24 + 32) + 'px');
     LIST_COLS.forEach(([c]) => card.classList.toggle('hide-' + c, st.hidden.includes(c)));
   };
   const menu = h('div', {class:'crm-tbl-menu'});
