@@ -162,7 +162,7 @@ class ClientActivity {
     }
     $body=$origin===3?['result'=>$r['result'],'reason'=>$r['reason']??'','note'=>$r['note']??'','callback_at'=>(int)($r['callback_at']??0)]:json_decode($r[$origin===2?'body':'detail']??'',true);
     if (!is_array($body)) $body=[];
-    if ($origin===2 && ($r['kind']??'')==='assign') { $body=['from'=>$this->userName($body['from']??null),'to'=>$this->userName($body['to']??null)]; }
+    if ($origin===2 && ($r['kind']??'')==='assign') { $body=['from'=>$this->userName($body['from']??null),'to'=>$this->userName($body['to']??null)]+(empty($body['creation'])?[]:['creation'=>(string)$body['creation']]); }
     $events[]=['id'=>$origin.':'.$r['id'],'kind'=>$origin===3?'call':($origin===1?'sim':$r['kind']),'created_at'=>(int)$r['created_at'],'author'=>$this->userName($r['user_id']??null),'body'=>$body,'sort'=>[(int)$r['created_at'],$origin,(int)$r['id']]];
    }
   }

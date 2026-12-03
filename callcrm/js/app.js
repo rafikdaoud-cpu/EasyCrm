@@ -219,7 +219,7 @@ function chronology(pid){
  const title={call:'Appel',note:'Note',edit:'Fiche modifiée',share:'Accès accordé après un appel entrant',sim:'Simulation enregistrée',assign:'Affectation modifiée',appointment:'Rendez-vous',documents:'Documents client',sms:'SMS envoyé',whatsapp:'WhatsApp',product:'Produit ajouté',archive:'Archivage du dossier'};
  const render=e=>{const b=e.body||{};let body;
   if(e.kind==='call')body=[h('strong',{},ST[b.result]||b.result),b.reason?h('p',{},'Motif : '+b.reason):'',b.note?h('p',{},b.note):'',b.callback_at?h('small',{},'Rappel : '+fmt(b.callback_at)):'',e.recording?h('div',{class:'crm-event-audio'},recAudio({controls:true,preload:'none',src:API+'/yeastar/recordings/'+e.recording.id+'/audio','aria-label':'Écouter l’appel'}),h('small',{class:'muted'},'Enregistrement · '+e.recording.talk+' s de conversation')):''];
-  else if(e.kind==='assign')body=[b.from+' → '+b.to];
+  else if(e.kind==='assign')body=[b.creation?'Attribuée à la création ('+({import:'import',manuel:'saisie manuelle',appel:'appel entrant',whatsapp:'WhatsApp'}[b.creation]||b.creation)+') : '+b.to:b.from+' → '+b.to];
   else if(e.kind==='sim')body=[h('strong',{},Math.round(b.total||0).toLocaleString('fr-FR')+' DA'),h('p',{},[b.in?.model,b.in?.w&&b.in?.l?b.in.w+' × '+b.in.l+' m':''].filter(Boolean).join(' · '))];
   else if(e.kind==='product')body=[h('strong',{},b.designation||b.reference||'Produit'),productDetails(b),h('p',{},productPayments(b))];
   else if(e.kind==='appointment')body=[h('strong',{},b.title),h('p',{},fmt(b.starts_at)+' · '+({open:'Prévu',done:'Terminé',cancelled:'Annulé'}[b.state]||'')),b.notes||''];

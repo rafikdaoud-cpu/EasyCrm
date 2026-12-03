@@ -158,6 +158,10 @@ class Store {
 		$qb->executeStatement();
 		return (int)$qb->getLastInsertId();
 	}
+	/** Affectation faite à la création de la fiche (import, saisie, appel, WhatsApp) : tracée comme une affectation, pour « Assigné par / le ». */
+	public function assignedAtCreation(int $id, string $actor, ?string $to, string $how): void {
+		if ($to !== null && $to !== '') $this->clientEvent($id, $actor, 'assign', ['from' => null, 'to' => $to, 'creation' => $how]);
+	}
 	private function clientEvent(int $id, string $actor, string $kind, array $body): void {
 		$this->insert('callcrm_client_events',['prospect_id'=>$id,'user_id'=>$actor,'kind'=>$kind,'body'=>json_encode($body,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),'created_at'=>time()]);
 	}

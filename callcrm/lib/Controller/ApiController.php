@@ -9,6 +9,7 @@ use OCA\CallCrm\Service\Sim;
 use OCA\CallCrm\Service\Statuses;
 use OCA\CallCrm\Service\Lookup;
 use OCA\CallCrm\Service\Store;
+use OCA\CallCrm\Service\ClientActivity;
 use OCA\CallCrm\Service\TeamScope;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -284,7 +285,13 @@ class ApiController extends Controller {
 			$names = [];
 			foreach ($rows as &$r) {
 				$u = $r['handled_by']; $r['handled_name'] = $u === null ? null : ($names[$u] ??= ($this->um->getDisplayName($u) ?: $u));
-				$a = (string)($r['assigned_by'] ?? ''); $r['assigned_by_name'] = $a === '' ? null : (in_array($a, ['system', 'auto', 'chatbot'], true) ? ($a === 'chatbot' ? 'Robot WhatsApp' : 'Automatique') : ($names[$a] ??= ($this->um->getDisplayName($a) ?: $a)));
+				$a = (string)($r['assigned_by'] ?? '');
+				if ($a === '' && !empty($r['assigned_to'])) {  // fiche attribuée à sa création, avant que la création soit tracée
+					$r['assigned_by_name'] = 'À la création · ' . (['import' => 'import', 'formulaire' => 'formulaire', 'appel' => 'appel entrant', 'manuel' => 'saisie manuelle', 'whatsapp' => 'WhatsApp'][ClientActivity::sourceOf($r)] ?? 'origine inconnue');
+					$r['assigned_at'] = $r['created_at'];
+					continue;
+				}
+				$r['assigned_by_name'] = $a === '' ? null : (in_array($a, ['system', 'auto', 'chatbot'], true) ? ($a === 'chatbot' ? 'Robot WhatsApp' : 'Automatique') : ($names[$a] ??= ($this->um->getDisplayName($a) ?: $a)));
 			}
 			unset($r);
 			return new JSONResponse(['rows' => $this->maskRows($rows), 'total' => $this->s->count($this->scope(), $f), 'limit' => $lim]);
@@ -986,9 +993,10 @@ class ApiController extends Controller {
 				if ($waKey !== null && empty($extra[$waKey])) { $extra[$waKey] = Fields::whatsapp($second) ?? $second; $two++; }
 				else { $rem = trim($rem . ' [Autre numéro : ' . $second . ']'); $two++; }
 			}
-			$this->s->insert('callcrm_prospects', ['source' => 'import', 'extra' => $extra ? json_encode($extra, JSON_UNESCAPED_UNICODE) : null, 'lastname' => $row[0], 'firstname' => '', 'email' => '', 'phone' => $phone,
+			$newId = $this->s->insert('callcrm_prospects', ['source' => 'import', 'extra' => $extra ? json_encode($extra, JSON_UNESCAPED_UNICODE) : null, 'lastname' => $row[0], 'firstname' => '', 'email' => '', 'phone' => $phone,
 				'c1' => '', 'c2' => $cat, 'c3' => $job, 'c4' => Lookup::latin($row[5]), 'c5' => $wil, 'remarque' => $rem,
 				'assigned_to' => $to, 'status' => 'nouveau', 'created_at' => $now]);
+			$this->s->assignedAtCreation($newId, $this->a->uid(), $to, 'import');
 			$n++;
 		}
 		fclose($h);
@@ -1188,6 +1196,7 @@ class ApiController extends Controller {
 			$v['assigned_to'] = ($to !== '' && in_array($to, array_column($this->commerciaux(), 'uid'), true)) ? $to : null;
 		}
 		$id = $this->s->insert('callcrm_prospects', $v);
+		$this->s->assignedAtCreation($id, $this->a->uid(), $v['assigned_to'] ?? null, $v['source']);
 		return new JSONResponse(['ok' => true, 'id' => $id]);
 	}
 

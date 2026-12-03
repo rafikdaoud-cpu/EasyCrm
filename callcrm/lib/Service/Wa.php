@@ -256,6 +256,9 @@ class Wa {
 			'extra'=>$key===null ? null : json_encode([$key=>'+'.$number],JSON_THROW_ON_ERROR),
 			'status'=>'nouveau','created_at'=>time(),'assigned_to'=>$owner,'last_note'=>'Fiche créée depuis WhatsApp',
 		]);
+		if (!$matches && $owner) {  // affectation à la création (conseiller de la conversation), tracée pour « Assigné par / le »
+			$this->insert('callcrm_client_events', ['prospect_id'=>$pid,'user_id'=>'system','kind'=>'assign','body'=>json_encode(['from'=>null,'to'=>$owner,'creation'=>'whatsapp'],JSON_THROW_ON_ERROR),'created_at'=>time()]);
+		}
 		$cid = (int)$conversation['id'];
 		$q = $this->db->getQueryBuilder();
 		$linked = $q->update('callcrm_wa_conv')->set('prospect_id',$q->createNamedParameter($pid,IQueryBuilder::PARAM_INT))
