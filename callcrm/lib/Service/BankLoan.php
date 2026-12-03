@@ -13,9 +13,10 @@ class BankLoan {
 		['id' => 'bdl', 'name' => 'BDL', 'rate' => 8.5, 'ttc' => 1.19, 'debt' => 30, 'minSalary' => 0, 'minMonths' => 12, 'maxMonths' => 36],
 		['id' => 'bea', 'name' => 'BEA', 'rate' => 7.5, 'ttc' => 1.19, 'debt' => 30, 'minSalary' => 0, 'minMonths' => 12, 'maxMonths' => 60],
 		['id' => 'bna', 'name' => 'BNA', 'rate' => 8.25, 'ttc' => 1.19, 'debt' => 30, 'minSalary' => 0, 'minMonths' => 12, 'maxMonths' => 36, 'fees' => 4760],
-		// CNEP-Banque : crédit consommation « Achat d'un bien mobilier », règles du simulateur public (12/2026).
-		['id' => 'cnep', 'name' => 'CNEP', 'rate' => 8, 'ttc' => 1, 'debt' => 30, 'minSalary' => 40000, 'minMonths' => 12, 'maxMonths' => 36, 'insurance' => 0.023, 'minAge' => 19, 'maxAge' => 75,
-			'other' => 'Bien produit ou assemblé en Algérie. Taux de 7 % pour les épargnants CNEP (LEP / LEL). Âge de 19 à 70 ans à la demande, 75 ans au plus à la dernière échéance. Résident en Algérie.'],
+		// CNEP-Banque : crédit consommation « Achat d'un véhicule neuf », retenu pour les motos (simulateur public, 12/2026).
+		['id' => 'cnep', 'name' => 'CNEP', 'rate' => 8, 'ttc' => 1, 'debt' => 30, 'minSalary' => 40000, 'minMonths' => 12, 'maxMonths' => 60, 'insurance' => 0.023, 'minAge' => 19, 'maxAge' => 75,
+			'maxAmount' => 4000000, 'minDown' => 30,
+			'other' => 'Crédit « Achat d’un véhicule neuf » : véhicule produit ou assemblé en Algérie, prix jusqu’à 4 000 000 DA, 70 % du prix financé (30 % d’apport). Taux de 7 % pour les épargnants CNEP (LEP / LEL). Âge de 19 à 70 ans à la demande, 75 ans au plus à la dernière échéance. Résident en Algérie.'],
 	];
 	/** champ => [minimum, maximum] */
 	private const NUM = ['rate' => [0, 100], 'ttc' => [0.5, 3], 'debt' => [1, 100], 'minSalary' => [0, 10000000], 'minMonths' => [1, 60], 'maxMonths' => [1, 60],
