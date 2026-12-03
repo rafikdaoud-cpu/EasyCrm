@@ -3610,7 +3610,7 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
   const pagination=h('div',{class:'bar'});
   const columns=[['reference','Référence'],['designation','Produit'],['brand','Marque'],['family','Famille'],['availability','Disponibilité'],['stock_location','Emplacement du stock'],
     ...(manage ? [['purchase_ht','Achat HT (DA)'],['sale_ttc','Vente TTC (DA)']] : []),
-    ...(manage ? BANK_LOAN_TERMS : [60]).map(term=>[term,term+' mois'])];
+    ...(manage ? BANK_LOAN_TERMS.map(term=>[term,term+' mois']) : [['avg60','Moyenne 60 mois']])];
   const money=new Intl.NumberFormat('fr-DZ',{maximumFractionDigits:2});
   let offset=0,sequence=0,timer;
   const selectedIds = new Set();
@@ -3693,6 +3693,10 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
         h('tbody',{},data.rows.map(row=>{
           const cells=columns.map(([key])=>{
             if(key==='availability')return h('td',{},productAvailabilityLabel(row));
+            if(key==='avg60'){ // moyenne des mensualités 60 mois calculées pour les banques qui financent cette durée (pas le classeur)
+              const v=Object.values(row.banks60||{}).filter(m=>m!=null).map(Number);
+              return h('td',{class:'crm-num',title:v.length?'Moyenne de '+v.length+' banque(s)':'Aucune banque ne finance ce produit sur 60 mois'},v.length?h('strong',{},money.format(Math.round(v.reduce((a,b)=>a+b,0)/v.length*100)/100)+' DA'):'—');
+            }
             if(typeof key!=='number')return h('td',{},row[key]||'—');
             const amount=row['m'+key]?money.format(Number(row['m'+key]))+' DA':'—';
             return h('td',{class:'crm-num'},key===60&&row.m60?h('strong',{},amount):amount);
