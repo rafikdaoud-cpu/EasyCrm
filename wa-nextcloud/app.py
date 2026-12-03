@@ -1251,7 +1251,7 @@ def bot_pq_refuse(lang, data, reason):
     arabic = lang == "ar"
     if reason == "age":
         text = ("شكراً على إجابتكم. للأسف، لا تقبل البنوك الشريكة لنا الملفات إلا للأشخاص الذين تتراوح أعمارهم بين 19 و70 سنة." if arabic else
-                "Merci pour votre réponse. Malheureusement, nos banques partenaires n'acceptent que les dossiers des personnes âgées de 19 à 70 ans.")
+                "Merci pour votre réponse. Malheureusement, nos banques partenaires n'acceptent que les dossiers des personnes âgées de 19 à 70 ans.")  # 70 ans et plus : retraités exceptés
     else:
         text = ("شكراً على إجابتكم. للأسف، لا تقبل البنوك الشريكة لنا الملفات بدون دخل منتظم أو بدخل أقل من 25.000 دج." if arabic else
                 "Merci pour votre réponse. Malheureusement, nos banques partenaires n'acceptent pas les dossiers sans revenu régulier "
@@ -1297,7 +1297,8 @@ def bot_prequal(step, lang, choice, body):
         if value is None or not bounds[0] <= value <= bounds[1]:
             return bot_pq_ask(question, lang, data, "يرجى كتابة رقم فقط." if arabic else "Merci de répondre par un nombre.")
     data[question] = value
-    if question == "age" and not PQ_MIN_AGE <= value < PQ_MAX_AGE:
+    # 70 ans et plus : seuls les retraités continuent (un conseiller les rappelle) ; l'âge est vérifié une fois la situation connue.
+    if (question == "age" and value < PQ_MIN_AGE) or (question == "job" and data.get("age", 0) >= PQ_MAX_AGE and value != "retired"):
         return bot_pq_refuse(lang, data, "age")
     if (question == "job" and value == "none") or (question == "income" and value < PQ_MIN_INCOME and data.get("job") != "retired"):
         return bot_pq_refuse(lang, data, "income")
@@ -1309,16 +1310,16 @@ def bot_prequal(step, lang, choice, body):
         following = PQ_NEXT[question]
     if following:
         return bot_pq_ask(following, lang, data)
-    data["verdict"] = "cdd" if data.get("contract") == "cdd" else "ok"
+    data["verdict"] = "cdd" if data.get("contract") == "cdd" else "senior" if data.get("age", 0) >= PQ_MAX_AGE else "ok"
     product, wilaya = data.get("m") or "—", data.get("w") or "—"
     if arabic:
         text = f"شكراً لكم، تم تسجيل طلبكم ✅\nالمنتج: {product}\nالولاية: {wilaya}\n"
-        text += ("بما أنكم بعقد محدد المدة، سيتصل بكم أحد مستشارينا لتأكيد ودراسة ملفكم." if data["verdict"] == "cdd" else
-                 "سيرد عليكم أحد مستشارينا هنا، من الأحد إلى الخميس من 8:30 إلى 16:30.")
+        text += {"cdd": "بما أنكم بعقد محدد المدة، سيتصل بكم أحد مستشارينا لتأكيد ودراسة ملفكم.",
+                 "senior": "سيتصل بكم أحد مستشارينا لمعالجة ملفكم."}.get(data["verdict"], "سيرد عليكم أحد مستشارينا هنا، من الأحد إلى الخميس من 8:30 إلى 16:30.")
     else:
         text = f"Merci, votre demande est bien enregistrée ✅\nProduit : {product}\nWilaya : {wilaya}\n"
-        text += ("Comme vous êtes en CDD, un conseiller vous appellera pour confirmer et étudier votre dossier." if data["verdict"] == "cdd" else
-                 "Un conseiller vous répond ici, du dimanche au jeudi de 8 h 30 à 16 h 30.")
+        text += {"cdd": "Comme vous êtes en CDD, un conseiller vous appellera pour confirmer et étudier votre dossier.",
+                 "senior": "Un conseiller vous appellera pour traiter votre dossier."}.get(data["verdict"], "Un conseiller vous répond ici, du dimanche au jeudi de 8 h 30 à 16 h 30.")
     return "waiting_agent|" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), lang, text, []
 
 
