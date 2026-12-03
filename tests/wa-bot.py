@@ -102,14 +102,14 @@ m = app.bot_step(None, "fr", "", {})
 ok(m[0] == "product" and [k for k, _ in m[3]] == ["moto", "appliance", "furniture", "finance", "track", "docs", "shops", "agent"], f"menu principal → {m}")
 ok("Dely Brahim" in app.bot_step(("product", "fr"), "shops", "", {})[2], "menu : agences")
 w = app.bot_step(("model", "fr"), "", "cuxi 2", {}); ok(w[0].startswith("wilaya|"), f"modèle gardé pour le récapitulatif → {w}")
-# Prix : phrases validées (02/12/2026), mensualité Al Baraka sur 60 mois, vouvoiement.
+# Prix : phrases validées (02/12/2026), mensualité Al Baraka sur 60 mois, vouvoiement ; nom de la banque jamais cité (03/12/2026).
 r = say("Combien pour coral ?", ("faq", "fr"))[2]
-ok("Pour le TWISTER CORAL, la mensualité est d’environ 13\u00a0057 DA par mois sur 60 mois, avec notre banque partenaire Al Baraka." in r
+ok("Pour le TWISTER CORAL, la mensualité est d’environ 13\u00a0057 DA par mois sur 60 mois, avec notre banque partenaire." in r and "Baraka" not in r
    and "La banque vous confirmera le montant exact" in r and "0553 553 553" in r, f"prix fr → {r}")
 r = say("شحال coral")[2]
-ok("القسط الشهري حوالي 13\u00a0057 دج لمدة 60 شهرًا، مع البنك الشريك بنك البركة" in r and "سيؤكد لكم البنك المبلغ النهائي" in r, f"prix ar → {r}")
+ok("القسط الشهري حوالي 13\u00a0057 دج لمدة 60 شهرًا، مع البنك الشريك." in r and "البركة" not in r and "سيؤكد لكم البنك المبلغ النهائي" in r, f"prix ar → {r}")
 r = say("combien coral 36 mois", ("faq", "fr"))[2]; ok("20\u00a0500 DA par mois sur 36 mois" in r, f"autre durée → {r}")
-ok("La banque confirmera le montant exact" in say("Vous avez des lave vaisselle ?", ("faq", "fr"))[2] and "يؤكد البنك" in say("Kayen lave vaisselle ?", ("faq", "fr"))[2], "note sous les listes")
+ok("avec notre banque partenaire" in say("Vous avez des lave vaisselle ?", ("faq", "fr"))[2] and "La banque confirmera le montant exact" in say("Vous avez des lave vaisselle ?", ("faq", "fr"))[2] and "يؤكد البنك" in say("Kayen lave vaisselle ?", ("faq", "fr"))[2], "note sous les listes")
 import re as _re
 texts = open(os.path.join(os.path.dirname(__file__), "..", "wa-nextcloud", "app.py"), encoding="utf-8").read()
 ok(not _re.search(r"\b(tu peux|Tu peux|souhaites-tu|Peux-tu|t’intéresse|ta demande|ton message|ta question)\b", texts), "robot : vouvoiement")
@@ -120,7 +120,7 @@ def say2(q, state=("faq", "ar")):
     return app.bot_learned_reply(state, "", q.strip().casefold(), learned)[0] or ("", "", "", [])
 ok("garanties" in say2("Vous avez une garantie ?", ("faq", "ar"))[2] and "مضمونة" in say2("wach kayen garantie ?", ("faq", "fr"))[2] and "مضمونة" in say2("واش كاين الضمان")[2], f"réponse type dans la langue du message → {say2('wach kayen garantie ?')}")
 ok("Dely Brahim" in say2("fin tkounou", ("faq", "fr"))[2], f"thème appris showroom → {say2('fin tkounou', ('faq', 'fr'))}")
-ok("Al Baraka" in say2("Combien coral ?", ("faq", "fr"))[2] and "بنك البركة" in say2("Ch7al coral ?", ("faq", "fr"))[2], "le prix reste la phrase validée")
+ok("notre banque partenaire." in say2("Combien coral ?", ("faq", "fr"))[2] and "مع البنك الشريك." in say2("Ch7al coral ?", ("faq", "fr"))[2], "le prix reste la phrase validée")
 # Langue : celle du message du client (écriture arabe → arabe ; lettres latines → français ; message très court → langue en cours).
 ok(app.bot_message_lang("wach kayen les motos ?", "fr") == "ar" and app.bot_message_lang("Bonjour, vous avez des motos ?", "ar") == "fr" and app.bot_message_lang("واش كاين الموطو", "fr") == "ar", "langue du message")
 ok(app.bot_message_lang("ok", "ar") == "ar" and app.bot_message_lang("👍", "fr") == "fr" and app.bot_message_lang("درجات ناريه rk200", "fr") == "ar", "message court ou mixte")

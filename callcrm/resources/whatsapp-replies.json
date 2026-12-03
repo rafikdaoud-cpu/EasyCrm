@@ -16,8 +16,8 @@
   },
   "islamic": {
     "label": "Finance islamique",
-    "fr": "Oui. Notre banque partenaire de référence, Al Baraka Bank Algérie, propose un financement conforme aux principes de la finance islamique.",
-    "ar": "نعم. يقدم شريكنا المرجعي، بنك البركة الجزائر، تمويلاً متوافقًا مع أحكام الشريعة الإسلامية."
+    "fr": "Oui. Notre banque partenaire propose un financement conforme aux principes de la finance islamique.",
+    "ar": "نعم. يقدم البنك الشريك تمويلاً متوافقًا مع أحكام الشريعة الإسلامية."
   },
   "simulation": {
     "label": "Simulation",

@@ -609,16 +609,17 @@ def bot_quote_footer(lang):
     return "Vous pouvez aussi nous appeler au 0553 553 553, du dimanche au jeudi de 8 h 30 à 16 h 30."
 
 
-# Mensualités du robot = Al Baraka (BAB) sur 60 mois par défaut (calcul fait par Call CRM). Phrases validées le 02/12/2026.
-BOT_LIST_NOTE = {"fr": "Mensualités sur 60 mois avec Al Baraka : montants approximatifs, proches du réel. La banque confirmera le montant exact lors de l’étude du dossier.",
-                 "ar": "الأقساط لمدة 60 شهرًا مع بنك البركة: مبالغ تقديرية وقريبة من الحقيقية، ويؤكد البنك المبلغ النهائي عند دراسة الملف."}
+# Mensualités du robot = Al Baraka (BAB) sur 60 mois par défaut (calcul fait par Call CRM). Phrases validées le 02/12/2026 ;
+# depuis le 03/12/2026 le nom de la banque n'est plus cité au client (« notre banque partenaire »).
+BOT_LIST_NOTE = {"fr": "Mensualités sur 60 mois avec notre banque partenaire : montants approximatifs, proches du réel. La banque confirmera le montant exact lors de l’étude du dossier.",
+                 "ar": "الأقساط لمدة 60 شهرًا مع البنك الشريك: مبالغ تقديرية وقريبة من الحقيقية، ويؤكد البنك المبلغ النهائي عند دراسة الملف."}
 
 
 def bot_quote_text(name, amount, months, lang):
     if lang == "ar":
-        return (f"بالنسبة لـ {name}، القسط الشهري حوالي {amount} دج لمدة {months} شهرًا، مع البنك الشريك بنك البركة.\n"
+        return (f"بالنسبة لـ {name}، القسط الشهري حوالي {amount} دج لمدة {months} شهرًا، مع البنك الشريك.\n"
                 "هذا المبلغ تقديري وقريب من المبلغ الحقيقي، وقد يختلف قليلاً حسب بعض المعايير الخاصة بملفكم. سيؤكد لكم البنك المبلغ النهائي عند دراسة الملف.")
-    return (f"Pour le {name}, la mensualité est d’environ {amount} DA par mois sur {months} mois, avec notre banque partenaire Al Baraka.\n"
+    return (f"Pour le {name}, la mensualité est d’environ {amount} DA par mois sur {months} mois, avec notre banque partenaire.\n"
             "Ce montant est une estimation, proche du montant réel. Il peut varier légèrement selon quelques paramètres de votre dossier. "
             "La banque vous confirmera le montant exact lors de l’étude de votre dossier.")
 
@@ -877,8 +878,8 @@ FINANCING_FAQ = (
      "CSM Taksit ne facture aucun frais supplémentaire de dossier, de retrait ni de livraison.",
      "لا تفرض CSM Taksit أي رسوم إضافية للملف أو الاستلام أو التوصيل."),
     ("islamic", ("charia", "halal", "islamique", "banka al baraka", "banque al baraka", "الشريعة", "حلال", "بنك البركة"),
-     "Oui. Notre banque partenaire de référence, Al Baraka Bank Algérie, propose un financement conforme aux principes de la finance islamique.",
-     "نعم. يقدم شريكنا المرجعي، بنك البركة الجزائر، تمويلاً متوافقًا مع أحكام الشريعة الإسلامية."),
+     "Oui. Notre banque partenaire propose un financement conforme aux principes de la finance islamique.",
+     "نعم. يقدم البنك الشريك تمويلاً متوافقًا مع أحكام الشريعة الإسلامية."),
     ("simulation", ("simulation", "المحاكاة", "محاكاة"),
      "La simulation est indicative. Le financement reste soumis à l’étude de votre dossier et à l’accord de la banque.",
      "المحاكاة إرشادية. يبقى التمويل خاضعًا لدراسة ملفك وموافقة البنك."),
