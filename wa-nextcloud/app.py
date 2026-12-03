@@ -1260,7 +1260,7 @@ def bot_pq_refuse(lang, data, reason):
 
 
 def bot_prequal(step, lang, choice, body):
-    """Une question par message. Non éligibles : sans revenu, revenu sous 25 000 DA (sauf retraités), âge hors 19-70 ans.
+    """Une question par message. Non éligibles : sans revenu, revenu sous 25 000 DA (retraités compris), moins de 19 ans, 70 ans et plus hors retraités.
     CDD : un conseiller rappelle pour confirmer. Les réponses complètent la fiche client (route /bot)."""
     name, _, raw = step.partition("|")
     question = name[3:]
@@ -1300,7 +1300,7 @@ def bot_prequal(step, lang, choice, body):
     # 70 ans et plus : seuls les retraités continuent (un conseiller les rappelle) ; l'âge est vérifié une fois la situation connue.
     if (question == "age" and value < PQ_MIN_AGE) or (question == "job" and data.get("age", 0) >= PQ_MAX_AGE and value != "retired"):
         return bot_pq_refuse(lang, data, "age")
-    if (question == "job" and value == "none") or (question == "income" and value < PQ_MIN_INCOME and data.get("job") != "retired"):
+    if (question == "job" and value == "none") or (question == "income" and value < PQ_MIN_INCOME):
         return bot_pq_refuse(lang, data, "income")
     if question == "job":
         following = "contract" if value in ("public", "private") else "income"
