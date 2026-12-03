@@ -34,6 +34,23 @@ ok($r['x'] === ['Nom sara'] && $r['totals'][0]['value'] === 1, 'filtre appliqué
 $a->data['quality'] = [['at' => $t, 'user' => 'ali', 'score' => 90, 'f' => ['eliminated' => false]], ['at' => $t, 'user' => 'ali', 'score' => 0, 'f' => ['eliminated' => true]]];
 $r = $a->query(['measures' => ['q_n', 'q_avg', 'q_elim'], 'from' => '2026-12-01', 'to' => '2026-12-02'], strtotime('2026-12-03'));
 ok($r['x'] === ['Total'] && array_column($r['totals'], 'value') === [2, 45.0, 1], 'sans axe : un total, moyenne et éliminées');
+class Cfg implements \OCP\IConfig { public array $u = [], $app = [];
+ public function getUserValue($uid, $app, $k, $d = '') { return $this->u[$uid][$k] ?? $d; } public function setUserValue($uid, $app, $k, $v) { $this->u[$uid][$k] = $v; }
+ public function getAppValue($app, $k, $d = '') { return $this->app[$k] ?? $d; } public function setAppValue($app, $k, $v) { $this->app[$k] = $v; } }
+$cfg = new Cfg(); $s = new Analytics(new class implements \OCP\IDBConnection {}, new Users(), new class implements \OCP\IGroupManager {}, $cfg);
+$conf = ['measures' => ['calls_n'], 'x' => 'user', 'chart' => 'bar', 'period' => 'month'];
+$mine = $s->save('ali', ['name' => 'Appels', 'config' => $conf, 'shared' => true]);
+$priv = $s->save('ali', ['name' => 'Privée', 'config' => $conf]);
+ok(count($s->sharedFor('sara')) === 1 && $s->sharedFor('sara')[0]['owner_name'] === 'Nom ali' && $s->sharedFor('ali') === [], 'analyse partagée visible des autres seulement');
+$copy = $s->save('sara', ['id' => $mine['id'], 'name' => 'Ma version', 'config' => $conf, 'shared' => true]);
+ok($copy['id'] !== $mine['id'] && $s->sharedFor('ali')[0]['name'] === 'Ma version' && $s->sharedFor('bob')[0]['name'] !== null && count($s->sharedFor('bob')) === 2, 'modifier l’analyse d’un autre crée une copie');
+$board = $s->saveBoard('sara', [['id' => $mine['id'], 'size' => 'full'], ['id' => $priv['id']], ['id' => $copy['id']], ['id' => $copy['id']]]);
+ok(array_column($board, 'id') === [$mine['id'], $copy['id']] && $board[0]['size'] === 'full' && $board[1]['size'] === 'half', 'tableau de bord : analyses visibles, sans doublon, tailles');
+$s->delete('ali', $mine['id']);
+ok(count($s->sharedFor('sara')) === 0 && array_column($s->board('sara'), 'id') === [$copy['id']], 'suppression : retirée du partage et des tableaux de bord');
+$s->delete('sara', $priv['id']);
+ok(count($s->saved('ali')) === 1, 'on ne supprime pas l’analyse d’un autre');
+ok((function () use ($s) { try { $s->saveBoard('ali', array_fill(0, 25, ['id' => 'x'])); return false; } catch (\InvalidArgumentException $e) { return true; } })(), '24 graphiques au plus');
 echo $fail ? "$fail échec(s) sur $n\n" : "callcrm: $n analytics checks passed\n";
 exit($fail ? 1 : 0);
 }

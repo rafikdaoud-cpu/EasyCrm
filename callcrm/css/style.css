@@ -1130,3 +1130,10 @@ body[data-theme-dark] #callcrm .crm-page .card.crm-client-strip{background:#2b2d
 .crm-ana-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
 .crm-ana-kpi{padding:12px;border:1px solid var(--color-border,#ddd);border-radius:8px;display:flex;flex-direction:column;gap:6px}.crm-ana-kpi strong{font-size:26px}
 .crm-ana-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:4px}.crm-ana-list li{display:flex;gap:4px}.crm-ana-list li button:first-child{flex:1;text-align:left}
+.crm-ana-tabs{margin:6px 0 10px}
+.crm-ana-export{margin-top:8px}.crm-ana-export button{font-size:12px;padding:4px 10px}
+.crm-ana-board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:900px){.crm-ana-board{grid-template-columns:1fr}}
+.crm-ana-card{cursor:grab;min-width:0}.crm-ana-card.is-full{grid-column:1/-1}.crm-ana-card.is-over{outline:2px dashed var(--color-primary-element,#2563eb)}
+.crm-ana-card-head{display:flex;gap:8px;align-items:center;justify-content:space-between}.crm-ana-card-tools{display:flex;gap:2px}.crm-ana-card-tools button{min-height:0;padding:2px 8px;font-size:12px}
+.crm-ana-card-sub{font-size:12px;margin:4px 0}

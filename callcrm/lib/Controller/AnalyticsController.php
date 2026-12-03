@@ -20,7 +20,8 @@ class AnalyticsController extends Controller {
 	#[NoAdminRequired]
 	public function catalog(): JSONResponse {
 		if (!$this->access->can('analytics')) return $this->deny();
-		return new JSONResponse(Analytics::catalog() + ['saved' => $this->analytics->saved($this->access->uid())]);
+		$uid = $this->access->uid();
+		return new JSONResponse(Analytics::catalog() + ['saved' => $this->analytics->saved($uid), 'shared' => $this->analytics->sharedFor($uid), 'board' => $this->analytics->board($uid)]);
 	}
 
 	#[NoAdminRequired]
@@ -45,6 +46,13 @@ class AnalyticsController extends Controller {
 	public function save(): JSONResponse {
 		if (!$this->access->can('analytics')) return $this->deny();
 		try { return new JSONResponse(['analysis' => $this->analytics->save($this->access->uid(), $this->request->getParams())]); }
+		catch (\InvalidArgumentException $e) { return $this->bad($e); }
+	}
+
+	#[NoAdminRequired]
+	public function board(): JSONResponse {
+		if (!$this->access->can('analytics')) return $this->deny();
+		try { return new JSONResponse(['board' => $this->analytics->saveBoard($this->access->uid(), $this->request->getParam('cards', []))]); }
 		catch (\InvalidArgumentException $e) { return $this->bad($e); }
 	}
 

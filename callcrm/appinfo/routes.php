@@ -54,6 +54,7 @@ return ['routes' => [
 	['name'=>'analytics#values','url'=>'/api/analytics/values','verb'=>'GET'],
 	['name'=>'analytics#save','url'=>'/api/analytics/saved','verb'=>'POST'],
 	['name'=>'analytics#delete','url'=>'/api/analytics/saved/{id}','verb'=>'DELETE'],
+	['name'=>'analytics#board','url'=>'/api/analytics/board','verb'=>'POST'],
 	['name'=>'report#send','url'=>'/api/report/send','verb'=>'POST'],
 	['name'=>'report#settings','url'=>'/api/report/settings','verb'=>'GET'],
 	['name'=>'report#saveSettings','url'=>'/api/report/settings','verb'=>'POST'],

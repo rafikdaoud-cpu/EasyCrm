@@ -347,13 +347,54 @@ class Analytics {
 		if (strlen(json_encode($keep)) > 8000) throw new \InvalidArgumentException('Analyse trop volumineuse (filtres).');
 		$list = array_values(array_filter($this->saved($uid), fn($a) => ($a['id'] ?? '') !== ($in['id'] ?? '')));
 		if (count($list) >= 50) throw new \InvalidArgumentException('Cinquante analyses enregistrées au plus.');
-		$item = ['id' => preg_match('/^[a-f0-9]{12}$/', (string)($in['id'] ?? '')) ? (string)$in['id'] : bin2hex(random_bytes(6)), 'name' => $name, 'config' => $keep, 'updated' => time()];
+		$id = preg_match('/^[a-f0-9]{12}$/', (string)($in['id'] ?? '')) ? (string)$in['id'] : bin2hex(random_bytes(6));
+		$shared = $this->sharedAll();
+		if (isset($shared[$id]) && $shared[$id]['owner'] !== $uid) $id = bin2hex(random_bytes(6));  // analyse partagée d'un autre : enregistrée comme copie
+		$item = ['id' => $id, 'name' => $name, 'config' => $keep, 'shared' => !empty($in['shared']), 'updated' => time()];
 		array_unshift($list, $item);
 		$this->config->setUserValue($uid, 'callcrm', 'analyses', json_encode($list));
+		if ($item['shared']) $shared[$id] = $item + ['owner' => $uid]; else unset($shared[$id]);
+		$this->saveShared($shared);
 		return $item;
 	}
 
 	public function delete(string $uid, string $id): void {
 		$this->config->setUserValue($uid, 'callcrm', 'analyses', json_encode(array_values(array_filter($this->saved($uid), fn($a) => ($a['id'] ?? '') !== $id))));
+		$shared = $this->sharedAll();
+		if (($shared[$id]['owner'] ?? '') === $uid) { unset($shared[$id]); $this->saveShared($shared); }
+	}
+
+	/* Analyses partagées : visibles de tous ceux qui ont le droit, calculées sur le périmètre de celui qui les ouvre. */
+	private function sharedAll(): array {
+		$v = json_decode((string)$this->config->getAppValue('callcrm', 'analyses_shared', '{}'), true);
+		return is_array($v) ? $v : [];
+	}
+	private function saveShared(array $all): void {
+		uasort($all, fn($a, $b) => ($b['updated'] ?? 0) <=> ($a['updated'] ?? 0));
+		$this->config->setAppValue('callcrm', 'analyses_shared', json_encode(array_slice($all, 0, 200, true)));
+	}
+	/** Analyses partagées par les autres (nom de l'auteur résolu). */
+	public function sharedFor(string $uid): array {
+		$out = [];
+		foreach ($this->sharedAll() as $a) if (($a['owner'] ?? '') !== $uid) $out[] = $a + ['owner_name' => $this->users->getDisplayName((string)$a['owner']) ?: (string)$a['owner']];
+		return $out;
+	}
+
+	/* Tableau de bord personnel : analyses (siennes ou partagées) dans l'ordre choisi, en demi ou pleine largeur. */
+	public function board(string $uid): array {
+		$known = array_column(array_merge($this->saved($uid), $this->sharedFor($uid)), 'id');
+		$v = json_decode((string)$this->config->getUserValue($uid, 'callcrm', 'analyses_board', '[]'), true);
+		return array_values(array_filter(is_array($v) ? $v : [], fn($c) => is_array($c) && in_array($c['id'] ?? '', $known, true)));
+	}
+	public function saveBoard(string $uid, $cards): array {
+		if (!is_array($cards) || count($cards) > 24) throw new \InvalidArgumentException('Vingt-quatre graphiques au plus sur le tableau de bord.');
+		$known = array_column(array_merge($this->saved($uid), $this->sharedFor($uid)), 'id'); $out = [];
+		foreach ($cards as $c) {
+			$id = (string)($c['id'] ?? '');
+			if (!in_array($id, $known, true) || isset($out[$id])) continue;
+			$out[$id] = ['id' => $id, 'size' => ($c['size'] ?? '') === 'full' ? 'full' : 'half'];
+		}
+		$this->config->setUserValue($uid, 'callcrm', 'analyses_board', json_encode(array_values($out)));
+		return array_values($out);
 	}
 }
