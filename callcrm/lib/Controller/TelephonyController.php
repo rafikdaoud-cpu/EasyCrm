@@ -29,6 +29,9 @@ class TelephonyController extends Controller {
   $phone=(string)$this->request->getParam('phone','');$p=$this->events->match($phone);
   if(!$this->visible($p))return $this->error('Dossier introuvable, inaccessible ou numéro partagé par plusieurs clients.',404);
   $ext=$this->extension();if($ext==='')return $this->error('Aucune extension Yeastar associée à votre compte.');
+  // Clics répétés sur « Appeler » : un seul appel vers ce numéro toutes les 45 secondes (verrou partagé, atomique).
+  try{$lock=\OCP\Server::get(\OCP\ICacheFactory::class)->createDistributed('callcrm-lock');}catch(\Throwable $e){$lock=null;}
+  if($lock&&!$lock->add('dial:'.$this->access->uid().':'.YeastarEvents::number($p['phone']),1,45))return new JSONResponse(['ok'=>true,'duplicate'=>true,'message'=>'Appel déjà demandé il y a quelques secondes : répondez dans Linkus Web.','prospect_id'=>(int)$p['id']]);
   try{
    $call=$this->client->dial($ext,YeastarEvents::number($p['phone']));
    // The PBX action cannot be rolled back; never report a failed call because logging failed.

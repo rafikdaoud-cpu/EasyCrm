@@ -457,7 +457,25 @@ class ApiController extends Controller {
 		if ($sd['note'] && $note === '') { return $this->err('Une note est obligatoire pour « ' . $sd['label'] . ' »'); }
 		if ((!empty($sd['reason']) && $reason==='') || ($reason!=='' && !in_array($reason, $sd['reason_options'], true))) { return $this->err('Choisissez un motif valide pour « ' . $sd['label'] . ' »'); }
 		if (!$sd['callback']) { $cb = null; }
-		$call = ['prospect_id' => $id, 'user_id' => $this->a->uid(), 'result' => $res, 'note' => $note, 'reason' => $reason !== '' ? $reason : null, 'callback_at' => $cb, 'created_at' => $now];
+		$uid = $this->a->uid();
+		// Clics répétés au même instant : un seul enregistrement (verrou partagé de 10 s par commercial et par fiche).
+		try { $lock = \OCP\Server::get(\OCP\ICacheFactory::class)->createDistributed('callcrm-lock'); } catch (\Throwable $e) { $lock = null; }
+		if ($lock && !$lock->add('result:' . $uid . ':' . $id, 1, 10)) { return new JSONResponse(['ok' => true, 'duplicate' => true]); }
+		// Un appel = un classement : il faut un appel réel (sortant passé ou entrant décroché) depuis le dernier classement de la fiche.
+		// Sans appel : « Non éligible » seulement. Le même commercial peut corriger son classement dans les 5 minutes (la ligne est corrigée, pas doublée).
+		$last = $this->s->lastCall($id);
+		$since = max($last ? (int)$last['created_at'] : 0, $ref - 43200);
+		$called = (isset($this->cfg) ? $this->cfg : \OCP\Server::get(\OCP\IConfig::class))->getAppValue('callcrm', 'require_call_for_result', '1') !== '1' || $this->s->callEvidence($uid, $id, (string)($p['phone'] ?? ''), $since, $ref + 60);
+		if (!$called && $last && $last['user_id'] === $uid && $now - (int)$last['created_at'] <= 300) {
+			$this->s->correctCall((int)$last['id'], ['result' => $res, 'note' => $note, 'reason' => $reason !== '' ? $reason : null, 'callback_at' => $cb]);
+			$this->s->audit($uid, 'call_correct', $id, ($last['result'] ?? '') . ' → ' . $res);
+			$this->s->update($id, ['status' => $res, 'callback_at' => $cb, 'last_note' => $note]);
+			return new JSONResponse(['ok' => true, 'corrected' => true]);
+		}
+		if (!$called && $res !== 'non_eligible') {
+			return $this->err('Appelez d’abord le client (appel passé depuis le CRM ou appel reçu et décroché) : sans appel, seul « ' . (Statuses::get('non_eligible')['label'] ?? 'Non éligible') . ' » est possible.');
+		}
+		$call = ['prospect_id' => $id, 'user_id' => $uid, 'result' => $res, 'note' => $note, 'reason' => $reason !== '' ? $reason : null, 'callback_at' => $cb, 'created_at' => $now];
 		$reference = $this->request->getParam('yeastar_call_id');
 		if (is_string($reference) && ($direction = $this->s->verifiedCallDirection($this->a->uid(),$id,(string)($p['phone'] ?? ''),$reference,$ref))) {
 			$call['call_direction'] = $direction;

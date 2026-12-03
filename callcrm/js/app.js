@@ -131,7 +131,7 @@ async function flushQueue() {
     q.shift(); qSet(q);
   }
   flushing = false;
-  lastFlushMsg = (sent ? sent + ' appel(s) envoyé(s). ' : '') + (dropped ? dropped + ' refusé(s) par le serveur (fiche supprimée ou droits).' : '');
+  lastFlushMsg = (sent ? sent + ' appel(s) envoyé(s). ' : '') + (dropped ? dropped + ' refusé(s) par le serveur (fiche supprimée, droits, ou aucun appel trouvé : classement impossible sans appel).' : '');
   paintBanner();
   if (lastFlushMsg) setTimeout(() => { lastFlushMsg = ''; paintBanner(); }, 8000);
 }
@@ -1166,7 +1166,18 @@ async function list(k) {
   head0 = rowHead(!!canSelect, sortCol);
   const listCard = h('div', {class:'card crm-list'}, head0, box, pagerB);
   const gridTools = listGridColumns(listCard);
-  show(head, dossierTabs(), me.can.assign && K.all && !K.archived ? distButtons() : '', bar, moreFilters, selBar, gridTools, listCard); load();
+  show(head, dossierTabs(), me.can.assign && K.all && !K.archived ? distButtons() : '', bar, moreFilters, selBar, gridTools, topScrollbar(listCard), listCard); load();
+}
+/** Barre de défilement horizontal en haut d'une liste large, synchronisée avec celle du bas (visible seulement si la liste déborde). */
+function topScrollbar(list) {
+  const inner = h('div', {style:'height:1px'}), bar = h('div', {class:'crm-hscroll', 'aria-hidden':'true'}, inner);
+  let lock = false;
+  const sync = (from, to) => () => { if (lock) return; lock = true; to.scrollLeft = from.scrollLeft; window.setTimeout(() => { lock = false; }, 16); };
+  bar.addEventListener('scroll', sync(bar, list)); list.addEventListener('scroll', sync(list, bar));
+  const size = () => { inner.style.width = list.scrollWidth + 'px'; bar.hidden = list.scrollWidth <= list.clientWidth + 1; };
+  if (window.ResizeObserver) { const ro = new ResizeObserver(size); ro.observe(list); new MutationObserver(size).observe(list, {childList:true, subtree:true}); }
+  window.setTimeout(size, 0);
+  return bar;
 }
 /** Liste des dossiers (grille) : colonnes affichables / masquables et redimensionnables, réglages gardés dans le navigateur. */
 const LIST_COLS = [['cell-who', 'Client', 'minmax(200px,2.2fr)', true], ['cell-w', 'Wilaya', 'minmax(90px,1fr)'], ['cell-c', 'Produit', 'minmax(110px,1.2fr)'],
