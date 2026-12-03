@@ -1250,7 +1250,7 @@ PQ_QUESTIONS = {
 }
 PQ_NEXT = {"name": "age", "age": "email", "email": "job", "contract": "income", "income": "loan", "loan_amount": "bank",
            "bank": "statement", "statement": "down", "down": ""}
-PQ_MIN_INCOME, PQ_MIN_AGE, PQ_MAX_AGE = 25000, 19, 70
+PQ_MIN_INCOME, PQ_MIN_AGE, PQ_MAX_AGE, PQ_MAX_DEBT = 25000, 19, 70, 0.30  # crédits en cours au-delà de 30 % du revenu : rappel
 
 
 def bot_pq_number(body):
@@ -1272,8 +1272,8 @@ def bot_pq_refuse(lang, data, reason):
     data = {**data, "verdict": reason}
     arabic = lang == "ar"
     if reason == "age":
-        text = ("شكراً على إجابتكم. للأسف، لا تقبل البنوك الشريكة لنا الملفات إلا للأشخاص الذين تتراوح أعمارهم بين 19 و70 سنة." if arabic else
-                "Merci pour votre réponse. Malheureusement, nos banques partenaires n'acceptent que les dossiers des personnes âgées de 19 à 70 ans.")  # 70 ans et plus : retraités exceptés
+        text = ("شكراً على إجابتكم. للأسف، لا تقبل البنوك الشريكة لنا الملفات إلا للأشخاص البالغين 19 سنة على الأقل." if arabic else
+                "Merci pour votre réponse. Malheureusement, nos banques partenaires n'acceptent que les dossiers des personnes âgées d'au moins 19 ans.")
     else:
         text = ("شكراً على إجابتكم. للأسف، لا تقبل البنوك الشريكة لنا الملفات بدون دخل منتظم أو بدخل أقل من 25.000 دج." if arabic else
                 "Merci pour votre réponse. Malheureusement, nos banques partenaires n'acceptent pas les dossiers sans revenu régulier "
@@ -1283,7 +1283,8 @@ def bot_pq_refuse(lang, data, reason):
 
 
 def bot_prequal(step, lang, choice, body):
-    """Une question par message. Non éligibles : sans revenu, revenu sous 25 000 DA (retraités compris), moins de 19 ans, 70 ans et plus hors retraités.
+    """Une question par message. Non éligibles : sans revenu, revenu sous 25 000 DA (retraités compris), moins de 19 ans.
+    Rappel d'un conseiller : CDD, commerçant / libéral, 70 ans et plus, crédits en cours au-delà de 30 % du revenu.
     CDD : un conseiller rappelle pour confirmer. Les réponses complètent la fiche client (route /bot)."""
     name, _, raw = step.partition("|")
     question = name[3:]
@@ -1318,8 +1319,8 @@ def bot_prequal(step, lang, choice, body):
         if value is None or not bounds[0] <= value <= bounds[1]:
             return bot_pq_ask(question, lang, data, "يرجى كتابة رقم فقط." if arabic else "Merci de répondre par un nombre.")
     data[question] = value
-    # 70 ans et plus : seuls les retraités continuent (un conseiller les rappelle) ; l'âge est vérifié une fois la situation connue.
-    if (question == "age" and value < PQ_MIN_AGE) or (question == "job" and data.get("age", 0) >= PQ_MAX_AGE and value != "retired"):
+    # Moins de 19 ans : refus. 70 ans et plus (retraité ou non) : un conseiller rappelle (consigne du 03/12/2026).
+    if question == "age" and value < PQ_MIN_AGE:
         return bot_pq_refuse(lang, data, "age")
     if (question == "job" and value == "none") or (question == "income" and value < PQ_MIN_INCOME):
         return bot_pq_refuse(lang, data, "income")
@@ -1331,19 +1332,20 @@ def bot_prequal(step, lang, choice, body):
         following = PQ_NEXT[question]
     if following:
         return bot_pq_ask(following, lang, data)
+    debt = data.get("loan_amount", 0) > PQ_MAX_DEBT * data.get("income", 0)
     data["verdict"] = ("cdd" if data.get("contract") == "cdd" else "self" if data.get("job") == "self"
-                       else "senior" if data.get("age", 0) >= PQ_MAX_AGE else "ok")
+                       else "senior" if data.get("age", 0) >= PQ_MAX_AGE else "debt" if debt else "ok")
     product, wilaya = data.get("m") or "—", data.get("w") or "—"
     if arabic:
         text = f"شكراً لكم، تم تسجيل طلبكم ✅\nالمنتج: {product}\nالولاية: {wilaya}\n"
         text += {"cdd": "بما أنكم بعقد محدد المدة، سيتصل بكم أحد مستشارينا لتأكيد ودراسة ملفكم.",
-                 "self": "سيتصل بكم أحد مستشارينا لدراسة ملفكم.",
-                 "senior": "سيتصل بكم أحد مستشارينا لمعالجة ملفكم."}.get(data["verdict"], "سيرد عليكم أحد مستشارينا هنا، من الأحد إلى الخميس من 8:30 إلى 16:30.")
+                 "self": "سيتصل بكم أحد مستشارينا لدراسة ملفكم.", "debt": "سيتصل بكم أحد مستشارينا لدراسة ملفكم.",
+                 "senior": "سيتصل بكم أحد مستشارينا لمعالجة ملفكم."}.get(data["verdict"], "سيرد عليكم أحد مستشارينا هنا، من الأحد إلى الخميس ويوم السبت من 8:30 إلى 16:30.")
     else:
         text = f"Merci, votre demande est bien enregistrée ✅\nProduit : {product}\nWilaya : {wilaya}\n"
         text += {"cdd": "Comme vous êtes en CDD, un conseiller vous appellera pour confirmer et étudier votre dossier.",
-                 "self": "Un conseiller vous appellera pour étudier votre dossier.",
-                 "senior": "Un conseiller vous appellera pour traiter votre dossier."}.get(data["verdict"], "Un conseiller vous répond ici, du dimanche au jeudi de 8 h 30 à 16 h 30.")
+                 "self": "Un conseiller vous appellera pour étudier votre dossier.", "debt": "Un conseiller vous appellera pour étudier votre dossier.",
+                 "senior": "Un conseiller vous appellera pour traiter votre dossier."}.get(data["verdict"], "Un conseiller vous répond ici, du dimanche au jeudi et le samedi, de 8 h 30 à 16 h 30.")
     text += "\nشكراً لكم وإلى اللقاء قريباً في CSM Taksit." if arabic else "\nMerci et à bientôt chez CSM Taksit !"
     return "waiting_agent|" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), lang, text, []
 
