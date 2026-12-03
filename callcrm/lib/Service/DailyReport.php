@@ -141,7 +141,8 @@ class DailyReport {
 			[$from, $to])->fetchAll());
 		$sat = $this->survey->results($from, $to);
 		foreach ($sat['agents'] as $s) { if ($scope !== null && !in_array($s['uid'], $scope, true)) continue; $a = &$agents[$s['uid']]; $a ??= ['calls' => 0, 'contacts' => 0, 'interested' => 0, 'qualified' => 0]; $a['satisfaction'] = $s['avg']; unset($a); }
-		$q = Quality::aggregate($this->quality->report($from, $to, ['agent' => '', 'evaluator' => '', 'members' => null, 'kind' => ''], false));
+		$qRows = $this->quality->report($from, $to, ['agent' => '', 'evaluator' => '', 'members' => null, 'kind' => ''], false);
+		$q = Quality::aggregate($qRows);
 		foreach ($q['agents'] as $s) { $a = &$agents[$s['uid']]; $a ??= ['calls' => 0, 'contacts' => 0, 'interested' => 0, 'qualified' => 0]; $a['quality'] = $s['avg']; unset($a); }
 		foreach ($agents as $u => &$a) {
 			$a['wa_avg'] = !empty($a['wa']) ? (int)round(array_sum($a['wa']) / count($a['wa'])) : null; $a['wa_replies'] = count($a['wa'] ?? []); unset($a['wa']);
@@ -151,7 +152,7 @@ class DailyReport {
 		arsort($results);
 		return ['calls' => $calls, 'contacts' => $contacts, 'interested' => $interested, 'qualified' => $qual, 'created' => array_sum(array_column($created, 'n')),
 			'results' => $results, 'hours' => $hours, 'sources' => $sources, 'wa' => $wa, 'missed' => $missed, 'sms' => $sms, 'inbound' => $inbound,
-			'satisfaction' => ['avg' => $sat['avg'], 'answered' => $sat['answered'], 'sent' => $sat['sent']], 'quality' => ['count' => $q['count'], 'avg' => $q['count'] ? $q['avg'] : null],
+			'satisfaction' => ['avg' => $sat['avg'], 'answered' => $sat['answered'], 'sent' => $sat['sent']], 'quality' => ['count' => $q['count'], 'avg' => $q['count'] ? $q['avg'] : null] + self::qualityDetail($qRows, $q),
 			'agents' => $agents];
 	}
 
@@ -177,6 +178,26 @@ class DailyReport {
 		}
 		ksort($hours);
 		return $tot + ['hours' => $hours];
+	}
+
+	/**
+	 * Partie qualité du rapport : appels / WhatsApp (nombre, moyenne), éliminatoires, contestations, évaluations par évaluateur,
+	 * critères les moins réussis, éliminatoires relevés, notes par commercial (de la plus basse à la plus haute). Une note éliminée compte 0.
+	 */
+	public static function qualityDetail(array $rows, array $agg): array {
+		$kinds = ['call' => ['count' => 0, 'sum' => 0], 'wa' => ['count' => 0, 'sum' => 0]]; $eval = []; $elim = 0; $contested = 0;
+		foreach ($rows as $r) {
+			$k = ($r['kind'] ?? 'call') === 'wa' ? 'wa' : 'call'; $s = (int)$r['eliminated'] ? 0 : (int)$r['score'];
+			$kinds[$k]['count']++; $kinds[$k]['sum'] += $s;
+			$elim += (int)$r['eliminated'] ? 1 : 0; $contested += (int)($r['ack'] ?? 0) === 2 ? 1 : 0;
+			$e = (string)($r['evaluator_uid'] ?? ''); $eval[$e] = ($eval[$e] ?? 0) + 1;
+		}
+		foreach ($kinds as &$v) { $v['avg'] = $v['count'] ? (int)round($v['sum'] / $v['count']) : null; unset($v['sum']); }
+		unset($v); arsort($eval);
+		$weak = array_slice(array_values(array_filter($agg['criteria'], fn($c) => !$c['eliminatory'] && $c['pct'] < 100)), 0, 5);
+		$raised = array_values(array_filter($agg['criteria'], fn($c) => $c['eliminatory'] && $c['got'] > 0));
+		return ['kinds' => $kinds, 'eliminated' => $elim, 'contested' => $contested, 'evaluators' => $eval, 'weak' => $weak, 'raised' => $raised,
+			'by_agent' => array_map(fn($a) => ['uid' => $a['uid'], 'count' => $a['count'], 'avg' => $a['avg'], 'eliminated' => $a['eliminated']], $agg['agents'])];
 	}
 
 	/** Rapport complet : période, période précédente de même durée, analyse, points d'attention. */
@@ -219,7 +240,13 @@ class DailyReport {
 		}
 		if ($c['missed']['open']) $out[] = '⚠ ' . $c['missed']['open'] . ' appel(s) manqué(s) de la période ne sont pas encore rappelés.';
 		if ($c['satisfaction']['avg'] !== null) $out[] = 'Satisfaction client : ' . number_format((float)$c['satisfaction']['avg'], 1, ',', '') . ' / 5 sur ' . $c['satisfaction']['answered'] . ' réponse(s).';
-		if ($c['quality']['avg'] !== null) $out[] = 'Qualité : ' . $c['quality']['count'] . ' évaluation(s), moyenne ' . $c['quality']['avg'] . ' / 100.';
+		if ($c['quality']['avg'] !== null) {
+			$qd = $c['quality']; $t = self::trend($qd['avg'], $p['quality']['avg'] ?? null);
+			$out[] = 'Qualité : ' . $qd['count'] . ' évaluation(s), moyenne ' . $qd['avg'] . ' / 100' . ($t !== '' ? ' (' . $t . ')' : '')
+				. (!empty($qd['eliminated']) ? ', dont ' . $qd['eliminated'] . ' éliminée(s)' : '') . '.';
+			if (!empty($qd['weak'])) $out[] = 'Point faible le plus fréquent : « ' . $qd['weak'][0]['label'] . ' » (' . $qd['weak'][0]['pct'] . ' % de réussite) : à travailler en formation.';
+			if (!empty($qd['by_agent']) && $qd['by_agent'][0]['avg'] < 60) $out[] = '⚠ ' . $name($qd['by_agent'][0]['uid']) . ' a la note qualité la plus basse (' . $qd['by_agent'][0]['avg'] . ' / 100) : prévoir un accompagnement.';
+		}
 		return $out;
 	}
 
@@ -229,6 +256,28 @@ class DailyReport {
 	}
 
 	/** HTML autonome (e-mail, impression, PDF) : styles en ligne, graphiques en barres HTML. */
+	/** Section « Qualité » du rapport (styles en ligne pour l'e-mail). */
+	private static function qualityHtml(array $q, callable $name, callable $bars): string {
+		$e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES);
+		$h = '<h2 style="font-size:17px;margin:20px 0 6px">Qualité</h2>';
+		if (empty($q['count'])) return $h . '<p style="color:#6b7280">Aucune évaluation qualité sur la période.</p>';
+		$q += ['kinds' => ['call' => ['count' => 0, 'avg' => null], 'wa' => ['count' => 0, 'avg' => null]], 'eliminated' => 0, 'contested' => 0, 'evaluators' => [], 'weak' => [], 'raised' => [], 'by_agent' => []];
+		$td = 'style="padding:6px;border-top:1px solid #e5e7eb"';
+		$avg = fn($v) => $v === null ? '—' : $v . ' / 100';
+		$h .= '<table style="border-collapse:collapse;font-size:13px;min-width:360px"><tr style="background:#f3f4f6"><th style="text-align:left;padding:6px">Évaluations</th><th style="padding:6px">Nombre</th><th style="padding:6px">Moyenne</th></tr>'
+			. '<tr><td ' . $td . '>Appels</td><td ' . $td . ' align="center">' . $q['kinds']['call']['count'] . '</td><td ' . $td . ' align="center">' . $e($avg($q['kinds']['call']['avg'])) . '</td></tr>'
+			. '<tr><td ' . $td . '>Conversations WhatsApp</td><td ' . $td . ' align="center">' . $q['kinds']['wa']['count'] . '</td><td ' . $td . ' align="center">' . $e($avg($q['kinds']['wa']['avg'])) . '</td></tr>'
+			. '<tr><td ' . $td . '><b>Total</b></td><td ' . $td . ' align="center"><b>' . $q['count'] . '</b></td><td ' . $td . ' align="center"><b>' . $e($avg($q['avg'])) . '</b></td></tr></table>'
+			. '<p style="font-size:13px;margin:6px 0">Évaluations éliminées : <b>' . (int)$q['eliminated'] . '</b> · contestées par le commercial : <b>' . (int)$q['contested'] . '</b></p>';
+		if ($q['weak']) { $w = []; foreach ($q['weak'] as $c) $w[$c['label']] = $c['pct']; $h .= '<h3 style="font-size:15px;margin:12px 0 4px">Critères les moins réussis (% de réussite)</h3>' . $bars($w, '#dc2626'); }
+		if ($q['raised']) { $w = []; foreach ($q['raised'] as $c) $w[$c['label']] = $c['got']; $h .= '<h3 style="font-size:15px;margin:12px 0 4px">Éliminatoires relevés (nombre d’évaluations)</h3>' . $bars($w, '#7f1d1d'); }
+		$h .= '<h3 style="font-size:15px;margin:12px 0 4px">Notes par commercial (de la plus basse à la plus haute)</h3><table style="border-collapse:collapse;font-size:13px;min-width:360px"><tr style="background:#f3f4f6"><th style="text-align:left;padding:6px">Commercial</th><th style="padding:6px">Évaluations</th><th style="padding:6px">Moyenne</th><th style="padding:6px">Éliminées</th></tr>';
+		foreach ($q['by_agent'] as $a) $h .= '<tr><td ' . $td . '>' . $e($name($a['uid'])) . '</td><td ' . $td . ' align="center">' . $a['count'] . '</td><td ' . $td . ' align="center" style="color:' . ($a['avg'] < 60 ? '#b91c1c' : ($a['avg'] < 80 ? '#b45309' : '#15803d')) . '">' . $a['avg'] . ' / 100</td><td ' . $td . ' align="center">' . $a['eliminated'] . '</td></tr>';
+		$h .= '</table>';
+		$ev = []; foreach ($q['evaluators'] as $u => $n) $ev[$name((string)$u)] = $n;
+		return $h . '<h3 style="font-size:15px;margin:12px 0 4px">Évaluations par évaluateur</h3>' . $bars($ev, '#4f46e5');
+	}
+
 	public static function html(array $r, callable $name, array $statusLabels): string {
 		$e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES);
 		$c = $r['current']; $p = $r['previous'];
@@ -272,6 +321,7 @@ class DailyReport {
 		$s = $c['sms'] ?? [];
 		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">SMS envoyés</h2>' . $bars(array_filter(['Par les commerciaux' => $s['manual'] ?? 0, 'Envoi groupé' => $s['bulk'] ?? 0,
 			'Automatiques hors horaires' => $s['auto_closed'] ?? 0, 'Automatiques après appel manqué' => $s['auto_missed'] ?? 0]), '#0891b2');
+		$h .= self::qualityHtml($c['quality'] ?? [], $name, $bars);
 		$srcLabels = ['import' => 'Import', 'formulaire' => 'Formulaire du site', 'appel' => 'Appel entrant', 'manuel' => 'Saisie manuelle', 'whatsapp' => 'WhatsApp', '' => 'Non renseignée'];
 		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">Par source</h2><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:#f3f4f6"><th style="text-align:left;padding:6px">Source</th><th style="padding:6px">Nouveaux dossiers</th><th style="padding:6px">Intéressés</th><th style="padding:6px">Qualifiés</th></tr>';
 		foreach ($c['sources'] as $s => $v) $h .= '<tr><td style="padding:6px;border-top:1px solid #e5e7eb">' . $e($srcLabels[$s] ?? $s) . '</td><td style="text-align:center;border-top:1px solid #e5e7eb">' . (int)($v['created'] ?? 0) . '</td><td style="text-align:center;border-top:1px solid #e5e7eb">' . (int)($v['interested'] ?? 0) . '</td><td style="text-align:center;border-top:1px solid #e5e7eb">' . (int)($v['qualified'] ?? 0) . '</td></tr>';

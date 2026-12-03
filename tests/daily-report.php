@@ -24,6 +24,17 @@ ok(DailyReport::duration(59)==='1 min' && DailyReport::duration(3700)==='1 h 01'
 $html=DailyReport::html(['from'=>1764716400,'to'=>1764775800,'current'=>$fig(),'previous'=>$fig(['calls'=>80]),'waiting'=>3,'analysis'=>$a],$name,['interesse'=>'Intéressé','injoignable'=>'Ne répond pas']);
 ok(str_contains($html,'Rapport d’activité') && str_contains($html,'Résultats des appels') && str_contains($html,'Par commercial') && str_contains($html,'Formulaire du site') && str_contains($html,'Intéressé'),'sections du rapport');
 ok(str_contains($html,'SMS envoyés'),'chiffre clé SMS');
+$rows=[['kind'=>'call','score'=>90,'eliminated'=>0,'ack'=>0,'evaluator_uid'=>'q1','agent_uid'=>'ali','updated_at'=>1,'scores'=>json_encode([['label'=>'Accueil','value'=>1,'max'=>2],['label'=>'Faux renseignement','value'=>0,'max'=>1,'eliminatory'=>true]])],
+ ['kind'=>'wa','score'=>70,'eliminated'=>1,'ack'=>2,'evaluator_uid'=>'q1','agent_uid'=>'sara','updated_at'=>2,'scores'=>json_encode([['label'=>'Accueil','value'=>2,'max'=>2],['label'=>'Faux renseignement','value'=>1,'max'=>1,'eliminatory'=>true]])]];
+$qd=\OCA\CallCrm\Service\DailyReport::qualityDetail($rows,['criteria'=>[['label'=>'Accueil','eliminatory'=>false,'n'=>2,'got'=>3,'max'=>4,'pct'=>75],['label'=>'Faux renseignement','eliminatory'=>true,'n'=>2,'got'=>1,'max'=>2,'pct'=>50]],'agents'=>[['uid'=>'sara','count'=>1,'avg'=>0,'eliminated'=>1],['uid'=>'ali','count'=>1,'avg'=>90,'eliminated'=>0]]]);
+ok($qd['kinds']['call']==['count'=>1,'avg'=>90] && $qd['kinds']['wa']==['count'=>1,'avg'=>0] && $qd['eliminated']===1 && $qd['contested']===1 && $qd['evaluators']===['q1'=>2]
+ && $qd['weak'][0]['label']==='Accueil' && $qd['raised'][0]['label']==='Faux renseignement' && $qd['by_agent'][0]['uid']==='sara','détail qualité');
+$r2=['from'=>1764716400,'to'=>1764775800,'current'=>$fig(),'previous'=>$fig(),'waiting'=>0,'analysis'=>[]];
+$r2['current']['quality']=['count'=>2,'avg'=>45]+$qd;
+$h2=\OCA\CallCrm\Service\DailyReport::html($r2,fn($u)=>$u,[]);
+ok(str_contains($h2,'Critères les moins réussis') && str_contains($h2,'Éliminatoires relevés') && str_contains($h2,'Évaluations par évaluateur'),'section qualité');
+$an=implode("\n",\OCA\CallCrm\Service\DailyReport::analysis($r2['current'],$fig(),0,fn($u)=>$u));
+ok(str_contains($an,'Point faible le plus fréquent : « Accueil »') && str_contains($an,'sara a la note qualité la plus basse'),'analyse qualité');
 ok(\OCA\CallCrm\Service\DailyReport::sendTime('18:05')==='18:05' && \OCA\CallCrm\Service\DailyReport::sendTime('25:00')==='16:30' && \OCA\CallCrm\Service\DailyReport::sendTime('x')==='16:30','heure d’envoi');
 $in = \OCA\CallCrm\Service\DailyReport::inbound([
  ['call_id'=>'a','at'=>strtotime('2026-12-06 10:00 Africa/Algiers'),'to_number'=>'6200','disposition'=>'ANSWERED'],['call_id'=>'a','at'=>strtotime('2026-12-06 10:00:10 Africa/Algiers'),'to_number'=>'1004','disposition'=>'ANSWERED'],
