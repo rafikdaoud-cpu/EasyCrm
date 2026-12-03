@@ -20,6 +20,9 @@ class BankLoan {
 		// Al Salam Bank : simulateur « Motos » public (12/2026) : marge 9,5 % + TVA 19 %, sans apport, 12 à 60 mois, différé de 2 mois, mensualité en début de mois, endettement 30 %.
 		['id' => 'alsalam', 'name' => 'Al Salam Bank', 'rate' => 9.5, 'ttc' => 1.19, 'debt' => 30, 'minSalary' => 0, 'minMonths' => 12, 'maxMonths' => 60, 'minAge' => 19, 'maxAge' => 75, 'grace' => 2, 'advance' => 1,
 			'other' => 'Financement Mourabaha de motos (simulateur Al Salam : partenaire VMS), sans apport. Marge 9,5 % HT + TVA 19 %, différé de 2 mois. Âge de 19 à 75 ans à la dernière échéance. Domiciliation du salaire chez Al Salam ou prélèvement CCP / bancaire.'],
+		// Trust Bank : simulateur public « Rahati Daradjati » (motos, 12/2026) : 10,70 % HT + TVA, 12 à 24 mois, prix de 300 000 DA au moins, 10 % d'apport.
+		['id' => 'trustbank', 'name' => 'Trust Bank', 'rate' => 10.7, 'ttc' => 1.19, 'debt' => 30, 'minSalary' => 30000, 'minMonths' => 12, 'maxMonths' => 24, 'minAge' => 19, 'maxAge' => 75, 'minAmount' => 300000, 'minDown' => 10,
+			'other' => 'Crédit « Rahati Daradjati » (motos) : prix de 300 000 DA au moins, 10 % d’apport, revenu du ménage de 30 000 DA au moins, mensualité limitée à 30 % du revenu, 75 ans au plus à la dernière échéance.'],
 	];
 	/** champ => [minimum, maximum] */
 	private const NUM = ['rate' => [0, 100], 'ttc' => [0.5, 3], 'debt' => [1, 100], 'minSalary' => [0, 10000000], 'minMonths' => [1, 60], 'maxMonths' => [1, 60],

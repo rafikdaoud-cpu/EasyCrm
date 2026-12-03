@@ -12,9 +12,10 @@ class Config implements \OCP\IConfig {public array $v=[];public function getAppV
 \OCP\Server::$c = new Config;
 
 $def = BankLoan::all();
-ok(count($def)===8 && $def[0]['name']==='Al Baraka (BAB)' && $def[0]['rate']==8.5, 'liste par défaut, Al Baraka 8,5 %');
+ok(count($def)===9 && $def[0]['name']==='Al Baraka (BAB)' && $def[0]['rate']==8.5, 'liste par défaut, Al Baraka 8,5 %');
 ok(\OCA\CallCrm\Service\BankLoan::monthly($def[6],300000,60)===6151.92 && \OCA\CallCrm\Service\BankLoan::monthly($def[6],300000,72)===null && \OCA\CallCrm\Service\BankLoan::monthly($def[6],4500000,60)===null && $def[6]['minDown']==30.0,'CNEP : véhicule neuf 8 %, 60 mois, 4 000 000 DA, 30 % d’apport');
 ok(\OCA\CallCrm\Service\BankLoan::monthly($def[7],398000,60)===8795.47&&$def[7]['grace']===2&&$def[7]['advance']===1,'Al Salam : formule du simulateur public (différé 2 mois, début de mois)');
+ok(\OCA\CallCrm\Service\BankLoan::monthly($def[8],360000,24)===17069.94&&\OCA\CallCrm\Service\BankLoan::monthly($def[8],250000,24)===null&&\OCA\CallCrm\Service\BankLoan::monthly($def[8],360000,36)===null,'Trust Bank Daradjati : 10,70 % HT + TVA, 12 à 24 mois, 300 000 DA minimum');
 ok($def[2]['fileMin']==3570 && $def[2]['insurance']==0.027 && $def[1]['fees']==0, 'champs complets (0 si absent)');
 $saved = BankLoan::save([['name'=>'Ma Banque é', 'rate'=>'9', 'ttc'=>1.19, 'debt'=>30, 'minMonths'=>12, 'maxMonths'=>48, 'insurance'=>'0.05'], ['name'=>'  '], ['name'=>'Ma Banque é', 'rate'=>7, 'ttc'=>1, 'debt'=>30, 'minMonths'=>12, 'maxMonths'=>60]]);
 ok(count($saved)===2 && $saved[0]['id']==='ma-banque-e' && $saved[1]['id']==='ma-banque-e-2', 'identifiants uniques, ligne sans nom ignorée');

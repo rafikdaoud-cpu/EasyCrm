@@ -1768,6 +1768,7 @@ const BANK_LOAN_BANKS = [
   {id:'bna', name:'BNA', rate:8.25, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:36, fees:4760},
   {id:'cnep', name:'CNEP', rate:8, ttc:1, debt:30, minSalary:40000, minMonths:12, maxMonths:60, insurance:0.023, minAge:19, maxAge:75, maxAmount:4000000, minDown:30},
   {id:'alsalam', name:'Al Salam Bank', rate:9.5, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:60, minAge:19, maxAge:75, grace:2, advance:1},
+  {id:'trustbank', name:'Trust Bank', rate:10.7, ttc:1.19, debt:30, minSalary:30000, minMonths:12, maxMonths:24, minAge:19, maxAge:75, minAmount:300000, minDown:10},
 ];
 
 // Autres frais de la banque choisie : frais fixes, dossier en % (min / max), garantie, assurance, tenue de compte.
