@@ -1764,7 +1764,6 @@ const BANK_LOAN_BANKS = [
   {id:'abc', name:'ABC', rate:10, ttc:1.2065, debt:30, minSalary:25000, minMonths:12, maxMonths:60},
   {id:'agb', name:'AGB', rate:9.8, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:60, filePercent:1.19, fileMin:3570, fileMax:17850, guarantee:2.2, insurance:0.027},
   {id:'bdl', name:'BDL', rate:8.5, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:36},
-  {id:'bea', name:'BEA', rate:7.5, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:60},
   {id:'bna', name:'BNA', rate:8.25, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:36, fees:4760},
   {id:'cnep', name:'CNEP', rate:8, ttc:1, debt:30, minSalary:40000, minMonths:12, maxMonths:60, insurance:0.023, minAge:19, maxAge:75, maxAmount:4000000, minDown:30},
   {id:'alsalam', name:'Al Salam Bank', rate:9.5, ttc:1.19, debt:30, minSalary:0, minMonths:12, maxMonths:60, minAge:19, maxAge:75, grace:2, advance:1},
