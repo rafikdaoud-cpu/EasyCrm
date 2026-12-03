@@ -489,6 +489,28 @@ def closed_notice_language(text, previous=""):
 
 bot_message_lang = closed_notice_language
 
+BOT_FRENCH_WORDS = {"bonjour", "bonsoir", "salut", "je", "j", "vous", "est", "le", "la", "les", "des", "du", "un", "une", "pour", "prix",
+                    "combien", "svp", "merci", "avez", "voudrais", "veux", "voulais", "quel", "quelle", "quels", "comment", "credit",
+                    "facilite", "facilites", "disponible", "acheter", "aimerais", "renseignement", "information", "informations", "et", "avec"}
+
+
+def bot_first_lang(text):
+    """Premier message : « ar » ou « fr » quand c'est net, « » quand le robot hésite (il demande alors la langue).
+    Écriture arabe dominante ou darija en lettres latines → arabe ; un mot français courant → français ; sinon (« slm », « ok », « cuxi »,
+    mélange des deux écritures) → hésitation."""
+    arabic = sum(1 for char in text if char.isalpha() and "\u0600" <= char <= "\u06ff")
+    latin = len(re.findall(r"[a-zà-öø-ÿ]", text, re.I))
+    if arabic >= 2 and arabic >= latin * 2:
+        return "ar"
+    if arabic:
+        return ""
+    words = set(bot_key(text).split())
+    if words <= {"slm", "salam", "salem", "slam", "saha", "sahit", "cc", "coucou", "hi", "hello", "bjr", "bsr", "ahlan", "marhba", "svp"}:
+        return ""  # une salutation seule ne dit pas la langue
+    if latin and bot_is_darija(text):
+        return "ar"
+    return "fr" if set(bot_key(text).split()) & BOT_FRENCH_WORDS else ""
+
 
 def send_closed_notice(phone, num, uid, value, event, now=None):
     now = now or datetime.now(ZoneInfo("Africa/Algiers"))
@@ -1256,6 +1278,7 @@ def bot_pq_refuse(lang, data, reason):
         text = ("شكراً على إجابتكم. للأسف، لا تقبل البنوك الشريكة لنا الملفات بدون دخل منتظم أو بدخل أقل من 25.000 دج." if arabic else
                 "Merci pour votre réponse. Malheureusement, nos banques partenaires n'acceptent pas les dossiers sans revenu régulier "
                 "ou avec un revenu inférieur à 25 000 DA.")
+    text += "\nشكراً على تفهمكم." if arabic else "\nMerci de votre compréhension."
     return "waiting_agent|" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), lang, text, []
 
 
@@ -1321,6 +1344,7 @@ def bot_prequal(step, lang, choice, body):
         text += {"cdd": "Comme vous êtes en CDD, un conseiller vous appellera pour confirmer et étudier votre dossier.",
                  "self": "Un conseiller vous appellera pour étudier votre dossier.",
                  "senior": "Un conseiller vous appellera pour traiter votre dossier."}.get(data["verdict"], "Un conseiller vous répond ici, du dimanche au jeudi de 8 h 30 à 16 h 30.")
+    text += "\nشكراً لكم وإلى اللقاء قريباً في CSM Taksit." if arabic else "\nMerci et à bientôt chez CSM Taksit !"
     return "waiting_agent|" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), lang, text, []
 
 
@@ -1369,11 +1393,9 @@ def bot_step(state, choice, body, config=None):
                 return "price", detected, bot_only_installments(detected), []
         auto = False
         if not lang and state is None:
-            # Premier message : l'écriture arabe ou latine suffit à choisir la langue, sans poser la question.
-            if re.search(r"[\u0600-\u06ff]", body):
-                lang, auto = "ar", True
-            elif re.search(r"[a-zà-ÿ]{2,}", body):
-                lang, auto = "fr", True
+            # Premier message : langue choisie quand elle est nette, sinon la question est posée (consigne du 03/12/2026).
+            lang = bot_first_lang(body)
+            auto = bool(lang)
         if not lang:
             return ("language", "", texts.get("welcome", "Bonjour • مرحباً بكم في CSM Taksit. Choisissez votre langue / اختاروا اللغة."),
                     [("fr", "Français"), ("ar", "العربية")])

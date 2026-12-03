@@ -63,8 +63,8 @@ ok(s[0].startswith("waiting_agent|") and "CUXI II" in s[2] and "Alger" in s[2] a
 d = data(s); ok((d["name"], d["age"], d["email"], d["income"], d["loan_amount"], d["verdict"]) == ("Karim Benali", 34, "karim@exemple.dz", 45000, 8000, "cdd"), f"réponses gardées → {d}")
 s = run(["Karim Benali", "30", "non", "pq_self", "60000", "pq_no", "pq_private_bank", "pq_no", "pq_no"])
 ok(data(s)["verdict"] == "self" and "appellera pour étudier" in s[2] and data(s)["email"] == "", f"libéral : rappel d'un conseiller → {s}")
-s = run(["Karim Benali", "30", "non", "pq_military", "60000", "pq_no", "pq_ccp", "pq_no", "pq_no"]); ok(data(s)["verdict"] == "ok" and "répond ici" in s[2], f"cas normal → {s}")
-ok("n'acceptent pas" in run(["Karim Benali", "40", "non", "pq_none"])[2], "sans revenu : refus")
+s = run(["Karim Benali", "30", "non", "pq_military", "60000", "pq_no", "pq_ccp", "pq_no", "pq_no"]); ok(data(s)["verdict"] == "ok" and "répond ici" in s[2] and s[2].endswith("Merci et à bientôt chez CSM Taksit !"), f"cas normal, merci à la fin → {s}")
+ok("n'acceptent pas" in run(["Karim Benali", "40", "non", "pq_none"])[2] and run(["Karim Benali", "40", "non", "pq_none"])[2].endswith("Merci de votre compréhension."), "sans revenu : refus, merci à la fin")
 s = run(["Karim Benali", "40", "non", "pq_military", "20000"]); ok("n'acceptent pas" in s[2] and data(s)["verdict"] == "income", "moins de 25 000 DA : refus")
 s = run(["Karim Benali", "65", "non", "pq_retired", "20000"]); ok("n'acceptent pas" in s[2], f"retraité sous 25 000 DA : refusé aussi → {s}")
 s = run(["Karim Benali", "72", "non", "pq_self"]); ok("19 à 70 ans" in s[2] and data(s)["verdict"] == "age", f"72 ans non retraité : refus → {s}")
@@ -75,6 +75,11 @@ ok("لمعالجة ملفكم" in run(["كريم بن علي", "٧٥", "لا", "
 ok("nombre" in run(["Karim Benali", "trente"])[2], "âge non numérique : question reposée")
 s = run(["Karim Benali", "30", "karim@"]); ok(s[0].startswith("pq_job|") and data(s)["email"] == "", f"e-mail invalide : pas bloquant → {s}")
 s = run(["Karim Benali", "30", "non"]); ok("pas compris" in go(s, "bonjour")[2] and go(s, "retraité")[0].startswith("pq_income|"), "liste : réponse écrite reconnue ou reposée")
+for q, want in (("bonjour je veux une moto", "fr"), ("salam khouya kayen moto", "ar"), ("السلام عليكم", "ar"), ("slm", ""), ("ok", ""),
+                ("cuxi", ""), ("Bonjour سلام عليكم", ""), ("prix de la moto ?", "fr"), ("wach kayen credit", "ar")):
+    ok(app.bot_first_lang(q.casefold()) == want, f"langue du premier message : {q} → {app.bot_first_lang(q.casefold())} (attendu {want or 'question'})")
+ok(app.bot_step(None, "", "slm", {})[0] == "language", "hésitation : la langue est demandée")
+ok(app.bot_step(None, "", "bonjour", {})[1] == "fr", "français net : pas de question")
 m = app.bot_step(None, "fr", "", {})
 ok(m[0] == "product" and [k for k, _ in m[3]] == ["moto", "appliance", "furniture", "finance", "track", "docs", "shops", "agent"], f"menu principal → {m}")
 ok("Dely Brahim" in app.bot_step(("product", "fr"), "shops", "", {})[2], "menu : agences")
