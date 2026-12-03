@@ -120,17 +120,19 @@ class DailyReport {
 			if ($r['state'] === 'open') { $missed['open'] += (int)$r['n']; $a = &$agents[(string)$r['assigned_to']]; $a ??= ['calls' => 0, 'contacts' => 0, 'interested' => 0, 'qualified' => 0]; $a['missed_open'] = ($a['missed_open'] ?? 0) + (int)$r['n']; unset($a); }
 		}
 		// SMS envoyés (journal) : à l'unité (« sms »), en masse (« sms_bulk », nombre envoyé), automatiques (« sms_auto ») ; échecs exclus.
-		$sms = ['total' => 0, 'manual' => 0, 'bulk' => 0, 'auto' => 0];
+		$sms = ['total' => 0, 'manual' => 0, 'bulk' => 0, 'auto' => 0, 'auto_closed' => 0, 'auto_missed' => 0];
 		foreach ($this->db->executeQuery("SELECT user_id, action, detail FROM `*PREFIX*callcrm_audit` WHERE action IN ('sms', 'sms_bulk', 'sms_auto') AND created_at >= ? AND created_at < ?" . $in('user_id'),
 				array_merge([$from, $to], $ids))->fetchAll() as $r) {
 			$d = (string)$r['detail']; $n = 0;
 			if ($r['action'] === 'sms' && str_starts_with($d, 'envoyé')) { $n = 1; $sms['manual']++; }
 			elseif ($r['action'] === 'sms_bulk' && preg_match('/^(\d+) envoyé/u', $d, $m)) { $n = (int)$m[1]; $sms['bulk'] += $n; }
-			elseif ($r['action'] === 'sms_auto' && str_ends_with($d, '· envoyé')) { $sms['auto']++; $sms['total']++; continue; }
+			elseif ($r['action'] === 'sms_auto' && str_ends_with($d, '· envoyé')) { $sms['auto']++; $sms['total']++; $sms[str_starts_with($d, 'hors horaires') ? 'auto_closed' : 'auto_missed']++; continue; }
 			if (!$n) continue;
 			$sms['total'] += $n;
 			$a = &$agents[(string)$r['user_id']]; $a ??= ['calls' => 0, 'contacts' => 0, 'interested' => 0, 'qualified' => 0]; $a['sms'] = ($a['sms'] ?? 0) + $n; unset($a);
 		}
+		$inbound = self::inbound($this->db->executeQuery("SELECT call_id, at, to_number, disposition FROM `*PREFIX*callcrm_pbx_cdr` WHERE call_type = 'inbound' AND at >= ? AND at < ? ORDER BY call_id, at",
+			[$from, $to])->fetchAll());
 		$sat = $this->survey->results($from, $to);
 		foreach ($sat['agents'] as $s) { if ($scope !== null && !in_array($s['uid'], $scope, true)) continue; $a = &$agents[$s['uid']]; $a ??= ['calls' => 0, 'contacts' => 0, 'interested' => 0, 'qualified' => 0]; $a['satisfaction'] = $s['avg']; unset($a); }
 		$q = Quality::aggregate($this->quality->report($from, $to, ['agent' => '', 'evaluator' => '', 'members' => null, 'kind' => ''], false));
@@ -142,9 +144,33 @@ class DailyReport {
 		unset($agents['auto'], $agents['']);
 		arsort($results);
 		return ['calls' => $calls, 'contacts' => $contacts, 'interested' => $interested, 'qualified' => $qual, 'created' => array_sum(array_column($created, 'n')),
-			'results' => $results, 'hours' => $hours, 'sources' => $sources, 'wa' => $wa, 'missed' => $missed, 'sms' => $sms,
+			'results' => $results, 'hours' => $hours, 'sources' => $sources, 'wa' => $wa, 'missed' => $missed, 'sms' => $sms, 'inbound' => $inbound,
 			'satisfaction' => ['avg' => $sat['avg'], 'answered' => $sat['answered'], 'sent' => $sat['sent']], 'quality' => ['count' => $q['count'], 'avg' => $q['count'] ? $q['avg'] : null],
 			'agents' => $agents];
+	}
+
+	/**
+	 * Appels entrants du standard par heure (heure d'Alger) : reçus, répondus (un poste de conseiller 1xxx a décroché),
+	 * perdus pendant l'ouverture (raccroché dans le menu ou la file), reçus établissement fermé (vendredi, avant 8 h 30, après 16 h 30).
+	 * @param list<array{call_id:string,at:int|string,to_number:?string,disposition:?string}> $legs étapes triées par appel
+	 */
+	public static function inbound(array $legs): array {
+		$zone = new \DateTimeZone('Africa/Algiers');
+		$calls = [];
+		foreach ($legs as $l) {
+			$c = &$calls[(string)$l['call_id']]; $c ??= ['at' => (int)$l['at'], 'answered' => false];
+			if (preg_match('/^1\d{3}$/', (string)$l['to_number']) && $l['disposition'] === 'ANSWERED') $c['answered'] = true;
+			unset($c);
+		}
+		$hours = []; $tot = ['received' => 0, 'answered' => 0, 'lost' => 0, 'closed' => 0];
+		foreach ($calls as $c) {
+			$d = (new \DateTimeImmutable('@' . $c['at']))->setTimezone($zone); $m = (int)$d->format('G') * 60 + (int)$d->format('i');
+			$k = $c['answered'] ? 'answered' : (($d->format('N') === '5' || $m < 510 || $m >= 990) ? 'closed' : 'lost');
+			$h = &$hours[(int)$d->format('G')]; $h ??= ['received' => 0, 'answered' => 0, 'lost' => 0, 'closed' => 0];
+			$h['received']++; $h[$k]++; $tot['received']++; $tot[$k]++; unset($h);
+		}
+		ksort($hours);
+		return $tot + ['hours' => $hours];
 	}
 
 	/** Rapport complet : période, période précédente de même durée, analyse, points d'attention. */
@@ -178,6 +204,13 @@ class DailyReport {
 		if ($c['wa']['in']) $out[] = 'WhatsApp : ' . $c['wa']['in'] . ' messages de clients, ' . $c['wa']['agent'] . ' réponses des conseillers et ' . $c['wa']['bot'] . ' du robot, ' . $c['wa']['conversations'] . ' conversations actives ; délai moyen de réponse ' . ($c['wa']['avg_delay'] === null ? 'non mesuré' : self::duration($c['wa']['avg_delay'])) . ' (heures ouvrées).';
 		if ($waiting) $out[] = '⚠ ' . $waiting . ' client(s) WhatsApp attendent une réponse depuis plus de 2 heures ouvrées (Qualité → Délais de réponse).';
 		if (($c['sms']['total'] ?? 0) > 0) { $t = self::trend($c['sms']['total'], $p['sms']['total'] ?? 0); $out[] = $c['sms']['total'] . ' SMS envoyés' . ($t !== '' ? ' (' . $t . ')' : '') . ' : ' . $c['sms']['manual'] . ' par les commerciaux, ' . $c['sms']['bulk'] . ' en envoi groupé, ' . $c['sms']['auto'] . ' automatiques.'; }
+		$in = $c['inbound'] ?? null;
+		if ($in && $in['received']) {
+			$peak = ''; $best = 0;
+			foreach ($in['hours'] as $hr => $v) if ($v['closed'] > $best) { $best = $v['closed']; $peak = sprintf('%02d h', $hr); }
+			$out[] = $in['received'] . ' appels entrants : ' . $in['answered'] . ' répondus (' . (int)round(100 * $in['answered'] / $in['received']) . ' %), ' . $in['lost'] . ' perdus pendant l’ouverture, ' . $in['closed'] . ' reçus établissement fermé' . ($peak !== '' ? ' (surtout à ' . $peak . ')' : '') . '.';
+			if ($in['lost'] > $in['answered']) $out[] = '⚠ Plus d’appels entrants perdus que répondus pendant l’ouverture : prévoir une permanence dédiée aux appels entrants.';
+		}
 		if ($c['missed']['open']) $out[] = '⚠ ' . $c['missed']['open'] . ' appel(s) manqué(s) de la période ne sont pas encore rappelés.';
 		if ($c['satisfaction']['avg'] !== null) $out[] = 'Satisfaction client : ' . number_format((float)$c['satisfaction']['avg'], 1, ',', '') . ' / 5 sur ' . $c['satisfaction']['answered'] . ' réponse(s).';
 		if ($c['quality']['avg'] !== null) $out[] = 'Qualité : ' . $c['quality']['count'] . ' évaluation(s), moyenne ' . $c['quality']['avg'] . ' / 100.';
@@ -217,6 +250,22 @@ class DailyReport {
 		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">Résultats des appels</h2>' . $bars($results, '#2563eb');
 		$hours = []; foreach ($c['hours'] as $hr => $n) if ($n) $hours[sprintf('%02d h', $hr)] = $n;
 		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">Appels par heure</h2>' . $bars($hours, '#7c3aed');
+		$in = $c['inbound'] ?? ['received' => 0, 'hours' => []];
+		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">Appels entrants reçus et répondus par heure</h2>';
+		if (!$in['received']) $h .= '<p style="color:#6b7280">Aucun appel entrant.</p>';
+		else {
+			$max = max(1, ...array_map(fn($v) => $v['received'], $in['hours']));
+			$h .= '<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:#f3f4f6"><th style="text-align:left;padding:4px 6px">Heure</th><th></th><th style="padding:4px 6px">Reçus</th><th style="padding:4px 6px">Répondus</th><th style="padding:4px 6px">Perdus</th><th style="padding:4px 6px">Fermé</th></tr>';
+			foreach ($in['hours'] as $hr => $v) {
+				$seg = fn(int $n, string $col) => $n ? '<div style="display:inline-block;height:14px;background:' . $col . ';width:' . max(1, (int)round(260 * $n / $max)) . 'px"></div>' : '';
+				$h .= '<tr><td style="padding:3px 6px">' . sprintf('%02d h', $hr) . '</td><td style="padding:3px 0;white-space:nowrap">' . $seg($v['answered'], '#16a34a') . $seg($v['lost'], '#f97316') . $seg($v['closed'], '#9ca3af') . '</td>'
+					. '<td style="text-align:center">' . $v['received'] . '</td><td style="text-align:center">' . $v['answered'] . '</td><td style="text-align:center">' . $v['lost'] . '</td><td style="text-align:center">' . $v['closed'] . '</td></tr>';
+			}
+			$h .= '</table><p style="font-size:12px;color:#6b7280;margin:4px 0">Vert : répondus par un conseiller · orange : perdus pendant l’ouverture (raccroché dans le menu ou la file) · gris : établissement fermé.</p>';
+		}
+		$s = $c['sms'] ?? [];
+		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">SMS envoyés</h2>' . $bars(array_filter(['Par les commerciaux' => $s['manual'] ?? 0, 'Envoi groupé' => $s['bulk'] ?? 0,
+			'Automatiques hors horaires' => $s['auto_closed'] ?? 0, 'Automatiques après appel manqué' => $s['auto_missed'] ?? 0]), '#0891b2');
 		$srcLabels = ['import' => 'Import', 'formulaire' => 'Formulaire du site', 'appel' => 'Appel entrant', 'manuel' => 'Saisie manuelle', 'whatsapp' => 'WhatsApp', '' => 'Non renseignée'];
 		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">Par source</h2><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:#f3f4f6"><th style="text-align:left;padding:6px">Source</th><th style="padding:6px">Nouveaux dossiers</th><th style="padding:6px">Intéressés</th><th style="padding:6px">Qualifiés</th></tr>';
 		foreach ($c['sources'] as $s => $v) $h .= '<tr><td style="padding:6px;border-top:1px solid #e5e7eb">' . $e($srcLabels[$s] ?? $s) . '</td><td style="text-align:center;border-top:1px solid #e5e7eb">' . (int)($v['created'] ?? 0) . '</td><td style="text-align:center;border-top:1px solid #e5e7eb">' . (int)($v['interested'] ?? 0) . '</td><td style="text-align:center;border-top:1px solid #e5e7eb">' . (int)($v['qualified'] ?? 0) . '</td></tr>';

@@ -24,6 +24,12 @@ ok(DailyReport::duration(59)==='1 min' && DailyReport::duration(3700)==='1 h 01'
 $html=DailyReport::html(['from'=>1764716400,'to'=>1764775800,'current'=>$fig(),'previous'=>$fig(['calls'=>80]),'waiting'=>3,'analysis'=>$a],$name,['interesse'=>'Intéressé','injoignable'=>'Ne répond pas']);
 ok(str_contains($html,'Rapport d’activité') && str_contains($html,'Résultats des appels') && str_contains($html,'Par commercial') && str_contains($html,'Formulaire du site') && str_contains($html,'Intéressé'),'sections du rapport');
 ok(str_contains($html,'SMS envoyés'),'chiffre clé SMS');
+$in = \OCA\CallCrm\Service\DailyReport::inbound([
+ ['call_id'=>'a','at'=>strtotime('2026-12-06 10:00 Africa/Algiers'),'to_number'=>'6200','disposition'=>'ANSWERED'],['call_id'=>'a','at'=>strtotime('2026-12-06 10:00:10 Africa/Algiers'),'to_number'=>'1004','disposition'=>'ANSWERED'],
+ ['call_id'=>'b','at'=>strtotime('2026-12-06 10:20 Africa/Algiers'),'to_number'=>'6400','disposition'=>'NO ANSWER'],
+ ['call_id'=>'c','at'=>strtotime('2026-12-06 18:05 Africa/Algiers'),'to_number'=>'6201','disposition'=>'ANSWERED'],
+ ['call_id'=>'d','at'=>strtotime('2026-12-04 11:00 Africa/Algiers'),'to_number'=>'6201','disposition'=>'ANSWERED']]);
+ok([$in['received'],$in['answered'],$in['lost'],$in['closed']]===[4,1,1,2] && $in['hours'][10]['answered']===1 && $in['hours'][18]['closed']===1,'appels entrants par heure');
 ok(!str_contains($html,'<b>x</b>') && str_contains($html,'&lt;b&gt;x&lt;/b&gt;'),'noms échappés');
 class Config implements \OCP\IConfig {public array $v=[];public function getAppValue($a,$k,$d=''){return $this->v[$k]??$d;}public function setAppValue($a,$k,$x){$this->v[$k]=$x;}}
 $users=new class implements \OCP\IUserManager{public function userExists($u){return $u==='ali';}};
