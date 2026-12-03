@@ -899,6 +899,7 @@ function nav() {
       wa:['M20 11.5a8 8 0 0 1-11.8 7L3 20l1.5-5.2A8 8 0 1 1 20 11.5Z','M8 8c0 4 4 8 8 8l1-2-3-1-1 1-3-3 1-1-1-3-2 1Z'],
       sim:['M5 3h14v18H5Z','M8 6h8v4H8Z','M8 14h1m6 0h1m-8 3h1m6 0h1'],
       pilotage:['M4 3v18h17','M8 16v-4m5 4V8m5 8V5'],
+      'mon-tableau':['M3 3h8v8H3z','M13 3h8v5h-8z','M13 10h8v11h-8z','M3 13h8v8H3z'],
       stats:['M4 3v18h17','M8 16v-4m5 4V8m5 8V5'],
       admin:['M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z','M9 3h6l.5 3 2.5 1 2.5-1 2 5-2.5 1v2l2.5 1-2 5-2.5-1-2.5 1-.5 3H9l-.5-3L6 19l-2.5 1-2-5L4 14v-2L1.5 11l2-5L6 7l2.5-1L9 3Z'],
       annonce:['M3 10v5h5l11 5V5L8 10H3Z','m8 15 2 6h3l-2-5M22 9v7'],
@@ -913,6 +914,7 @@ function nav() {
 
   const inDossiers = !!KINDS[tab], t = [];
   if (['admin','superviseur'].includes(me.role) && !me.can.mask) t.push(['pilotage','Pilotage commercial']);
+  if (me.can.analytics) t.push(['mon-tableau','Mon tableau de bord']);
   if (me.role === 'commercial') t.push(['journee','Ma journée']);
   t.push(['agenda','Agenda'],['neglected','À relancer'],['search','Recherche']);
   t.push(['dossiers','Dossiers Clients']);
@@ -926,7 +928,7 @@ function nav() {
   if (me.can.report) t.push(['rapport','Rapport']);
   if (me.can.quality_mine) t.push(['evaluations','Mes évaluations']);
   if (['admin','superviseur'].includes(me.role)) t.push(['manques','Appels manqués'],['commerciaux','Commerciaux'],['documents','Pièces reçues'],['enregistrements','Enregistrements'],['annonce','Annonce']);
-  const SEC = {pilotage:'Pilotage',qualite:'Pilotage',rapport:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
+  const SEC = {pilotage:'Pilotage','mon-tableau':'Pilotage',qualite:'Pilotage',rapport:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
   const items = []; let last = '';
   for (const [key, label] of t) { const sec = SEC[key] || 'Outils'; if (sec !== last) { items.push(h('div', {class:'crm-nav-sec'}, sec)); last = sec; }
     items.push(h('button', {class:(key === 'dossiers' ? inDossiers : tab === key) ? 'on' : '', 'data-k':key,
@@ -943,7 +945,7 @@ function nav() {
       h('span', {}, h('strong', {}, who), h('small', {class:'muted'}, role))),
     h('div', {class:'crm-credit muted'}, 'By Rafik DAOUD'));
 }
-function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='analyses'){analysesPage();return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
+function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='analyses'){analysesPage();return;} if(k==='mon-tableau'){analysesPage('board');return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
 /** Onglets des états de dossiers (au-dessus de la liste). */
 function dossierTabs() {
   const states = TABS.slice(); if (me.can.all) states.push(['tous','Tous']);
@@ -5656,7 +5658,7 @@ async function analysesPage(view = 'build') {
     } catch (e) { msg.textContent = e.message; }
   };
   const reset = () => { Object.assign(state, {measures: [], x: '', series: '', filters: {}, chart: 'bar'}); current = null; last = null; name.value = ''; share.checked = false; filterBox.replaceChildren(); run(); };
-  const tabs = h('div', {class:'bar crm-ana-tabs', role:'tablist'}, [['build', 'Construire'], ['board', 'Tableau de bord']].map(([k, t]) =>
+  const tabs = h('div', {class:'bar crm-ana-tabs', role:'tablist'}, [['build', 'Construire'], ['board', 'Mon tableau de bord']].map(([k, t]) =>
     h('button', {type:'button', role:'tab', 'aria-selected': String(view === k), class: view === k ? 'primary' : '', onclick: () => analysesPage(k)}, t)));
   const head = h('div', {class:'bar'}, h('h2', {style:'margin:0;flex:1'}, 'Mes analyses'), h('button', {type:'button', onclick: () => go('stats')}, '← Statistiques'));
   if (view === 'board') { show(head, tabs, anaBoard(cat, saved, shared, board, query, saveBoard, () => analysesPage('build'))); return; }
