@@ -11,7 +11,7 @@ use OCP\IGroupManager;
 use OCP\IRequest;
 use OCP\IUserManager;
 
-/** Rapport d'activité : à la demande sur une période, réglages de l'envoi quotidien de 16 h 30 (droit « report »). */
+/** Rapport d'activité : à la demande sur une période (droit « report ») ; réglages de l'envoi automatique : heure, destinataires (droit « report_settings »). */
 class ReportController extends Controller {
 	public function __construct(IRequest $request, private Access $access, private DailyReport $report, private Store $store, private IUserManager $users, private IGroupManager $groups) {
 		parent::__construct(Application::APP_ID, $request);
@@ -43,7 +43,8 @@ class ReportController extends Controller {
 	public function show(): JSONResponse {
 		if (!$this->access->can('report')) return $this->deny();
 		try { [$r, $html] = $this->make(); } catch (\InvalidArgumentException $e) { return new JSONResponse(['error' => $e->getMessage()], 400); }
-		return new JSONResponse(['html' => $html, 'analysis' => $r['analysis']]);
+		$s = $this->report->settings();
+		return new JSONResponse(['html' => $html, 'analysis' => $r['analysis'], 'auto' => ['enabled' => $s['enabled'], 'time' => $s['time']]]);
 	}
 
 	/** Envoie tout de suite le rapport de la période choisie aux destinataires réglés. */
@@ -60,7 +61,7 @@ class ReportController extends Controller {
 
 	#[NoAdminRequired]
 	public function settings(): JSONResponse {
-		if (!$this->access->can('report')) return $this->deny();
+		if (!$this->access->can('report') || !$this->access->can('report_settings')) return $this->deny();
 		$people = [];
 		$groups = array_values(\OCA\CallCrm\Service\Access::groups());
 		foreach (\OCA\CallCrm\Service\Access::customProfiles() as $p) $groups[] = $p['group'];
@@ -71,11 +72,11 @@ class ReportController extends Controller {
 
 	#[NoAdminRequired]
 	public function saveSettings(): JSONResponse {
-		if (!$this->access->can('report')) return $this->deny();
+		if (!$this->access->can('report') || !$this->access->can('report_settings')) return $this->deny();
 		$emails = $this->request->getParam('emails', []);
-		try { $s = $this->report->saveSettings((bool)$this->request->getParam('enabled', true), (array)$this->request->getParam('recipients', []), is_array($emails) ? $emails : preg_split('/[\s,;]+/', (string)$emails)); }
+		try { $s = $this->report->saveSettings((bool)$this->request->getParam('enabled', true), (array)$this->request->getParam('recipients', []), is_array($emails) ? $emails : preg_split('/[\s,;]+/', (string)$emails), (string)$this->request->getParam('time', '16:30')); }
 		catch (\InvalidArgumentException $e) { return new JSONResponse(['error' => $e->getMessage()], 400); }
-		$this->store->audit($this->access->uid(), 'daily_report', null, ($s['enabled'] ? 'activé' : 'désactivé') . ' · ' . count($s['recipients']) . ' destinataire(s) + ' . count($s['emails']) . ' adresse(s)');
+		$this->store->audit($this->access->uid(), 'daily_report', null, ($s['enabled'] ? 'activé à ' . $s['time'] : 'désactivé') . ' · ' . count($s['recipients']) . ' destinataire(s) + ' . count($s['emails']) . ' adresse(s)');
 		return new JSONResponse(['settings' => $s]);
 	}
 }

@@ -24,6 +24,7 @@ ok(DailyReport::duration(59)==='1 min' && DailyReport::duration(3700)==='1 h 01'
 $html=DailyReport::html(['from'=>1764716400,'to'=>1764775800,'current'=>$fig(),'previous'=>$fig(['calls'=>80]),'waiting'=>3,'analysis'=>$a],$name,['interesse'=>'Intéressé','injoignable'=>'Ne répond pas']);
 ok(str_contains($html,'Rapport d’activité') && str_contains($html,'Résultats des appels') && str_contains($html,'Par commercial') && str_contains($html,'Formulaire du site') && str_contains($html,'Intéressé'),'sections du rapport');
 ok(str_contains($html,'SMS envoyés'),'chiffre clé SMS');
+ok(\OCA\CallCrm\Service\DailyReport::sendTime('18:05')==='18:05' && \OCA\CallCrm\Service\DailyReport::sendTime('25:00')==='16:30' && \OCA\CallCrm\Service\DailyReport::sendTime('x')==='16:30','heure d’envoi');
 $in = \OCA\CallCrm\Service\DailyReport::inbound([
  ['call_id'=>'a','at'=>strtotime('2026-12-06 10:00 Africa/Algiers'),'to_number'=>'6200','disposition'=>'ANSWERED'],['call_id'=>'a','at'=>strtotime('2026-12-06 10:00:10 Africa/Algiers'),'to_number'=>'1004','disposition'=>'ANSWERED'],
  ['call_id'=>'b','at'=>strtotime('2026-12-06 10:20 Africa/Algiers'),'to_number'=>'6400','disposition'=>'NO ANSWER'],

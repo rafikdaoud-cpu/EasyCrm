@@ -65,7 +65,7 @@ class Access {
 		'quality_scope' => ['admin', 'superviseur'],
 		'quality_internal' => ['admin', 'superviseur'],
 		'quality_export' => ['admin', 'superviseur'],
-		'scripts' => ['admin'], 'quality_grid' => ['admin'], 'statuses' => ['admin', 'superviseur'], 'bot_learning' => ['admin', 'superviseur'], 'satisfaction' => ['admin', 'superviseur'], 'report' => ['admin', 'superviseur'],
+		'scripts' => ['admin'], 'quality_grid' => ['admin'], 'statuses' => ['admin', 'superviseur'], 'bot_learning' => ['admin', 'superviseur'], 'satisfaction' => ['admin', 'superviseur'], 'report' => ['admin', 'superviseur'], 'report_settings' => ['admin'],
 	];
 	public function __construct(private IUserSession $us, private IGroupManager $gm) {}
 	public function uid(): string { return $this->us->getUser()->getUID(); }
@@ -105,7 +105,8 @@ class Access {
 		'delete' => ['Supprimer des fiches', 'Suppression définitive d’un prospect.'],
 		'labels' => ['Modifier les libellés', 'Libellés des champs.'],
 		'fields' => ['Configurer le CRM', 'Champs, réglages, simulateur.'],
-		'report' => ['Rapport d’activité', 'Générer le rapport d’activité sur une période, régler l’envoi quotidien de 16 h 30 et ses destinataires.'],
+		'report' => ['Voir et générer le rapport d’activité', 'Menu Rapport : générer le rapport sur une période, l’imprimer ou l’envoyer tout de suite aux destinataires réglés.'],
+		'report_settings' => ['Régler l’envoi automatique du rapport', 'Activer ou couper l’envoi automatique, choisir l’heure d’envoi et les destinataires (avec le droit de voir le rapport).'],
 		'satisfaction' => ['Gérer l’enquête de satisfaction WhatsApp', 'Activer l’enquête envoyée aux clients après un échange WhatsApp, rédiger les questions (français et arabe) et consulter les notes de satisfaction par commercial.'],
 		'bot_learning' => ['Valider l’apprentissage du robot WhatsApp', 'Publier ou écarter les formulations, transformer les réponses des conseillers en réponses types du robot, voir le bilan du robot.'],
 		'statuses' => ['Gérer les réponses d’appel (statuts)', 'Ajouter, renommer, modifier et supprimer les statuts proposés après un appel (Administration → Statuts).'],

@@ -20,10 +20,16 @@ class DailyReport {
 	public function settings(): array {
 		$v = json_decode($this->config->getAppValue('callcrm', self::KEY, ''), true);
 		return ['enabled' => (bool)($v['enabled'] ?? true), 'recipients' => array_values(array_filter((array)($v['recipients'] ?? []), 'is_string')),
-			'emails' => array_values(array_filter((array)($v['emails'] ?? []), 'is_string')), 'last_sent' => (string)($v['last_sent'] ?? '')];
+			'emails' => array_values(array_filter((array)($v['emails'] ?? []), 'is_string')), 'time' => self::sendTime((string)($v['time'] ?? '16:30')), 'last_sent' => (string)($v['last_sent'] ?? '')];
 	}
 
-	public function saveSettings(bool $enabled, array $recipients, array $emails): array {
+	/** Heure d'envoi automatique « HH:MM » (heure d'Alger) ; 16:30 si la valeur n'est pas une heure valide. */
+	public static function sendTime(string $t): string {
+		return preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $t) ? $t : '16:30';
+	}
+
+	public function saveSettings(bool $enabled, array $recipients, array $emails, string $time = '16:30'): array {
+		if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) throw new \InvalidArgumentException('Heure d’envoi invalide (format HH:MM).');
 		$recipients = array_values(array_unique(array_filter(array_map('strval', $recipients), fn($u) => $this->users->userExists($u))));
 		$clean = [];
 		foreach ($emails as $e) {
@@ -32,7 +38,7 @@ class DailyReport {
 			if (!filter_var($e, FILTER_VALIDATE_EMAIL)) throw new \InvalidArgumentException('Adresse e-mail invalide : ' . $e);
 			$clean[$e] = true;
 		}
-		$v = ['enabled' => $enabled, 'recipients' => $recipients, 'emails' => array_keys($clean), 'last_sent' => $this->settings()['last_sent']];
+		$v = ['enabled' => $enabled, 'recipients' => $recipients, 'emails' => array_keys($clean), 'time' => $time, 'last_sent' => $this->settings()['last_sent']];
 		$this->config->setAppValue('callcrm', self::KEY, json_encode($v));
 		return $v;
 	}

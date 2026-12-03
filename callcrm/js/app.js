@@ -5395,7 +5395,7 @@ async function qualitySurveyTab(){
  from.addEventListener('change',load);to.addEventListener('change',load);
  load();
 }
-/** Rapport d'activité : période au choix (du … au …), analyse et graphiques ; impression / PDF ; réglages de l'envoi quotidien de 16 h 30. */
+/** Rapport d'activité : période au choix (du … au …), analyse et graphiques ; impression / PDF ; réglages de l'envoi automatique (heure, destinataires : droit report_settings). */
 async function reportPage(){
  const today=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
  const from=h('input',{type:'date',value:today,'aria-label':'Du'}),to=h('input',{type:'date',value:today,'aria-label':'Au'});
@@ -5403,6 +5403,7 @@ async function reportPage(){
  let html='';
  const gen=async()=>{msg.textContent='Génération…';out.replaceChildren(skel());
   try{const r=await api('/report?'+new URLSearchParams({from:from.value,to:to.value}));html=r.html;
+   if(!me.can.report_settings)cfg.replaceChildren(h('p',{class:'muted'},r.auto.enabled?'Le rapport du jour est envoyé automatiquement à '+r.auto.time.replace(':',' h ')+' (sauf le vendredi).':'Envoi automatique désactivé.'));
    const frame=h('iframe',{title:'Rapport d’activité',style:'width:100%;min-height:70vh;border:0;background:#fff'});out.replaceChildren(frame);frame.srcdoc='<!doctype html><meta charset="utf-8"><body style="margin:12px;background:#fff">'+html+'</body>';
    frame.addEventListener('load',()=>{try{frame.style.height=(frame.contentDocument.body.scrollHeight+40)+'px';}catch(e){}});msg.textContent='';}
   catch(e){out.replaceChildren();msg.textContent=e.message;}};
@@ -5411,18 +5412,20 @@ async function reportPage(){
  const send=async e=>{const b=e.currentTarget;b.disabled=true;msg.textContent='Envoi…';
   try{const r=await api('/report/send',{method:'POST',body:{from:from.value,to:to.value}});msg.textContent='✔ Envoyé à '+r.sent+' adresse(s)'+(r.failed.length?' · échec : '+r.failed.join(', '):'')+'.';}
   catch(err){msg.textContent=err.message;}finally{b.disabled=false;}};
- show(h('h2',{},'Rapport d’activité'),h('div',{class:'card'},h('p',{class:'muted'},'Choisissez la période puis générez le rapport : chiffres clés comparés à la période précédente de même durée, analyse, graphiques, tableau par commercial. Le rapport du jour est aussi envoyé automatiquement à 16 h 30 aux destinataires ci-dessous.'),
+ show(h('h2',{},'Rapport d’activité'),h('div',{class:'card'},h('p',{class:'muted'},'Choisissez la période puis générez le rapport : chiffres clés comparés à la période précédente de même durée, analyse, graphiques, tableau par commercial. « Envoyer maintenant » l’adresse aux destinataires réglés.'),
   h('div',{class:'bar'},h('label',{},'Du ',from),h('label',{},'Au ',to),h('button',{class:'primary',onclick:gen},'Générer'),h('button',{onclick:print},'🖨 Imprimer / PDF'),h('button',{onclick:send},'✉ Envoyer maintenant')),msg),out,cfg);
  gen();
+ if(!me.can.report_settings)return;
  try{
   const r=await api('/report/settings'),s=r.settings;
+  const at=h('input',{type:'time',value:s.time||'16:30',required:true,'aria-label':'Heure d’envoi'});
   const on=h('input',{type:'checkbox',checked:s.enabled});
   const boxes=r.people.map(p=>{const c=h('input',{type:'checkbox',value:p.uid,checked:s.recipients.includes(p.uid)});return h('label',{style:'display:inline-block;min-width:240px'},c,' '+p.name+(p.email?'':' (sans e-mail : notification seulement)'));});
   const emails=h('textarea',{rows:2,'aria-label':'Autres adresses e-mail',placeholder:'direction@exemple.dz, …'},s.emails.join(', '));
   const m2=h('p',{role:'status'});
   cfg.replaceChildren(h('form',{class:'card',onsubmit:async e=>{e.preventDefault();m2.textContent='…';
-   try{await api('/report/settings',{method:'POST',body:{enabled:on.checked,recipients:boxes.map(b=>b.querySelector('input')).filter(i=>i.checked).map(i=>i.value),emails:emails.value}});m2.textContent='✔ Réglages enregistrés.';}catch(err){m2.textContent=err.message;}}},
-   h('h3',{},'Envoi automatique à 16 h 30'),h('label',{},on,' Envoyer chaque jour d’ouverture à 16 h 30 (pas le vendredi) le rapport de la journée'),
+   try{await api('/report/settings',{method:'POST',body:{enabled:on.checked,time:at.value,recipients:boxes.map(b=>b.querySelector('input')).filter(i=>i.checked).map(i=>i.value),emails:emails.value}});m2.textContent='✔ Réglages enregistrés.';}catch(err){m2.textContent=err.message;}}},
+   h('h3',{},'Envoi automatique'),h('label',{},on,' Envoyer chaque jour d’ouverture (pas le vendredi) le rapport de la journée'),h('label',{},' à ',at),
    h('p',{class:'muted'},'Destinataires (e-mail et notification Call CRM) :'),h('div',{},boxes),h('label',{},'Autres adresses e-mail ',emails),
    s.last_sent?h('p',{class:'muted'},'Dernier envoi automatique : '+new Date(s.last_sent+'T00:00:00').toLocaleDateString('fr-FR')):'',
    h('div',{class:'bar'},h('button',{type:'submit',class:'primary'},'Enregistrer')),m2));
