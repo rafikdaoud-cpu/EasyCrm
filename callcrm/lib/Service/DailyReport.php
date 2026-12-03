@@ -162,7 +162,7 @@ class DailyReport {
 		if ($best !== null) $out[] = '🏆 ' . $name($best) . ' obtient le plus d’intéressés (' . $c['agents'][$best]['interested'] . ').';
 		$idle = array_keys(array_filter($c['agents'], fn($a) => $a['calls'] === 0 && ($a['wa_replies'] ?? 0) === 0 && !empty($a['missed_open'])));
 		if ($idle) $out[] = '⚠ Sans appel ni réponse WhatsApp mais avec des appels manqués à rappeler : ' . implode(', ', array_map($name, $idle)) . '.';
-		if ($c['wa']['in']) $out[] = $c['wa']['in'] . ' messages WhatsApp reçus sur ' . $c['wa']['conversations'] . ' conversations ; délai moyen de réponse ' . ($c['wa']['avg_delay'] === null ? 'non mesuré' : self::duration($c['wa']['avg_delay'])) . ' (heures ouvrées).';
+		if ($c['wa']['in']) $out[] = 'WhatsApp : ' . $c['wa']['in'] . ' messages de clients, ' . $c['wa']['agent'] . ' réponses des conseillers et ' . $c['wa']['bot'] . ' du robot, ' . $c['wa']['conversations'] . ' conversations actives ; délai moyen de réponse ' . ($c['wa']['avg_delay'] === null ? 'non mesuré' : self::duration($c['wa']['avg_delay'])) . ' (heures ouvrées).';
 		if ($waiting) $out[] = '⚠ ' . $waiting . ' client(s) WhatsApp attendent une réponse depuis plus de 2 heures ouvrées (Qualité → Délais de réponse).';
 		if ($c['missed']['open']) $out[] = '⚠ ' . $c['missed']['open'] . ' appel(s) manqué(s) de la période ne sont pas encore rappelés.';
 		if ($c['satisfaction']['avg'] !== null) $out[] = 'Satisfaction client : ' . number_format((float)$c['satisfaction']['avg'], 1, ',', '') . ' / 5 sur ' . $c['satisfaction']['answered'] . ' réponse(s).';
