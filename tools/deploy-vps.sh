@@ -106,8 +106,10 @@ deploy_wa() { # $1 commit, $2 dossier extrait, $3 dry-run, $4 force
   say "wa-nextcloud : nouvelle version de app.py"; [ "$3" = 1 ] && return 0
   local bkf; bkf="$BACKUPS/wa-app.py.$(date +%Y%m%d-%H%M%S)"; cp -p "$WA/app.py" "$bkf"; ls -1 "$BACKUPS"/wa-app.py.* | sort -r | tail -n +$((KEEP + 1)) | xargs -r rm -f
   install -o "$OWNER" -g "$OWNER" -m 644 "$f" "$WA/app.py"
-  systemctl restart "$WA_SERVICE"; sleep 3
-  systemctl is-active -q "$WA_SERVICE" && curl -fs -o /dev/null "$WA_HEALTH" || { install -o "$OWNER" -g "$OWNER" -m 644 "$bkf" "$WA/app.py"; systemctl restart "$WA_SERVICE"; die "le service ne répond pas : ancienne version remise"; }
+  systemctl restart "$WA_SERVICE"
+  # Démarrage parfois lent (chargement du catalogue) : jusqu'à 30 s d'attente avant de conclure à une panne.
+  ok=0; for _ in $(seq 1 30); do sleep 1; systemctl is-active -q "$WA_SERVICE" && curl -fs -o /dev/null "$WA_HEALTH" && { ok=1; break; }; done
+  [ "$ok" = 1 ] || { install -o "$OWNER" -g "$OWNER" -m 644 "$bkf" "$WA/app.py"; systemctl restart "$WA_SERVICE"; die "le service ne répond pas : ancienne version remise"; }
   echo "$c" > "$STATE/wa.commit"; say "wa-nextcloud déployé et redémarré (commit $(echo "$c" | cut -c1-9))"
 }
 
