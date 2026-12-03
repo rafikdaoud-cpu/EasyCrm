@@ -23,6 +23,7 @@ import mimetypes
 import os
 import re
 import sqlite3
+import shutil
 import subprocess
 import tempfile
 import uuid
@@ -1938,6 +1939,18 @@ VOICE_FORMATS = {
 }
 
 
+def ffmpeg_path():
+    """FFmpeg du système, sinon celui du paquet imageio-ffmpeg installé dans le venv (AlmaLinux 8 n'en fournit pas)."""
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return "ffmpeg"
+
+
 def encode_voice(data, mime):
     if not 0 < len(data) <= 16 * 1024 * 1024 or mime not in VOICE_FORMATS:
         raise ValueError("Format ou taille du vocal incompatible.")
@@ -1946,7 +1959,7 @@ def encode_voice(data, mime):
         source.flush()
         try:
             output = subprocess.run(
-                ["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
+                [ffmpeg_path(), "-nostdin", "-v", "error", "-protocol_whitelist", "file",
                  "-f", VOICE_FORMATS[mime], "-i", source.name, "-map", "0:a:0", "-t", "120",
                  "-ac", "1", "-c:a", "libopus", "-b:a", "32k", "-f", "ogg", "pipe:1"],
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=25, check=True,
