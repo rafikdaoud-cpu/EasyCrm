@@ -227,7 +227,7 @@ class CallDashboard {
     public function report(array $range, ?string $viewer, array $uids, bool $global = true): array {
         $calls = $this->callsForRange($range);
         $agents = [];
-        foreach ($uids as $uid) $agents[$uid] = ['inbound'=>0,'outbound'=>0,'answered'=>0,'talk'=>0];
+        foreach ($uids as $uid) $agents[$uid] = ['inbound'=>0,'outbound'=>0,'answered'=>0,'answered_inbound'=>0,'answered_outbound'=>0,'talk'=>0];
         $owned = [];
         if ($viewer !== null) {
             $q=$this->db->getQueryBuilder();
@@ -250,6 +250,7 @@ class CallDashboard {
                 if (!isset($agents[$uid])) continue;
                 $agents[$uid][$c['direction']]++;
                 $agents[$uid]['answered'] += (int)$a['answered'];
+                $agents[$uid]['answered_'.($c['direction']==='inbound'?'inbound':'outbound')] += (int)$a['answered'];
                 $agents[$uid]['talk'] += $a['talk'];
             }
             if ($c['direction'] !== 'inbound') continue;
