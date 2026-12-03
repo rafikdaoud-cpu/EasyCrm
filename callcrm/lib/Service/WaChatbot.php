@@ -8,11 +8,11 @@ class WaChatbot {
 	private const PRICE_FIELDS = ['purchase_ht', 'sale_ttc'];
 	private const HIDDEN_PRODUCT_PREFIX = 'product_hidden_';
 	private const TEXTS = [
-		'welcome' => 'Bonjour • مرحباً بكم في CSM Taksit. Choisissez votre langue / اختاروا اللغة.',
-		'fr' => ['product'=>'Quel produit recherchez-vous ?', 'moto'=>'Motocycles / Quad', 'appliance'=>'Électroménager / Matériel informatique / Téléphonie','furniture'=>'Meuble / Aménagement / Cuisine équipée',
+		'welcome' => "Bonjour et bienvenue chez CSM Taksit 👋 Achetez facilement grâce au financement bancaire. Choisissez votre langue.\n\nمرحباً بكم في CSM Taksit 👋 اشتروا بالتقسيط بفضل التمويل البنكي. اختاروا اللغة.",
+		'fr' => ['product'=>"Comment pouvons-nous vous aider ?", 'moto'=>'Motocycles / Quad', 'appliance'=>"Électroménager / Informatique, téléphonie",'furniture'=>"Meubles et cuisine / Aménagement, cuisine équipée",
 			'agent'=>'Parler à un conseiller', 'model'=>'Quel modèle recherchez-vous ?', 'wilaya'=>'Dans quelle wilaya êtes-vous ?',
 			'handoff'=>'Un commercial reprendra votre demande ici. Merci !'],
-		'ar' => ['product'=>'ما المنتج الذي تبحثون عنه؟', 'moto'=>'دراجات نارية / كواد', 'appliance'=>'أجهزة كهرومنزلية / الإعلام الآلي / الهواتف','furniture'=>'أثاث / تهيئة / مطابخ مجهزة',
+		'ar' => ['product'=>"كيف يمكننا مساعدتكم؟", 'moto'=>'دراجات نارية / كواد', 'appliance'=>"أجهزة كهرومنزلية / إعلام آلي، هواتف",'furniture'=>"أثاث ومطابخ / تهيئة، مطابخ مجهزة",
 			'agent'=>'التحدث إلى مستشار', 'model'=>'ما هو الموديل المطلوب؟', 'wilaya'=>'في أي ولاية تقيمون؟',
 			'handoff'=>'سيتابع أحد مستشارينا طلبكم هنا. شكراً لكم.'],
 	];

@@ -46,7 +46,25 @@ ok("دالي إبراهيم" in say("مفضلكم حبيت نعرف المكان
 ok("0553 553 553" in say("اذا سجلة على دراجة متا  يتصلون بي")[2], "délai de rappel")
 ok("نقدًا" in say("وشحال راه تدير بلا تقصيد")[2], "paiement comptant")
 ok(say("Donne moi tout les modèles disponibles", ("faq", "fr"))[0] == "product", "demande générale : menu des produits")
-ok("Alger" in say("Alger", ("wilaya", "fr"))[2] and say("Alger", ("wilaya", "fr"))[0] == "waiting_agent", "wilaya reprise en fin de parcours")
+r = say("Alger", ('wilaya|{"m":"CUXI II"}', "fr"))
+ok("Alger" in r[2] and r[0].startswith("pq_job|") and "situation professionnelle" in r[2] and len(r[3]) == 6, f"wilaya puis pré-qualification → {r}")
+def pq(state, choice, lang="fr"):
+    return app.bot_step(state, choice, "", {})
+s = r
+for c in ("pq_public", "pq_cdd", "pq_30_50", "pq_ccp", "pq_yes", "pq_depends"):
+    s = pq((s[0], "fr"), c)
+ok(s[0] == "waiting_agent" and "CUXI II" in s[2] and "Alger" in s[2] and "CDD" in s[2] and "appellera" in s[2], f"fin de parcours CDD → {s}")
+ok("n'acceptent pas" in pq((r[0], "fr"), "pq_none")[2], "sans revenu : refus des banques partenaires")
+s = pq((r[0], "ar"), "pq_military"); ok(s[0].startswith("pq_income|") and "أقل من 25.000 دج" in [x[1] for x in s[3]], f"militaire : revenu directement → {s}")
+ok("لا تقبل" in pq((s[0], "ar"), "pq_lt25")[2], "moins de 25 000 DA : refus")
+s = pq((r[0], "fr"), "pq_retired"); s = pq((s[0], "fr"), "pq_lt25")
+ok(s[0].startswith("pq_bank|"), f"retraité sous 25 000 DA : pas de refus → {s}")
+ok(pq((s[0], "fr"), "")[0].startswith("pq_bank|") and "pas compris" in app.bot_step((s[0], "fr"), "", "bonjour", {})[2], "réponse non comprise : question reposée")
+ok(app.bot_step((s[0], "fr"), "", "banque publique", {})[0].startswith("pq_statement|"), "réponse écrite reconnue")
+m = app.bot_step(None, "fr", "", {})
+ok(m[0] == "product" and [k for k, _ in m[3]] == ["moto", "appliance", "furniture", "finance", "track", "docs", "shops", "agent"], f"menu principal → {m}")
+ok("Dely Brahim" in app.bot_step(("product", "fr"), "shops", "", {})[2], "menu : agences")
+w = app.bot_step(("model", "fr"), "", "cuxi 2", {}); ok(w[0].startswith("wilaya|"), f"modèle gardé pour le récapitulatif → {w}")
 # Prix : phrases validées (02/12/2026), mensualité Al Baraka sur 60 mois, vouvoiement.
 r = say("Combien pour coral ?", ("faq", "fr"))[2]
 ok("Pour le TWISTER CORAL, la mensualité est d’environ 13\u00a0057 DA par mois sur 60 mois, avec notre banque partenaire Al Baraka." in r

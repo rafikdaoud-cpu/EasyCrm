@@ -1203,8 +1203,84 @@ def bot_finance_flow(state, choice, body, config):
     return None
 
 
+# Pré-qualification après la wilaya (textes validés le 03/12/2026). Les réponses voyagent dans l'étape : « pq_job|{json} ».
+PQ_QUESTIONS = {
+    "job": ("Quelle est votre situation professionnelle ?", "ما هي وضعيتكم المهنية؟", [
+        ("public", "Salarié secteur public", "موظف في القطاع العام"), ("private", "Salarié secteur privé", "موظف في القطاع الخاص"),
+        ("military", "Militaire / Armée, police, gendarmerie, protection civile", "عسكري / جيش، شرطة، درك، حماية مدنية"),
+        ("retired", "Retraité", "متقاعد"), ("self", "Commerçant / libéral", "تاجر / مهنة حرة"), ("none", "Sans revenu fixe", "بدون دخل ثابت")]),
+    "contract": ("Quel est votre type de contrat ?", "ما هو نوع عقد عملكم؟", [
+        ("cdi", "CDI", "عقد غير محدد المدة"), ("cdd", "CDD", "عقد محدد المدة"), ("other", "Autre", "آخر")]),
+    "income": ("Quel est votre revenu net mensuel ?", "ما هو دخلكم الشهري الصافي؟", [
+        ("lt25", "Moins de 25 000 DA", "أقل من 25.000 دج"), ("25_30", "De 25 000 à 30 000 DA", "بين 25.000 و30.000 دج"),
+        ("30_50", "De 30 000 à 50 000 DA", "بين 30.000 و50.000 دج"), ("50_80", "De 50 000 à 80 000 DA", "بين 50.000 و80.000 دج"),
+        ("80_120", "De 80 000 à 120 000 DA", "بين 80.000 و120.000 دج"), ("gt120", "Plus de 120 000 DA", "أكثر من 120.000 دج")]),
+    "bank": ("Où votre salaire ou votre pension est-il versé ?", "أين يُصَبّ راتبكم أو معاشكم؟", [
+        ("ccp", "CCP (Algérie Poste)", "بريد الجزائر (CCP)"), ("public_bank", "Banque publique", "بنك عمومي"),
+        ("private_bank", "Banque privée", "بنك خاص"), ("no_account", "Pas de compte", "لا أملك حساباً")]),
+    "statement": ("Pouvez-vous fournir un relevé de compte des 6 derniers mois ?", "هل يمكنكم تقديم كشف حساب لآخر 6 أشهر؟", [
+        ("yes", "Oui", "نعم"), ("no", "Non", "لا"), ("unknown", "Je ne sais pas", "لا أدري")]),
+    "down": ("Pouvez-vous verser un apport personnel ?", "هل يمكنكم دفع مساهمة شخصية؟", [
+        ("yes", "Oui", "نعم"), ("no", "Non", "لا"), ("depends", "Selon le montant", "حسب المبلغ")]),
+}
+PQ_NEXT = {"contract": "income", "income": "bank", "bank": "statement", "statement": "down", "down": ""}
+
+
+def bot_pq_ask(question, lang, data, prefix=""):
+    fr, ar, options = PQ_QUESTIONS[question]
+    arabic = lang == "ar"
+    text = (prefix + "\n\n" if prefix else "") + (ar if arabic else fr)
+    return ("pq_" + question + "|" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), lang, text,
+            [("pq_" + key, a if arabic else f) for key, f, a in options])
+
+
+def bot_prequal(step, lang, choice, body):
+    """Une question par message ; refus des banques partenaires sans revenu ou sous 25 000 DA (retraités exclus), CDD : rappel d'un conseiller."""
+    name, _, raw = step.partition("|")
+    question = name[3:]
+    try:
+        data = json.loads(raw) if raw else {}
+    except ValueError:
+        data = {}
+    arabic = lang == "ar"
+    options = PQ_QUESTIONS[question][2]
+    pick = choice[3:] if choice.startswith("pq_") and any(choice[3:] == k for k, _, _ in options) else ""
+    if not pick:
+        said = bot_key(body)
+        pick = next((k for k, f, a in options if said and said in (bot_key(f), bot_key(a), bot_key(f.split(" / ")[0]), bot_key(a.split(" / ")[0]))), "")
+    if not pick:
+        return bot_pq_ask(question, lang, data, "لم نفهم إجابتكم. يرجى اختيار أحد الخيارات من القائمة." if arabic else
+                          "Je n'ai pas compris votre réponse. Merci de choisir une option dans la liste.")
+    data[question] = pick
+    if (question == "job" and pick == "none") or (question == "income" and pick == "lt25" and data.get("job") != "retired"):
+        return ("waiting_agent", lang, "شكراً على إجابتكم. للأسف، لا تقبل البنوك الشريكة لنا الملفات بدون دخل منتظم أو بدخل أقل من 25.000 دج." if arabic else
+                "Merci pour votre réponse. Malheureusement, nos banques partenaires n'acceptent pas les dossiers sans revenu régulier "
+                "ou avec un revenu inférieur à 25 000 DA.", [])
+    following = ("contract" if pick in ("public", "private") else "income") if question == "job" else PQ_NEXT[question]
+    if following:
+        return bot_pq_ask(following, lang, data)
+    product, wilaya = data.get("m") or "—", data.get("w") or "—"
+    if arabic:
+        text = f"شكراً لكم، تم تسجيل طلبكم ✅\nالمنتج: {product}\nالولاية: {wilaya}\n"
+        text += ("بما أنكم بعقد محدد المدة، سيتصل بكم أحد مستشارينا لتأكيد ودراسة ملفكم." if data.get("contract") == "cdd" else
+                 "سيرد عليكم أحد مستشارينا هنا، من الأحد إلى الخميس من 8:30 إلى 16:30.")
+    else:
+        text = f"Merci, votre demande est bien enregistrée ✅\nProduit : {product}\nWilaya : {wilaya}\n"
+        text += ("Comme vous êtes en CDD, un conseiller vous appellera pour confirmer et étudier votre dossier." if data.get("contract") == "cdd" else
+                 "Un conseiller vous répond ici, du dimanche au jeudi de 8 h 30 à 16 h 30.")
+    return "waiting_agent", lang, text, []
+
+
+# Entrées du menu principal qui renvoient aux réponses existantes (suivi, pièces, showrooms).
+BOT_MENU = {"track": "suivi de commande", "docs": "documents", "shops": "showroom"}
+
+
 def bot_step(state, choice, body, config=None):
     config = config or {}
+    if state and state[0].startswith("pq_") and choice != "agent" and body not in {"commercial", "مستشار"}:
+        return bot_prequal(state[0], state[1], choice, body)
+    if choice in BOT_MENU:
+        choice, body = "", BOT_MENU[choice]
     texts = {key: ({k: v for k, v in value.items() if isinstance(v, str) and not bot_has_amount(v)}
                    if isinstance(value, dict) else value) for key, value in config.get("texts", {}).items()
              if isinstance(value, dict) or (isinstance(value, str) and not bot_has_amount(value))}
@@ -1251,17 +1327,27 @@ def bot_step(state, choice, body, config=None):
         t = texts.get(lang, {})
         if lang == "fr" and t.get("agent") == "Un commercial":
             t = {**t, "agent": "Parler à un conseiller"}
-        defaults = ("ما المنتج الذي تبحثون عنه؟", "دراجات نارية / كواد", "أجهزة كهرومنزلية / الإعلام الآلي / الهواتف",
-                    "أثاث / تهيئة / مطابخ مجهزة", "التحدث إلى مستشار") if lang == "ar" else (
-            "Quel produit recherchez-vous ?", "Motocycles / Quad", "Électroménager / Matériel informatique / Téléphonie",
-            "Meuble / Aménagement / Cuisine équipée", "Parler à un conseiller")
+        defaults = ("كيف يمكننا مساعدتكم؟", "دراجات نارية / كواد", "أجهزة كهرومنزلية / إعلام آلي، هواتف",
+                    "أثاث ومطابخ / تهيئة، مطابخ مجهزة", "التحدث إلى مستشار") if lang == "ar" else (
+            "Comment pouvons-nous vous aider ?", "Motocycles / Quad", "Électroménager / Informatique, téléphonie",
+            "Meubles et cuisine / Aménagement, cuisine équipée", "Parler à un conseiller")
         prompt = t.get("product", defaults[0])
         if auto:
             prompt = ("مرحباً بكم في CSM Taksit." if lang == "ar" else "Bonjour et bienvenue chez CSM Taksit.") + "\n" + prompt
-        return ("product", lang, prompt,
-                [(key, t.get(key, default)) for key, default in zip(("moto", "appliance", "furniture", "agent"), defaults[1:])]
-                + [("finance", "محاكاة التمويل" if lang == "ar" else "Simuler un financement")])
+        labels = dict(zip(("moto", "appliance", "furniture", "agent"), defaults[1:]))
+        menu = [(key, t.get(key, labels[key])) for key in ("moto", "appliance", "furniture")] + [
+            ("finance", "حساب القسط الشهري" if lang == "ar" else "Calculer une mensualité"),
+            ("track", "متابعة ملفي" if lang == "ar" else "Suivre mon dossier"),
+            ("docs", "الوثائق المطلوبة" if lang == "ar" else "Pièces à fournir"),
+            ("shops", "وكالاتنا ومواعيد العمل" if lang == "ar" else "Agences et horaires"),
+            ("agent", t.get("agent", labels["agent"]))]
+        return "product", lang, prompt, menu
     step, lang = state
+    step, _, raw = step.partition("|")
+    try:
+        step_data = json.loads(raw) if raw else {}
+    except ValueError:
+        step_data = {}
     if step == "done":
         if not lang:
             return None
@@ -1283,7 +1369,7 @@ def bot_step(state, choice, body, config=None):
             return ("model" if step == "model" else "price"), lang, text, []
         if step == "model":
             wilaya = t.get("wilaya", "في أي ولاية تقيمون؟" if arabic else "Dans quelle wilaya êtes-vous ?")
-            return "wilaya", lang, text + "\n\n" + wilaya, []
+            return "wilaya|" + json.dumps({"m": body.strip()[:60]}, ensure_ascii=False), lang, text + "\n\n" + wilaya, []
         return ("product" if step == "price" else step), lang, text, []
     service_step, answer = bot_service_reply(body, lang, config)
     if service_step == "dossier":
@@ -1316,10 +1402,11 @@ def bot_step(state, choice, body, config=None):
         return handoff
     if step == "wilaya" and body and len(body) <= 40:
         place = body.strip().title() if re.fullmatch(r"[a-zà-ÿ' -]+", body.strip()) else body.strip()
-        return ("waiting_agent", lang, f"شكراً، سجّلنا ولايتكم ({place}). سيتابع أحد مستشارينا طلبكم هنا لإتمام الملف." if arabic else
-                f"Merci, nous avons noté votre wilaya ({place}). Un conseiller reprendra votre demande ici pour finaliser le dossier.", [])
+        return bot_pq_ask("job", lang, {**step_data, "w": place[:40]},
+                          f"شكراً، سجّلنا ولايتكم ({place})." if arabic else f"Merci, nous avons noté votre wilaya ({place}).")
     if step == "model" and body and not (tokens & PRICE_WORDS or "?" in body or "؟" in body):
-        return ("wilaya", lang, t.get("wilaya", "في أي ولاية تقيمون؟" if arabic else "Dans quelle wilaya êtes-vous ?"), [])
+        return ("wilaya|" + json.dumps({"m": body.strip()[:60]}, ensure_ascii=False), lang,
+                t.get("wilaya", "في أي ولاية تقيمون؟" if arabic else "Dans quelle wilaya êtes-vous ?"), [])
     return handoff
 
 
@@ -1399,8 +1486,8 @@ def bot_learned_reply(state, choice, body, config):
         if answer:
             return ("price", lang, answer, []), None
     reply = bot_step(state, choice, body, config)
-    if choice or (state and (state[0] in ("model", "wilaya", "dossier", "send_docs", "price", "done")
-                              or state[0].startswith(("finance_", "quote:")))) or (
+    if choice or (state and (state[0].partition("|")[0] in ("model", "wilaya", "dossier", "send_docs", "price", "done")
+                              or state[0].startswith(("finance_", "quote:", "pq_")))) or (
             reply and reply[0].startswith(("finance_", "quote:"))):
         return reply, None
     phrase = bot_learning_phrase(body)
@@ -1497,11 +1584,11 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
     if reply is None:
         return
     step, lang, text, buttons = reply
-    previous = state[0] if state else None
+    previous = state[0].partition("|")[0] if state else None
     said = {}
     if previous == "product" and step == "model":
         said["category"] = bot_category(choice, event["text"])
-    elif previous == "model" and step == "wilaya":
+    elif previous == "model" and step.startswith("wilaya"):
         said["model"] = event["text"].strip()[:120]
     elif previous == "wilaya":
         said["wilaya"] = event["text"].strip()[:80]
