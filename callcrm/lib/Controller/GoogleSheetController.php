@@ -20,7 +20,7 @@ class GoogleSheetController extends Controller {
 		$s = $this->import->settings();
 		$k = json_decode((string)@file_get_contents(GoogleSheetImport::KEY_FILE), true);
 		return ['enabled' => (bool)$s['enabled'], 'sheet' => $s['sheet'], 'range' => $s['range'], 'since' => $s['since'], 'label' => $s['label'],
-			'service_email' => is_array($k) ? (string)($k['client_email'] ?? '') : '', 'last_run' => $s['last_run'] ?? '', 'last_result' => $s['last_result'] ?? '',
+			'assign' => $s['assign'] ?? 'none', 'service_email' => is_array($k) ? (string)($k['client_email'] ?? '') : '', 'last_run' => $s['last_run'] ?? '', 'last_result' => $s['last_result'] ?? '',
 			'last_error' => $s['last_error'] ?? ''];
 	}
 
@@ -43,7 +43,9 @@ class GoogleSheetController extends Controller {
 		$since = (string)$this->request->getParam('since', '');
 		if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $since) || !\DateTimeImmutable::createFromFormat('!Y-m-d', $since)) return new JSONResponse(['error' => 'Date de départ invalide.'], 400);
 		$restart = substr((string)$s['since'], 0, 10) !== $since || $sheet !== $s['sheet'];
-		$s = array_replace($s, ['sheet' => $sheet, 'range' => $range, 'enabled' => (bool)$this->request->getParam('enabled', true),
+		$assign = (string)$this->request->getParam('assign', 'none');
+		if (!in_array($assign, ['none', 'team'], true)) return new JSONResponse(['error' => 'Mode d’attribution invalide.'], 400);
+		$s = array_replace($s, ['sheet' => $sheet, 'range' => $range, 'enabled' => (bool)$this->request->getParam('enabled', true), 'assign' => $assign,
 			'label' => mb_substr(trim((string)$this->request->getParam('label', $s['label'])) ?: $s['label'], 0, 80)]);
 		if ($restart) $s['since'] = $since . ' 00:00:00';  // nouvelle date ou nouvelle feuille : relecture depuis ce jour (les numéros déjà présents sont ignorés)
 		\OCP\Server::get(\OCP\IConfig::class)->setAppValue('callcrm', 'gsheet_import', json_encode($s, JSON_UNESCAPED_UNICODE));

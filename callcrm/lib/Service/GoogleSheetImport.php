@@ -9,13 +9,13 @@ use OCP\IUserManager;
 /**
  * Import automatique des réponses du formulaire Google (feuille « Lien Septembre », 04/12/2026) : lecture seule par un compte de service,
  * réponses postérieures au curseur (au départ le 1er décembre 2026), une fiche « Nouveau » par numéro (pas de doublon),
- * confiée au commercial le moins chargé de l'équipe du produit (comme le robot WhatsApp), sinon non attribuée.
+ * non attribuée par défaut ; réglage « assign » = team : confiée au commercial le moins chargé de l'équipe du produit (comme le robot WhatsApp).
  * Réglage `gsheet_import` (JSON) : sheet, range, since (« Y-m-d H:i:s »), enabled. Clé : fichier hors du dossier web, lisible par le seul service.
  */
 class GoogleSheetImport {
 	public const KEY_FILE = '/home/csmtak11/.config/callcrm/google-service-account.json';
 	public const DEFAULTS = ['enabled' => true, 'sheet' => '1bQPiuP04qacOPz3Q8k77Ih2FutEghZwz9thJJX8wd24', 'range' => "'Form Responses 1'!A:H",
-		'since' => '2026-12-01 00:00:00', 'label' => 'Formulaire Google (Lien Septembre)'];
+		'since' => '2026-12-01 00:00:00', 'label' => 'Formulaire Google (Lien Septembre)', 'assign' => 'none'];  // assign : none (non attribué) | team
 
 	public function __construct(private IConfig $config, private IDBConnection $db, private Store $store, private IGroupManager $groups, private IUserManager $users) {}
 
@@ -108,7 +108,7 @@ class GoogleSheetImport {
 			if ($row[4] !== '' && $job === '') $why[] = 'Emploi : ' . $row[4];
 			if ($row[6] !== '' && $wil === '') $why[] = 'Wilaya : ' . $row[6];
 			$rem = trim($row[7] . ($why ? ' [Formulaire, valeur non reconnue — ' . implode(' ; ', $why) . ']' : ''));
-			$to = $cat !== '' ? $this->owner($cat) : null;
+			$to = ($s['assign'] ?? 'none') === 'team' && $cat !== '' ? $this->owner($cat) : null;
 			$created = (new \DateTimeImmutable($at, new \DateTimeZone('Africa/Algiers')))->getTimestamp();
 			$id = $this->store->insert('callcrm_prospects', ['source' => 'formulaire', 'extra' => null, 'lastname' => mb_substr($row[1] ?: 'Client ' . $phone, 0, 255),
 				'firstname' => '', 'email' => '', 'phone' => $phone, 'c1' => '', 'c2' => $cat, 'c3' => $job, 'c4' => Lookup::latin($row[5]), 'c5' => $wil,
