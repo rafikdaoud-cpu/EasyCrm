@@ -716,6 +716,8 @@ function callHistoryPage() {
     const value = row.history_status || row.call_status;
     return statuses[value] || value || '';
   }
+  // « 2026-12-03 10:00:00 » (heure d'Alger, celle du standard) → numéro de date Excel, sans décalage de fuseau.
+  const excelDate = v => { const m=/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):?(\d{2})?/.exec(String(v||'')); return m?Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0))/86400000+25569:(v||''); };
   async function exportExcel() {
     const workbookApi = window.XLSX;
     if (!workbookApi) { exportStatus.textContent='Excel indisponible. Rechargez la page.'; return; }
@@ -725,7 +727,7 @@ function callHistoryPage() {
       const data = await api('/yeastar/call-history?'+new URLSearchParams({...applied,sort,dir,export:'1'}));
       const visibleColumns=columns.filter(([key])=>key!=='phone'||data.export_phone);
       const values=row=>({
-        date:row.started_at||'',agent:row.user_name||names.get(row.user_id)||row.user_id||'',
+        date:excelDate(row.started_at),agent:row.user_name||names.get(row.user_id)||row.user_id||'',
         client:[row.lastname,row.firstname].filter(Boolean).join(' '),phone:String(row.phone??''),
         direction:row.direction==='inbound'?'Entrant':'Sortant',status:statusLabel(row),
         duration:row.talk_duration==null?'':Number(row.talk_duration),category:row.c2||'',result:resultLabel(row),note:row.note||'',
@@ -735,6 +737,8 @@ function callHistoryPage() {
         visibleColumns.map(([key,label])=>key==='duration'?label+' (s)':label),
         ...data.rows.map(row=>{const fields=values(row);return visibleColumns.map(([key])=>fields[key]);})
       ]);
+      // Colonne Date : vraie date Excel (triable, filtrable), plus du texte.
+      for(let r=1;r<=data.rows.length;r++){const cell=sheet[workbookApi.utils.encode_cell({r,c:0})];if(cell&&cell.t==='n')cell.z='dd/mm/yyyy hh:mm:ss';}
       const book=workbookApi.utils.book_new();
       workbookApi.utils.book_append_sheet(book,sheet,'Détail des appels');
       if(manager)workbookApi.utils.book_append_sheet(book,workbookApi.utils.aoa_to_sheet([

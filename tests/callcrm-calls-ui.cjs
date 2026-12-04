@@ -132,6 +132,10 @@ test('call history sends filters and sorts, and only managers get the commercial
     assert.equal(records.length,56);
     assert.equal(records[0].includes('Téléphone'),manager);
     for(const label of ['Type de demande','Qualification','Note de l’appel','Qualité','Évalué par'])assert.ok(records[0].includes(label),label);
+    const dateCell=sheet['A2'];
+    assert.equal(dateCell.t,'n');  // date Excel (nombre au format date), pas du texte
+    assert.equal(dateCell.z,'dd/mm/yyyy hh:mm:ss');
+    assert.equal(xlsx.SSF.format(dateCell.z,dateCell.v),'23/11/2026 14:00:00');
     assert.equal(!!file.Sheets['Résumé par commercial'],manager);
     if(manager){const sum=xlsx.utils.sheet_to_json(file.Sheets['Résumé par commercial'],{header:1});assert.equal(sum[1][0],'Jeanne');assert.equal(sum[1][1],55);}
     if(manager)assert.equal(records[1][records[0].indexOf('Téléphone')],'0550123456');
