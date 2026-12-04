@@ -189,8 +189,27 @@ class YeastarRecordings {
      * (même compte, même fiche, de 30 min avant à 2 h après la fin de l'appel, chaque classement compté une fois),
      * note qualité de l'appel (grille « appel ») et son évaluateur.
      */
-    public function enrichHistory(array $rows): array {
+    public function enrichHistory(array $rows, bool $byPhone = false): array {
         if (!$rows) return $rows;
+        // Appel non rattaché à une fiche (souvent un entrant) : la fiche est cherchée par le numéro (nom, type de demande, qualification).
+        $local = fn($p) => preg_match('/^(?:0|(?:00|\+)?213)(\d{9})$/D', preg_replace('/[^0-9+]/', '', (string)$p), $m) ? '0' . $m[1] : '';
+        // Réservé aux responsables : un commercial ne voit que ses clients et ceux partagés avec lui (règle de l'historique).
+        $phones = !$byPhone ? [] : array_values(array_unique(array_filter(array_map(fn($r) => empty($r['prospect_id']) ? $local($r['phone'] ?? '') : '', $rows))));
+        $byPhone = [];
+        foreach (array_chunk($phones, 500) as $chunk) {
+            $q = $this->db->getQueryBuilder();
+            foreach ($q->select('id', 'phone', 'lastname', 'firstname', 'c2')->from('callcrm_prospects')
+                ->where($q->expr()->in('phone', $q->createNamedParameter($chunk, IQueryBuilder::PARAM_STR_ARRAY)))
+                ->andWhere($q->expr()->isNull('archived_at'))->orderBy('id', 'ASC')->executeQuery()->fetchAll() as $p) {
+                $byPhone[$p['phone']] ??= $p;  // la plus ancienne fiche active du numéro
+            }
+        }
+        foreach ($rows as &$r) {
+            if (empty($r['prospect_id']) && ($p = $byPhone[$local($r['phone'] ?? '')] ?? null)) {
+                $r['prospect_id'] = (int)$p['id']; $r['lastname'] = $p['lastname']; $r['firstname'] = $p['firstname']; $r['c2'] = $p['c2'];
+            }
+        }
+        unset($r);
         $pids = array_values(array_unique(array_filter(array_map(fn($r) => (int)($r['prospect_id'] ?? 0), $rows))));
         $calls = [];
         foreach (array_chunk($pids, 500) as $chunk) {
