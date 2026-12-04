@@ -299,3 +299,7 @@ Déployer Call CRM seul. Dans une fiche, ouvrir les deux simulateurs et le guide
 ## Call CRM 0.61.20 · Priorités et suivi Google Sheets
 
 Déployer Call CRM et wa-nextcloud ensemble. Depuis un compte commercial, vérifier les rappels en retard et les nouveaux relais WhatsApp. Depuis un compte superviseur, ouvrir Suivi Google Sheets après un passage automatique. L’import manuel reste disponible pour le super administrateur.
+
+## Call CRM 0.61.21 · Accès aux fiches en double
+
+Déployer Call CRM seul. Avec un superviseur, ouvrir Administration → Fiches en double et vérifier que les dossiers hors périmètre ne sont jamais présentés. Si le profil personnalisé Responsable supérieur n’hérite pas du profil Superviseur, l’administrateur peut lui cocher le nouveau droit dans Droits des profils.

@@ -40,10 +40,10 @@ class Duplicates {
 		$this->config->setAppValue('callcrm', 'duplicates_ignored', json_encode($all));
 	}
 
-	public function groups(): array {
+	public function groups(?callable $visible = null): array {
 		$q = $this->db->getQueryBuilder();
 		$rows = $q->select(...self::COLS)->from('callcrm_prospects')->orderBy('id')->executeQuery()->fetchAll();
-		return self::group($rows, $this->ignored());
+		return self::group($visible === null ? $rows : array_filter($rows, $visible), $this->ignored());
 	}
 
 	public static function group(array $rows, array $ignored = []): array {
@@ -104,12 +104,13 @@ class Duplicates {
 	}
 
 	/** Fusionne $drop dans $keep. Renvoie [fiche gardée, fiche supprimée]. */
-	public function merge(int $keep, int $drop): array {
+	public function merge(int $keep, int $drop, ?callable $visible = null): array {
 		if ($keep === $drop) throw new \InvalidArgumentException('Choisissez deux fiches différentes.');
 		$this->db->beginTransaction();
 		try {
 			$k = $this->get($keep); $d = $this->get($drop);
 			if (!$k || !$d) throw new \InvalidArgumentException('Fiche introuvable (déjà fusionnée ou supprimée ?).');
+			if ($visible !== null && (!$visible($k) || !$visible($d))) throw new \InvalidArgumentException('Fiche hors périmètre.');
 			foreach (self::LINKED as $t) {
 				$q = $this->db->getQueryBuilder();
 				$q->update($t)->set('prospect_id', $q->createNamedParameter($keep, IQueryBuilder::PARAM_INT))

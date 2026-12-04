@@ -909,3 +909,7 @@ Les tests ciblés ont vérifié le déplacement et sa restauration, le clavier, 
 À traiter maintenant réunit les rappels en retard, les relais WhatsApp en attente et les dossiers sans activité depuis au moins sept jours dans le périmètre du commercial. Les fiches archivées sont exclues. Le worker marque les nouveaux messages de relais du chatbot pour alimenter cette file. Le marquage ne remonte pas aux anciennes conversations. Une réponse humaine postérieure ou la résolution retire le relais de la file.
 
 Suivi Google Sheets affiche les compteurs du dernier import réussi, ses anomalies de téléphone avec numéro de ligne et les vingt derniers passages. Les superviseurs consultent ces informations sans accès à la clé ou à la configuration de la feuille. Le super administrateur peut lancer un passage manuel. Le suivi commence au premier passage après déploiement.
+
+## Call CRM 0.61.21 · Traitement des fiches en double
+
+Le droit « Traiter les fiches en double » est accordé par défaut aux administrateurs et aux superviseurs. Les profils personnalisés héritent du modèle et le droit peut être ajusté dans Administration → Droits des profils. Le super administrateur a accès à la fonction. La consultation, la fusion et l’exclusion d’un groupe contrôlent le périmètre actuel des dossiers côté serveur. Le droit de suppression générale reste indépendant. Le panneau est disponible même en l’absence du droit d’import.

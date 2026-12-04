@@ -1034,7 +1034,7 @@ function nav() {
   t.push(['wa','WhatsApp']);
   t.push(['sim','Simulateur cuisine'], ['bank-loan','Simulateur bancaire'], ['bank-compare','Comparateur bancaire']);
   t.push(['stats',me.can.all ? 'Statistiques' : 'Mes statistiques']);
-  if (me.can.import || me.can.scripts || me.can.quality_grid || me.can.statuses || me.can.report_settings) t.push(['admin','Administration']);
+  if (me.can.import || me.can.scripts || me.can.quality_grid || me.can.statuses || me.can.report_settings || me.can.duplicates) t.push(['admin','Administration']);
   if (['admin','superviseur','commercial'].includes(me.role) && !me.can.mask) t.push(['call-history','Historique des appels']);
   if (me.can.quality || me.can.quality_scope || me.can.satisfaction) t.push(['qualite','Qualité']);
   if (me.can.report) t.push(['rapport','Rapport']);
@@ -4231,7 +4231,7 @@ function gsheetImportCard() {
 
 function admin() {
   // Profil sans l'administration complète : seulement les réglages permis (guides d'appel, grille qualité).
-  if (!me.can.import) { show(h('h2', {}, 'Administration'), me.can.report_settings ? gsheetImportCard() : '', me.can.scripts ? guidesSettingsCard() : '', me.can.quality_grid ? qualityGridCard() : '', me.can.statuses ? statusesEditor() : ''); return; }
+  if (!me.can.import) { show(h('h2', {}, 'Administration'), me.can.report_settings ? gsheetImportCard() : '', me.can.scripts ? guidesSettingsCard() : '', me.can.quality_grid ? qualityGridCard() : '', me.can.statuses ? statusesEditor() : '', me.can.duplicates ? duplicatesCard() : ''); return; }
   const m2 = h('div', {class:'muted'}), m3 = h('span', {class:'muted'});
   const file = h('input', {type:'file', accept:'.xlsx,.xls,.csv,.txt'});
   const asg = h('select', {'aria-label':'Affectation des prospects importés'}, h('option', {value:'auto'}, 'Équitablement entre les commerciaux cochés'), h('option', {value:'categorie'}, 'Par catégorie (groupe de la catégorie, parmi les cochés)'), h('option', {value:'none'}, 'Ne pas affecter : importer en « Nouveau », non assignés'));
@@ -4330,7 +4330,7 @@ function admin() {
   if(me.can.fields)root.querySelector('.crm-page')?.append(yeastarSettingsCard(),yeastarRoutingCard(),smsSettingsCard(),scheduleSettingsCard(),documentSettingsCard(),collectSettingsCard(),wallSettingsCard());
   root.querySelector('.crm-page')?.append(...[me.can.scripts?guidesSettingsCard():null,me.can.quality_grid?qualityGridCard():null].filter(Boolean));
   if(me.can.assign)root.querySelector('.crm-page')?.append(documentsCard(),yeastarRecordingsCard());
-  if(me.can.delete)root.querySelector('.crm-page')?.append(duplicatesCard());
+  if(me.can.duplicates)root.querySelector('.crm-page')?.append(duplicatesCard());
   adminPanels();
   api('/recordings').then(rows => {
     orph.replaceChildren(...(rows.length ? [h('h3', {}, 'Enregistrements non rattachés à une fiche'),

@@ -65,7 +65,7 @@ class Access {
 		'quality_scope' => ['admin', 'superviseur'],
 		'quality_internal' => ['admin', 'superviseur'],
 		'quality_export' => ['admin', 'superviseur'],
-		'scripts' => ['admin'], 'quality_grid' => ['admin'], 'statuses' => ['admin', 'superviseur'], 'bot_learning' => ['admin', 'superviseur'], 'satisfaction' => ['admin', 'superviseur'], 'report' => ['admin', 'superviseur'], 'analytics' => ['admin', 'superviseur'],
+		'scripts' => ['admin'], 'quality_grid' => ['admin'], 'statuses' => ['admin', 'superviseur'], 'duplicates' => ['admin', 'superviseur'], 'bot_learning' => ['admin', 'superviseur'], 'satisfaction' => ['admin', 'superviseur'], 'report' => ['admin', 'superviseur'], 'analytics' => ['admin', 'superviseur'],
 	];
 	public function __construct(private IUserSession $us, private IGroupManager $gm) {}
 	public function uid(): string { return $this->us->getUser()->getUID(); }
@@ -109,6 +109,7 @@ class Access {
 		'report' => ['Voir et générer le rapport d’activité', 'Menu Rapport : générer le rapport sur une période, l’imprimer ou l’enregistrer en PDF. L’heure d’envoi automatique et les destinataires sont réservés au super administrateur.'],
 		'satisfaction' => ['Gérer l’enquête de satisfaction WhatsApp', 'Activer l’enquête envoyée aux clients après un échange WhatsApp, rédiger les questions (français et arabe) et consulter les notes de satisfaction par commercial.'],
 		'bot_learning' => ['Valider l’apprentissage du robot WhatsApp', 'Publier ou écarter les formulations, transformer les réponses des conseillers en réponses types du robot, voir le bilan du robot.'],
+		'duplicates' => ['Traiter les fiches en double', 'Consulter, fusionner ou écarter les doublons dans son périmètre.'],
 		'statuses' => ['Gérer les réponses d’appel (statuts)', 'Ajouter, renommer, modifier et supprimer les statuts proposés après un appel (Administration → Statuts).'],
 		'invite' => ['Inviter les commerciaux', 'Envoi des accès par e-mail.'],
 		'teams' => ['Gérer les groupes', 'Changer un commercial de groupe, groupes des superviseurs, droits des profils.'],
@@ -152,6 +153,10 @@ class Access {
 		$u = $this->us->getUser();
 		return $u !== null && $this->gm->isAdmin($u->getUID());
 	}
+	public function canManageDuplicates(): bool {
+		return $this->can('view') && !$this->can('mask') && ($this->isSuperAdmin() || $this->can('duplicates'));
+	}
+
 	public function can(string $a): bool {
 		$r = $this->profile();
 		if ($a === 'view') { return $r !== 'none'; }

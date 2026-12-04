@@ -73,6 +73,14 @@ check(array_column($activity->timeline(1,'all','',3)['rows'],'kind')===['whatsap
  $db->pdo->exec("ALTER TABLE {$app}_prospects ADD COLUMN created_at INTEGER;UPDATE {$app}_prospects SET created_at=".(time()-20*86400));
  $db->pdo->exec("ALTER TABLE {$app}_prospects ADD COLUMN c2 TEXT");$db->pdo->exec("ALTER TABLE {$app}_prospects ADD COLUMN c1 TEXT");$db->pdo->exec("ALTER TABLE {$app}_prospects ADD COLUMN source TEXT");
  if($folder==='callcrm'){
+  foreach (['admin'=>true,'super'=>true,'alice'=>false,'reader'=>false] as $uid=>$allowed) {
+   $session->uid=$uid;
+   $access=new $accessClass($session,$groups);
+   check($access->canManageDuplicates()===$allowed,'duplicate permission for '.$uid);
+   if ($uid==='super') check(!$access->can('delete'),'supervisor can treat duplicates without general deletion');
+  }
+ }
+ if($folder==='callcrm'){
   $db->pdo->exec("UPDATE {$app}_prospects SET status='rappel',callback_at=$today WHERE id=1");
   $priority=$activity->priorities('alice',$now);
   check(in_array(1,array_column(array_filter($priority,fn($r)=>$r['kind']==='callback'),'prospect_id')),'priorities include the commercial’s overdue callback');
