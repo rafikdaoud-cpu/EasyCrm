@@ -70,7 +70,7 @@ class GoogleSheetImport {
 	private function owner(string $category): ?string {
 		$gid = Access::cats()[$category] ?? null;
 		$group = $gid ? $this->groups->get($gid) : null;
-		$sales = $this->groups->get('callcrm_commercial');
+		$sales = $this->groups->get(Access::groups()['commercial']);  // groupe des commerciaux réglé dans le Call CRM
 		if (!$group || !$sales) return null;
 		$com = array_map(fn($u) => $u->getUID(), $sales->getUsers());
 		$members = array_values(array_filter(array_map(fn($u) => $u->getUID(), $group->getUsers()),
