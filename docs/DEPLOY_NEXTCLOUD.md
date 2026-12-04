@@ -295,3 +295,7 @@ Déployer Call CRM seul. Dans Administration → Produits → Publication et imp
 ## Call CRM 0.58.76 · Déplacement des fenêtres
 
 Déployer Call CRM seul. Dans une fiche, ouvrir les deux simulateurs et le guide, les déplacer avec la poignée, puis les fermer et les rouvrir. Vérifier la position propre à chaque fenêtre. Les nouvelles fenêtres déclarées comme dialogues dans le CRM héritent de la même fonctionnalité.
+
+## Call CRM 0.61.20 · Priorités et suivi Google Sheets
+
+Déployer Call CRM et wa-nextcloud ensemble. Depuis un compte commercial, vérifier les rappels en retard et les nouveaux relais WhatsApp. Depuis un compte superviseur, ouvrir Suivi Google Sheets après un passage automatique. L’import manuel reste disponible pour le super administrateur.

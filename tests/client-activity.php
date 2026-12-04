@@ -72,6 +72,13 @@ check(array_column($activity->timeline(1,'all','',3)['rows'],'kind')===['whatsap
  foreach(['saveAppointment'] as $method){$reflection=new ReflectionMethod('OCA\\'.$ns.'\\Controller\\ActivityController',$method);check(!$reflection->getAttributes('OCP\\AppFramework\\Http\\Attribute\\NoCSRFRequired'),'new write endpoint keeps Nextcloud CSRF protection');}
  $db->pdo->exec("ALTER TABLE {$app}_prospects ADD COLUMN created_at INTEGER;UPDATE {$app}_prospects SET created_at=".(time()-20*86400));
  $db->pdo->exec("ALTER TABLE {$app}_prospects ADD COLUMN c2 TEXT");$db->pdo->exec("ALTER TABLE {$app}_prospects ADD COLUMN c1 TEXT");$db->pdo->exec("ALTER TABLE {$app}_prospects ADD COLUMN source TEXT");
+ if($folder==='callcrm'){
+  $db->pdo->exec("UPDATE {$app}_prospects SET status='rappel',callback_at=$today WHERE id=1");
+  $priority=$activity->priorities('alice',$now);
+  check(in_array(1,array_column(array_filter($priority,fn($r)=>$r['kind']==='callback'),'prospect_id')),'priorities include the commercial’s overdue callback');
+  check(!in_array(2,array_column($priority,'prospect_id')),'priorities exclude another commercial’s dossiers');
+  $db->pdo->exec("UPDATE {$app}_prospects SET status='interesse',callback_at=NULL WHERE id=1");
+ }
  check(count($activity->globalSearch('alice','Note enrichie')['rows'])===1,'global search finds client comment in own scope');
  check(count($activity->globalSearch('bob','Note enrichie')['rows'])===0,'global search does not disclose another commercial comment');
  check(count($activity->globalSearch(null,'alice')['rows'])>=1,'manager search resolves a commercial display name');

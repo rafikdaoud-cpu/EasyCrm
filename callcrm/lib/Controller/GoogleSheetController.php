@@ -29,6 +29,13 @@ class GoogleSheetController extends Controller {
 		return $this->access->isSuperAdmin() ? new JSONResponse($this->state()) : $this->deny();
 	}
 
+	#[NoAdminRequired]
+	public function monitor(): JSONResponse {
+		if (!$this->access->isSuperAdmin() && $this->access->role()!=='superviseur') return $this->deny();
+		return new JSONResponse(['enabled'=>(bool)$this->import->settings()['enabled'],
+			'can_run'=>$this->access->isSuperAdmin(),'history'=>$this->import->history(),'last_success'=>$this->import->lastSuccess()]);
+	}
+
 	/** Feuille (lien complet ou identifiant), onglet ou plage, date de départ (« Y-m-d » : relit depuis ce jour, sans doublon), activé. */
 	#[NoAdminRequired]
 	public function save(): JSONResponse {

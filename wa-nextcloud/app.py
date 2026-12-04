@@ -1742,11 +1742,12 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
         return
     if not wamid:
         return
+    handoff = step.partition("|")[0] == "waiting_agent"
     if opted_in and step != "closed_wait":
         step = "closed_wait" if step == "waiting_agent" else CLOSED_BOT_PREFIX + step
     set_bot_state(phone, step, lang)
     readable = text + (" · " + " / ".join(title for _, title in buttons) if buttons else "")
-    crm_post("/inbound", {"wamid": wamid, "wa_id": num, "user_id": uid, "type": "text", "text": readable,
+    crm_post("/inbound", {"wamid": wamid, "wa_id": num, "user_id": uid, "type": "bot_handoff" if handoff else "text", "text": readable,
                           "direction": "out", "user": "auto", "ts": int(time.time())})
     hist_append(f"{NC_ROOT}/{phone}/historique.txt", f"[{datetime.now(TZ):%Y-%m-%d %H:%M:%S}] chatbot | {readable}")
     said = {k: v for k, v in said.items() if v}

@@ -26,6 +26,25 @@ class GoogleSheetImport {
 
 	private function save(array $s): void { $this->config->setAppValue('callcrm', 'gsheet_import', json_encode($s, JSON_UNESCAPED_UNICODE)); }
 
+	public function history(): array {
+		$rows=json_decode($this->config->getAppValue('callcrm','gsheet_history',''),true);
+		return is_array($rows)?$rows:[];
+	}
+
+	public function lastSuccess(): ?array {
+		$entry=json_decode($this->config->getAppValue('callcrm','gsheet_last_success',''),true);
+		return is_array($entry)?$entry:null;
+	}
+
+	private function logRun(array $entry): void {
+		$entry+=['at'=>time()];
+		if ($entry['success']) {
+			$this->config->setAppValue('callcrm','gsheet_last_success',json_encode($entry,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+		}
+		$history=array_slice(array_merge([$entry],$this->history()),0,20);
+		$this->config->setAppValue('callcrm','gsheet_history',json_encode($history,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+	}
+
 	private static function b64(string $s): string { return rtrim(strtr(base64_encode($s), '+/', '-_'), '='); }
 
 	private static function http(string $url, array $opts): array {
@@ -94,13 +113,19 @@ class GoogleSheetImport {
 			[CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->token()]]);
 		$rows = array_slice($data['values'] ?? [], 1);
 		$cursor = (string)$s['since']; $last = $cursor; $n = $dup = $bad = 0;
-		foreach ($rows as $row) {
+		$issues=[];
+		$first=preg_match('/![A-Z]+(\d+)/i',(string)($data['range']??$s['range']),$range)?(int)$range[1]:1;
+		foreach ($rows as $index=>$row) {
 			$row = array_pad(array_map(fn($v) => trim((string)$v), $row), 8, '');
 			$at = self::stamp($row[0]);
 			if ($at === '' || $at <= $cursor) continue;
 			if ($at > $last) $last = $at;
 			$phone = self::phone($row[2]);
-			if ($phone === null) { $bad++; continue; }
+			if ($phone === null) {
+				$bad++;
+				if(count($issues)<20)$issues[]=['line'=>$first+$index+1,'reason'=>$row[2]===''?'Numéro de téléphone absent':'Numéro de téléphone invalide'];
+				continue;
+			}
 			if ($this->store->prospectByPhone($phone)) { $dup++; continue; }
 			$cat = Lookup::categorie($row[3]); $job = Lookup::emploi($row[4]); $wil = Lookup::wilaya($row[6]);
 			$why = [];
@@ -120,11 +145,13 @@ class GoogleSheetImport {
 		$s['since'] = $last; $s['last_run'] = date('c'); $s['last_error'] = '';
 		$s['last_result'] = "$n importée(s), $dup doublon(s), $bad numéro(s) invalide(s)";
 		$this->save($s);
+		$this->logRun(['success'=>true,'imported'=>$n,'duplicates'=>$dup,'invalid'=>$bad,'issues'=>$issues]);
 		if ($n || $dup || $bad) $this->store->audit(null, 'import', null, $s['label'] . ' : ' . $s['last_result']);
 		return [$n, $dup, $bad];
 	}
 
 	public function fail(string $message): void {
 		$s = $this->settings(); $s['last_run'] = date('c'); $s['last_error'] = mb_substr($message, 0, 300); $this->save($s);
+		$this->logRun(['success'=>false]);
 	}
 }

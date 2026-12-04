@@ -16,6 +16,12 @@ class ActivityController extends Controller {
  private function scope(): ?string { return $this->access->can('all')?null:$this->access->uid(); }
  private function visible(int $id): bool { $p=$this->store->get($id);return $p && (($this->scope()===null && \OCA\CallCrm\Service\TeamScope::canSee($p['assigned_to'])) || $p['assigned_to']===$this->scope()); }
  #[NoAdminRequired]
+ public function priorities(): JSONResponse {
+  if ($this->access->role()!=='commercial' || $this->access->can('mask')) return $this->error('Accès refusé',403);
+  return new JSONResponse(['rows'=>array_merge($this->activity->priorities($this->access->uid(),time()),
+   Server::get(\OCA\CallCrm\Service\Wa::class)->priorityHandoffs($this->access->uid()))]);
+ }
+ #[NoAdminRequired]
  public function agenda(): JSONResponse {
   if (!$this->access->can('view')) return $this->error('Accès refusé',403);
   foreach (['period','type','assigned','q'] as $key) if (!is_string($this->request->getParam($key,''))) return $this->error('Filtre invalide',400);

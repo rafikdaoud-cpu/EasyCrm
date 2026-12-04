@@ -144,6 +144,19 @@ class Wa {
 			->orderBy('created_at', 'DESC')->addOrderBy('id', 'DESC')->setMaxResults($limit);
 		return array_reverse($qb->executeQuery()->fetchAll());
 	}
+	public function priorityHandoffs(string $uid): array {
+		$q=$this->base();
+		$this->filter($q,$uid,'open','','');
+		$q->andWhere($q->expr()->isNull('p.archived_at'))
+			->andWhere("EXISTS (SELECT 1 FROM *PREFIX*callcrm_wa_msg m WHERE m.conv_id=c.id AND m.type='bot_handoff' AND m.direction='out' AND m.user_id='auto'
+			AND NOT EXISTS (SELECT 1 FROM *PREFIX*callcrm_wa_msg h WHERE h.conv_id=c.id AND h.direction='out' AND h.user_id IS NOT NULL AND h.user_id<>'' AND h.user_id<>'auto'
+			AND (h.created_at>m.created_at OR (h.created_at=m.created_at AND h.id>m.id))))");
+		return array_map(static fn($r)=>['kind'=>'whatsapp','conv_id'=>(int)$r['id'],
+			'prospect_id'=>($r['p_assigned']??null)===$uid?(int)$r['p_id']:null,
+			'name'=>(($r['p_assigned']??null)===$uid?trim(($r['p_firstname']??'').' '.($r['p_lastname']??'')):'') ?: ($r['name']?:'Client WhatsApp'),
+			'since'=>(int)$r['last_in_at']],$q->executeQuery()->fetchAll());
+	}
+
 	/** Les accusés de réception automatiques ne constituent pas une prise en charge. */
 	public function lastHumanReply(int $convId): ?array {
 		$q = $this->db->getQueryBuilder();

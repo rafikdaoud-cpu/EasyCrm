@@ -204,6 +204,29 @@ class ClientActivity {
   *      q (nom/téléphone), sort (name|status|product|last_call|days|owner|caller|changed|created), dir (asc|desc).
   * Le tri et le filtre « changement de commercial » portent sur toute la liste (5 000 dossiers au plus), pas sur la page.
   */
+ public function priorities(string $uid, int $now): array {
+  $rows=[];
+  foreach (['callback','idle'] as $kind) {
+   $q=$this->db->getQueryBuilder();$e=$q->expr();
+   $q->select('p.id','p.firstname','p.lastname','p.callback_at','p.last_call_at','p.created_at')->from('callcrm_prospects','p');
+   $this->scoped($q,$uid);
+   if ($kind==='callback') {
+    $q->andWhere($e->gt('p.callback_at',$q->createNamedParameter(0,IQueryBuilder::PARAM_INT)))
+      ->andWhere($e->lt('p.callback_at',$q->createNamedParameter($now,IQueryBuilder::PARAM_INT)))->andWhere($e->in('p.status',$q->createNamedParameter(Statuses::callbackKeys()?:['-'],IQueryBuilder::PARAM_STR_ARRAY)));
+   } else {
+    $cutoff=$now-7*86400;
+    $q->andWhere($e->lt('p.created_at',$q->createNamedParameter($cutoff,IQueryBuilder::PARAM_INT)))
+      ->andWhere($e->orX($e->isNull('p.last_call_at'),$e->lt('p.last_call_at',$q->createNamedParameter($cutoff,IQueryBuilder::PARAM_INT))))
+      ->andWhere($e->in('p.status',$q->createNamedParameter(array_unique(array_merge(['nouveau','interesse'],Statuses::callbackKeys())),IQueryBuilder::PARAM_STR_ARRAY)))
+      ->andWhere($e->orX($e->isNull('p.callback_at'),$e->lt('p.callback_at',$q->createNamedParameter(1,IQueryBuilder::PARAM_INT))));
+   }
+   foreach ($q->executeQuery()->fetchAll() as $r) {
+    $rows[]=['kind'=>$kind,'prospect_id'=>(int)$r['id'],'name'=>trim($r['firstname'].' '.$r['lastname']),
+     'since'=>(int)($kind==='callback'?$r['callback_at']:($r['last_call_at']?:$r['created_at']))];
+   }
+  }
+  return $rows;
+ }
  public const NEGLECTED_SORTS=['name','status','product','source','last_call','days','owner','caller','changed','created'];
  public const SOURCES=['formulaire','appel','import','manuel','whatsapp'];
  /** Origine d'une fiche ; celles du formulaire public créées depuis la dernière mise à jour sont reconnues à leur trace. */

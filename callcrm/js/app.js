@@ -292,6 +292,76 @@ function clientWorkspace(p,info,form,getResult,saveCall,openEditor){
  info.addEventListener('crm-saved',saved);
  const footer=h('div',{class:'crm-client-footer'},p.phone&&me.can.call?h('a',{class:'footer-call',href:'tel:'+p.phone,'data-pid':p.id},'☎ Appeler'):'',waCanContact(p)?h('button',{type:'button',class:'footer-wa',onclick:()=>openCrmWhatsApp(p)},'WhatsApp'):'',p.phone&&me.sms?.enabled?h('button',{class:'footer-sms',onclick:()=>clientSms(p)},'✉ SMS'):'',me.can.call?h('button',{class:'footer-guide',onclick:()=>outboundGuide(p)},'📋 Guide'):'',me.can.call?h('button',{class:'primary',onclick:()=>{if(getResult())saveCall();else openEditor();}},'Enregistrer'):'');root.querySelector('.crm-page')?.append(footer);
 }
+function prioritiesPage() {
+ const kinds={callback:'Rappels en retard',whatsapp:'Relais WhatsApp',idle:'Dossiers à relancer'};
+ const descriptions={callback:'Rappel en retard',whatsapp:'WhatsApp · relais du bot',idle:'Dossier à relancer'};
+ const result=h('div',{class:'card',role:'status'},'Chargement…');
+ show(h('h2',{},'À traiter maintenant'),h('p',{class:'muted'},'Tes rappels, demandes WhatsApp et dossiers à relancer.'),result);
+ let filter='',page=0;
+ const pageSize=10;
+ api('/priorities').then(({rows})=>{
+  rows.sort((a,b)=>(Object.keys(kinds).indexOf(a.kind)-Object.keys(kinds).indexOf(b.kind))||a.since-b.since);
+  const counts=Object.fromEntries(Object.keys(kinds).map(key=>[key,rows.filter(row=>row.kind===key).length]));
+  const render=()=>{
+   const filtered=filter?rows.filter(row=>row.kind===filter):rows;
+   const part=filtered.slice(page*pageSize,(page+1)*pageSize);
+   result.replaceChildren(priorityCards([['Total à traiter',rows.length],...Object.entries(kinds).map(([key,label])=>[label,counts[key]])]),
+     h('h3',{},'Mes priorités'),
+     h('div',{class:'bar'},[['','Tout'],...Object.entries(kinds)].map(([key,label])=>h('button',{type:'button',
+       class:filter===key?'primary':'','aria-pressed':String(filter===key),onclick:()=>{filter=key;page=0;render();}},
+       label+' · '+(key?counts[key]:rows.length)))),
+     part.length?priorityTable(['Client','Motif','En attente depuis','Action'],part.map(row=>[
+       row.name,descriptions[row.kind],row.since?agoTxt(row.since):'—',h('div',{class:'bar'},
+        row.kind==='whatsapp'?h('button',{type:'button',onclick:()=>waConv(row.conv_id,prioritiesPage)},'Ouvrir WhatsApp'):'',
+        row.prospect_id?h('button',{type:'button',onclick:()=>detail(row.prospect_id)},'Ouvrir la fiche'):'')])):h('p',{class:'muted'},'Aucune priorité pour ce filtre.'),
+     h('div',{class:'bar'},page>0?h('button',{onclick:()=>{page--;render();}},'Précédent'):'',
+       filtered.length>(page+1)*pageSize?h('button',{onclick:()=>{page++;render();}},'Suivant'):''));
+  };
+  render();
+ }).catch(error=>{result.textContent=error.message;});
+}
+
+function priorityCards(values) {
+ return h('div',{class:'team-kpis'},values.map(([label,value])=>h('div',{class:'team-kpi'},h('strong',{},String(value)),h('span',{},label))));
+}
+function priorityTable(headers,rows) {
+ return h('div',{class:'crm-table-wrap crm-noenhance'},h('table',{class:'t'},
+  h('thead',{},h('tr',{},headers.map(label=>h('th',{scope:'col'},label)))),
+  h('tbody',{},rows.map(row=>h('tr',{},row.map(value=>h('td',{},value)))))));
+}
+
+function gsheetMonitorPage() {
+ const status=h('p',{role:'status',class:'muted'}), content=h('div');
+ show(h('h2',{},'Suivi de l’import Google Sheets'),status,content);
+ const load=async()=>{
+  try{
+   const data=await api('/gsheet/monitor');
+   const latest=data.history[0], success=data.last_success;
+   const run=h('button',{type:'button',class:'primary',disabled:!data.enabled,onclick:async()=>{
+    run.disabled=true;
+    try{await api('/gsheet/run',{method:'POST',body:{}});status.textContent='Import terminé.';}
+    catch(error){status.textContent=error.message;}
+    await load();
+   }},'Lancer un import');
+   content.replaceChildren(h('section',{class:'card'},h('div',{class:'bar'},h('h3',{},'Synchronisation'),data.can_run?run:''),
+     h('p',{},data.enabled?'Import automatique toutes les 15 minutes.':'Import automatique désactivé.'),
+     h('p',{},'Dernière réussite : '+(success?fmt(success.at):'aucune enregistrée')),
+     latest&&!latest.success?h('p',{class:'err'},'Le dernier import a échoué.'): ''),
+    success?priorityCards([['Lignes traitées',success.imported+success.duplicates+success.invalid],['Fiches créées',success.imported],
+     ['Doublons ignorés',success.duplicates],['Lignes à corriger',success.invalid]]):'',
+    h('section',{class:'card'},h('h3',{},'Lignes à corriger · dernier import réussi'),
+     success?.issues?.length?priorityTable(['Ligne de la feuille','Motif'],success.issues.map(issue=>[issue.line,issue.reason])):h('p',{class:'muted'},'Aucune ligne à corriger enregistrée.'),
+     success?.invalid>20?h('p',{class:'muted'},'Les 20 premières lignes à corriger sont affichées.'): '',
+     success?.invalid?h('p',{class:'muted'},'Après correction dans Google Sheets, le super administrateur peut relancer une lecture en réglant la date de départ avant les lignes corrigées.'): ''),
+    h('section',{class:'card'},h('h3',{},'Historique des imports'), data.history.length?
+     priorityTable(['Heure','Résultat','Créées','Doublons','À corriger'],data.history.map(r=>[
+       fmt(r.at),r.success?(r.invalid?'Terminé avec remarques':'Terminé'):'Échec',r.imported??'—',r.duplicates??'—',r.invalid??'—'])):
+     h('p',{class:'muted'},'L’historique se remplira au prochain import.')));
+  }catch(error){status.textContent=error.message;}
+ };
+ load();
+}
+
 function agenda(){
  let period='today',offset=0,sequence=0;const box=h('div'),rows=h('div'),counts=h('div',{class:'team-kpis'}),msg=h('p',{class:'muted'}),search=h('input',{type:'search',placeholder:'Rechercher un client…','aria-label':'Rechercher un client'}),type=h('select',{'aria-label':'Type'},h('option',{value:'all'},'Tous les types'),h('option',{value:'callback'},'Rappels'),h('option',{value:'appointment'},'Rendez-vous'));
  const assigned=h('select',{'aria-label':'Commercial'},h('option',{value:''},'Toute l’équipe'),(me.commerciaux||[]).map(u=>h('option',{value:u.uid},u.name)));
@@ -954,7 +1024,10 @@ function nav() {
   const inDossiers = !!KINDS[tab], t = [];
   if (['admin','superviseur'].includes(me.role) && !me.can.mask) t.push(['pilotage','Pilotage commercial']);
   if (me.can.analytics) t.push(['mon-tableau','Mon tableau de bord']);
-  if (me.role === 'commercial') t.push(['journee','Ma journée']);
+  if (me.role === 'commercial') {
+    if (!me.can.mask) t.push(['priorities','À traiter maintenant']);
+    t.push(['journee','Ma journée']);
+  }
   t.push(['agenda','Agenda'],['neglected','À relancer'],['search','Recherche']);
   t.push(['dossiers','Dossiers Clients']);
   if (['admin','superviseur','commercial'].includes(me.role)) t.push(['produits','Produits']);
@@ -967,7 +1040,8 @@ function nav() {
   if (me.can.report) t.push(['rapport','Rapport']);
   if (me.can.quality_mine) t.push(['evaluations','Mes évaluations']);
   if (['admin','superviseur'].includes(me.role)) t.push(['manques','Appels manqués'],['commerciaux','Commerciaux'],['documents','Pièces reçues'],['enregistrements','Enregistrements'],['annonce','Annonce']);
-  const SEC = {pilotage:'Pilotage','mon-tableau':'Pilotage',qualite:'Pilotage',rapport:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
+  if (me.role==='superviseur'||me.can.report_settings) t.push(['gsheet-monitor','Suivi Google Sheets']);
+  const SEC = {priorities:'Travail','gsheet-monitor':'Gestion',pilotage:'Pilotage','mon-tableau':'Pilotage',qualite:'Pilotage',rapport:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
   const items = []; let last = '';
   for (const [key, label] of t) { const sec = SEC[key] || 'Outils'; if (sec !== last) { items.push(h('div', {class:'crm-nav-sec'}, sec)); last = sec; }
     items.push(h('button', {class:(key === 'dossiers' ? inDossiers : tab === key) ? 'on' : '', 'data-k':key,
@@ -984,7 +1058,7 @@ function nav() {
       h('span', {}, h('strong', {}, who), h('small', {class:'muted'}, role))),
     h('div', {class:'crm-credit muted'}, 'By Rafik DAOUD'));
 }
-function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='analyses'){analysesPage();return;} if(k==='mon-tableau'){analysesPage('board');return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
+function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='priorities'){prioritiesPage();return;} if(k==='gsheet-monitor'){gsheetMonitorPage();return;} if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='analyses'){analysesPage();return;} if(k==='mon-tableau'){analysesPage('board');return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
 /** Onglets des états de dossiers (au-dessus de la liste). */
 function dossierTabs() {
   const states = TABS.slice(); if (me.can.all) states.push(['tous','Tous']);

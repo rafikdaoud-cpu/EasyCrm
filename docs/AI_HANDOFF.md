@@ -903,3 +903,9 @@ Le classeur consolidé privé des deux sources comporte 1 032 références et 12
 Le gestionnaire commun ajoute une poignée aux fenêtres du CRM. Il gère les simulateurs bancaire et cuisine, le guide d’appel, les discussions, les fiches de rendez-vous, les envois SMS et WhatsApp et les autres dialogues. Il observe également les nouveaux dialogues ajoutés dans l’application. Chaque type de fenêtre garde sa position dans le navigateur. Le bancaire conserve sa clé et son emplacement par défaut. Le guide peut toujours être réduit ou ancré à gauche ou à droite. Les dialogues natifs du navigateur échappent au positionnement par l’application.
 
 Les tests ciblés ont vérifié le déplacement et sa restauration, le clavier, le guide, l’ajout dynamique et la stabilité de la poignée quand l’en-tête des discussions est reconstruit.
+
+## Call CRM 0.61.20 · Priorités et suivi Google Sheets
+
+À traiter maintenant réunit les rappels en retard, les relais WhatsApp en attente et les dossiers sans activité depuis au moins sept jours dans le périmètre du commercial. Les fiches archivées sont exclues. Le worker marque les nouveaux messages de relais du chatbot pour alimenter cette file. Le marquage ne remonte pas aux anciennes conversations. Une réponse humaine postérieure ou la résolution retire le relais de la file.
+
+Suivi Google Sheets affiche les compteurs du dernier import réussi, ses anomalies de téléphone avec numéro de ligne et les vingt derniers passages. Les superviseurs consultent ces informations sans accès à la clé ou à la configuration de la feuille. Le super administrateur peut lancer un passage manuel. Le suivi commence au premier passage après déploiement.
