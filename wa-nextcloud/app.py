@@ -272,6 +272,17 @@ def download_media(media_id):
     return r.content, info.get("mime_type", "application/octet-stream")
 
 
+def wa_auto_numbers(text):
+    """Preserve the order of numeric groups in Arabic WhatsApp messages."""
+    if not any(unicodedata.bidirectional(char) == "AL" for char in text):
+        return text
+    pattern = (r"https?://\S+|[\u2066-\u2068][^\u2069]*\u2069"
+               r"|(?P<number>(?<![A-Za-z0-9])\+?\d+(?:(?:[.:,٫٬/–-]|[ \u00a0\u202f]+|[ \u00a0]*[/–-][ \u00a0]*)\d+)*"
+               r"(?:[ \u00a0\u202f]*[%٪])?(?![A-Za-z0-9]))")
+    return re.sub(pattern, lambda m: "\u2066" + m["number"] + "\u2069" if m["number"] else m[0],
+                  text, flags=re.IGNORECASE)
+
+
 def wa_send(phone_number_id, payload):
     """Envoie un message ; retourne le wamid ou lève une erreur lisible. payload["to"] : numéro ou BSUID."""
     body = {"messaging_product": "whatsapp", "recipient_type": "individual"}
@@ -547,7 +558,7 @@ def send_closed_notice(phone, num, uid, value, event, now=None):
     state = bot_state(phone)
     previous = state[1] if state and state[1] in ("fr", "ar") else ""
     language = bot_first_lang(event.get("text", "").casefold()) or previous or closed_notice_language(event.get("text", ""), "")
-    text = closed_notice(language)
+    text = wa_auto_numbers(closed_notice(language))
     labels = ("اسأل الروبوت", "انتظار مستشار") if language == "ar" else ("Poser une question", "Attendre un agent")
     buttons = [{"type": "reply", "reply": {"id": "crm_" + key, "title": title}}
                for key, title in zip(("closed_bot", "closed_agent"), labels)]
@@ -1723,6 +1734,7 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
             pass
         if not name.startswith("pq_"):
             step = name
+    text = wa_auto_numbers(text)
     payload = {"to": num or uid, "type": "text", "text": {"body": text}}
     if len(buttons) > 3:
         payload = {"to": num or uid, "type": "interactive", "interactive": {
@@ -1857,9 +1869,10 @@ def handle_message(msg, value, direction="in"):
             and not (CHATBOT_ENABLED and (bot_state(phone) or ("", ""))[0] in ("done", "closed_choice", "closed_wait"))
             and should_reply_today(phone)):
         pnid = value.get("metadata", {}).get("phone_number_id") or WA_PHONE_NUMBER_ID
-        wamid = send_text(pnid, num or uid, AUTO_REPLY_TEXT)
+        acknowledgement = wa_auto_numbers(AUTO_REPLY_TEXT)
+        wamid = send_text(pnid, num or uid, acknowledgement)
         if wamid:
-            crm_post("/inbound", {"wamid": wamid, "wa_id": num, "user_id": uid, "type": "text", "text": AUTO_REPLY_TEXT,
+            crm_post("/inbound", {"wamid": wamid, "wa_id": num, "user_id": uid, "type": "text", "text": acknowledgement,
                                   "direction": "out", "user": "auto", "ts": int(time.time())})
 
 
@@ -2232,6 +2245,7 @@ def followup():
             or type(message_id) is not int or message_id < 1 or type(received) is not int
             or lang not in ("ar", "fr") or not isinstance(text, str) or not 1 <= len(text) <= 300):
         return jsonify(error="Relance invalide"), 400
+    text = wa_auto_numbers(text)
     phone = folder_key("" if BSUID_RE.fullmatch(to) else to, to)
     with phone_lock(phone):
         now = int(time.time())

@@ -913,3 +913,7 @@ Suivi Google Sheets affiche les compteurs du dernier import réussi, ses anomali
 ## Call CRM 0.61.21 · Traitement des fiches en double
 
 Le droit « Traiter les fiches en double » est accordé par défaut aux administrateurs et aux superviseurs. Les profils personnalisés héritent du modèle et le droit peut être ajusté dans Administration → Droits des profils. Le super administrateur a accès à la fonction. La consultation, la fusion et l’exclusion d’un groupe contrôlent le périmètre actuel des dossiers côté serveur. Le droit de suppression générale reste indépendant. Le panneau est disponible même en l’absence du droit d’import.
+
+### WhatsApp · Chiffres dans les réponses en arabe
+
+Les textes automatiques arabes isolent les groupes numériques en sens gauche-droite avant l’envoi. Le traitement conserve les montants, les numéros de téléphone, les durées et les horaires, ainsi que le texte et les liens originaux. Il couvre le chatbot, l’accusé de fermeture, l’accusé de réception des pièces et les relances.

@@ -303,3 +303,7 @@ Déployer Call CRM et wa-nextcloud ensemble. Depuis un compte commercial, vérif
 ## Call CRM 0.61.21 · Accès aux fiches en double
 
 Déployer Call CRM seul. Avec un superviseur, ouvrir Administration → Fiches en double et vérifier que les dossiers hors périmètre ne sont jamais présentés. Si le profil personnalisé Responsable supérieur n’hérite pas du profil Superviseur, l’administrateur peut lui cocher le nouveau droit dans Droits des profils.
+
+### WhatsApp · Affichage des chiffres en arabe
+
+Déployer wa-nextcloud seul. Demander une mensualité de TWISTER CORAL en arabe et vérifier sur le téléphone l’ordre des chiffres du montant, du téléphone de contact et des horaires.
