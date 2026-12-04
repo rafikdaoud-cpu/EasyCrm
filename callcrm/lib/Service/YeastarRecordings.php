@@ -124,8 +124,8 @@ class YeastarRecordings {
     /** One page of CDRs, including calls without an audio file. */
     public function callHistory(?string $uid, array $filters, int $offset, array $agentNames = [], int $limit = 50): array {
         $q = $this->db->getQueryBuilder();
-        $q->select('r.id', 'r.phone', 'r.user_id', 'r.direction', 'r.call_status', 'r.started_at',
-            'r.talk_duration', 'p.lastname', 'p.firstname')->selectAlias('p.id', 'prospect_id')->from('callcrm_pbx_recordings', 'r');
+        $q->select('r.id', 'r.phone', 'r.user_id', 'r.direction', 'r.call_status', 'r.started_at', 'r.created_at',
+            'r.talk_duration', 'p.lastname', 'p.firstname', 'p.c2')->selectAlias('p.id', 'prospect_id')->from('callcrm_pbx_recordings', 'r');
         // Yeastar also sends ANSWERED when the inbound call was picked up by the IVR.
         $closed = InboundOutcome::closedDestinations();
         $historyStatus = function () use ($q,$closed) {
@@ -165,7 +165,7 @@ class YeastarRecordings {
             $q->andWhere($q->expr()->like('r.phone', $q->createNamedParameter('%' . $number . '%')));
         }
         $columns = ['date'=>'r.started_at', 'agent'=>'r.user_id', 'client'=>'p.lastname', 'phone'=>'r.phone',
-            'direction'=>'r.direction', 'status'=>'history_status', 'duration'=>'r.talk_duration'];
+            'direction'=>'r.direction', 'status'=>'history_status', 'duration'=>'r.talk_duration', 'category'=>'p.c2'];
         $order = $columns[$filters['sort']] ?? 'r.started_at';
         if ($order === 'r.user_id' && $agentNames) {
             $cases = [];
@@ -184,6 +184,78 @@ class YeastarRecordings {
         unset($row);
         return ['rows'=>array_slice($rows, 0, $limit), 'has_more'=>count($rows) > $limit];
     }
+    /**
+     * Détail par appel (03/12/2026) : qualification et note saisies par le commercial pour ce client juste après l'appel
+     * (même compte, même fiche, de 30 min avant à 2 h après la fin de l'appel, chaque classement compté une fois),
+     * note qualité de l'appel (grille « appel ») et son évaluateur.
+     */
+    public function enrichHistory(array $rows): array {
+        if (!$rows) return $rows;
+        $pids = array_values(array_unique(array_filter(array_map(fn($r) => (int)($r['prospect_id'] ?? 0), $rows))));
+        $calls = [];
+        foreach (array_chunk($pids, 500) as $chunk) {
+            $q = $this->db->getQueryBuilder();
+            foreach ($q->select('id', 'prospect_id', 'user_id', 'result', 'reason', 'note', 'created_at')->from('callcrm_calls')
+                ->where($q->expr()->in('prospect_id', $q->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+                ->orderBy('created_at', 'ASC')->executeQuery()->fetchAll() as $c) {
+                $calls[(int)$c['prospect_id'] . '|' . $c['user_id']][] = $c;
+            }
+        }
+        $quality = [];
+        foreach (array_chunk(array_map(fn($r) => (int)$r['id'], $rows), 500) as $chunk) {
+            $q = $this->db->getQueryBuilder();
+            foreach ($q->select('recording_id', 'score', 'eliminated', 'evaluator_uid')->from('callcrm_quality')
+                ->where($q->expr()->in('recording_id', $q->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+                ->andWhere($q->expr()->eq('kind', $q->createNamedParameter('call')))->executeQuery()->fetchAll() as $e) {
+                $quality[(int)$e['recording_id']] = $e;
+            }
+        }
+        $users = \OCP\Server::get(\OCP\IUserManager::class);
+        $used = [];
+        $order = array_keys($rows);  // le plus ancien appel prend son classement en premier ; l'ordre d'affichage reste celui demandé
+        usort($order, fn($x, $y) => (int)$rows[$x]['created_at'] <=> (int)$rows[$y]['created_at']);
+        foreach ($order as $i) {
+            $r = &$rows[$i];
+            $r['result'] = $r['reason'] = $r['note'] = ''; $r['quality'] = null;
+            $end = (int)($r['created_at'] ?? 0); $best = null;
+            foreach ($calls[(int)($r['prospect_id'] ?? 0) . '|' . $r['user_id']] ?? [] as $c) {
+                $t = (int)$c['created_at'];
+                if (isset($used[$c['id']]) || $t < $end - 1800 || $t > $end + 7200) continue;
+                if ($best === null || abs($t - $end) < abs((int)$best['created_at'] - $end)) $best = $c;
+            }
+            if ($best) { $used[$best['id']] = true; $r['result'] = $best['result']; $r['reason'] = (string)$best['reason']; $r['note'] = (string)$best['note']; }
+            if ($e = $quality[(int)$r['id']] ?? null) {
+                $r['quality'] = ['score' => $e['score'] === null ? null : (float)$e['score'], 'eliminated' => (bool)$e['eliminated'],
+                    'evaluator' => $users->getDisplayName((string)$e['evaluator_uid']) ?: (string)$e['evaluator_uid']];
+            }
+            unset($r);
+        }
+        return $rows;
+    }
+
+    /** Résumé par commercial des appels filtrés : entrants répondus / non répondus, sortants aboutis / non aboutis, temps parlé, qualifiés, qualité. */
+    public static function historySummary(array $rows): array {
+        $out = [];
+        foreach ($rows as $r) {
+            $u = (string)($r['user_id'] ?? ''); if ($u === '') continue;
+            $a = &$out[$u]; $a ??= ['in_answered' => 0, 'in_missed' => 0, 'out_answered' => 0, 'out_failed' => 0, 'talk' => 0, 'qualified' => 0, 'quality' => [], 'results' => []];
+            $ok = ($r['call_status'] ?? '') === 'ANSWERED';
+            $a[($r['direction'] === 'inbound' ? 'in_' : 'out_') . ($ok ? 'answered' : ($r['direction'] === 'inbound' ? 'missed' : 'failed'))]++;
+            $a['talk'] += (int)($r['talk_duration'] ?? 0);
+            if (($r['result'] ?? '') !== '') { $a['qualified']++; $a['results'][$r['result']] = ($a['results'][$r['result']] ?? 0) + 1; }
+            if (!empty($r['quality']) && $r['quality']['score'] !== null) $a['quality'][] = $r['quality']['eliminated'] ? 0.0 : $r['quality']['score'];
+            unset($a);
+        }
+        foreach ($out as &$a) {
+            $answered = $a['in_answered'] + $a['out_answered'];
+            $a['talk_avg'] = $answered ? (int)round($a['talk'] / $answered) : 0;
+            $a['quality_count'] = count($a['quality']); $a['quality_avg'] = $a['quality'] ? round(array_sum($a['quality']) / count($a['quality']), 1) : null;
+            unset($a['quality']);
+        }
+        unset($a);
+        return $out;
+    }
+
     public function callHistoryAgentIds(): array {
         $q = $this->db->getQueryBuilder();
         $q->select('user_id')->from('callcrm_pbx_recordings')

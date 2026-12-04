@@ -127,10 +127,13 @@ test('call history sends filters and sorts, and only managers get the commercial
     assert.equal(requests.at(-1).get('sort'),'duration');
     const [[file,name]]=downloads;
     assert.match(name,/\.xlsx$/);
-    const sheet=file.Sheets['Historique des appels'];
+    const sheet=file.Sheets['Détail des appels'];
     const records=xlsx.utils.sheet_to_json(sheet,{header:1});
     assert.equal(records.length,56);
     assert.equal(records[0].includes('Téléphone'),manager);
+    for(const label of ['Type de demande','Qualification','Note de l’appel','Qualité','Évalué par'])assert.ok(records[0].includes(label),label);
+    assert.equal(!!file.Sheets['Résumé par commercial'],manager);
+    if(manager){const sum=xlsx.utils.sheet_to_json(file.Sheets['Résumé par commercial'],{header:1});assert.equal(sum[1][0],'Jeanne');assert.equal(sum[1][1],55);}
     if(manager)assert.equal(records[1][records[0].indexOf('Téléphone')],'0550123456');
     dom.window.close();
   }

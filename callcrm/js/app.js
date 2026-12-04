@@ -668,12 +668,41 @@ function callHistoryPage() {
   const filters = h('form',{class:'bar'},
     h('label',{},'Du ',from),h('label',{},'Au ',to),manager?user:'',client,number,direction,status,
     h('button',{type:'submit',class:'primary'},'Filtrer'),excelButton,exportStatus);
+  // Détail par appel (03/12/2026) : type de demande, qualification et note du commercial, note qualité et évaluateur ; résumé par commercial.
   const columns = [['date','Date'],...(manager?[['agent','Commercial']]:[]),['client','Client'],
-    ['phone','Téléphone'],['direction','Sens'],['status','Statut'],['duration','Durée parlée']];
+    ['phone','Téléphone'],['direction','Sens'],['status','Statut'],['duration','Durée parlée'],['category','Type de demande'],
+    ['result','Qualification'],['note','Note de l’appel'],['quality','Qualité'],['evaluator','Évalué par']];
+  const SORTABLE = new Set(['date','agent','client','phone','direction','status','duration','category']);
+  const quality = r => r.quality ? (r.quality.eliminated ? 'Éliminatoire' : (r.quality.score==null?'—':String(r.quality.score).replace('.',',')+' %')) : '';
+  const resultLabel = r => r.result ? (ST[r.result]||r.result)+(r.reason?' · '+r.reason:'') : '';
+  const talk = s => { s=Number(s)||0; const hh=Math.floor(s/3600), mm=Math.floor(s%3600/60), ss=s%60; return (hh?hh+' h ':'')+(hh||mm?mm+' min ':'')+ss+' s'; };
+  const summaryBox = h('div',{class:'scroll'});
   const feedback = h('p',{role:'status'}), table = h('div',{class:'scroll'});
   const previous = h('button',{onclick:()=>load(Math.max(0,offset-50))},'Précédent');
   const next = h('button',{onclick:()=>load(offset+50)},'Suivant');
-  const box = h('div',{class:'card'},h('h2',{},'Historique des appels'),filters,feedback,table,h('div',{class:'bar'},previous,next));
+  const box = h('div',{class:'card'},h('h2',{},'Historique des appels'),filters,summaryBox,feedback,table,h('div',{class:'bar'},previous,next));
+  const SUMMARY_COLS = [['name','Commercial'],['in_answered','Entrants répondus'],['in_missed','Entrants non répondus'],['out_answered','Sortants aboutis'],
+    ['out_failed','Sortants non aboutis'],['talk','Temps parlé'],['talk_avg','Durée moyenne'],['qualified','Appels qualifiés'],['quality_count','Évaluations qualité'],['quality_avg','Note qualité moyenne']];
+  const summaryValue = (s,k) => k==='talk'||k==='talk_avg' ? talk(s[k]) : k==='quality_avg' ? (s[k]==null?'—':String(s[k]).replace('.',',')+' %') : s[k];
+  function renderSummary(data){
+    summaryBox.replaceChildren();
+    if(!manager)return;
+    if(data.summary_error){summaryBox.append(h('p',{class:'muted'},data.summary_error));return;}
+    if(!data.summary||!data.summary.length)return;
+    summaryBox.append(h('h3',{},'Résumé par commercial'),h('table',{},
+      h('thead',{},h('tr',{},SUMMARY_COLS.map(([,l])=>h('th',{scope:'col'},l)))),
+      h('tbody',{},data.summary.map(s=>h('tr',{},SUMMARY_COLS.map(([k])=>h('td',{'data-sort':k==='name'?s.name:String(s[k]??'')},summaryValue(s,k))))))));
+  }
+  function summarize(rows){ // même calcul que le serveur, pour la feuille Excel « Résumé »
+    const out=new Map();
+    for(const r of rows){ if(!r.user_id)continue;
+      const s=out.get(r.user_id)||{name:r.user_name||names.get(r.user_id)||r.user_id,in_answered:0,in_missed:0,out_answered:0,out_failed:0,talk:0,qualified:0,q:[]};
+      const ok=(r.call_status||r.history_status)==='ANSWERED'; s[(r.direction==='inbound'?'in_':'out_')+(ok?'answered':(r.direction==='inbound'?'missed':'failed'))]++;
+      s.talk+=Number(r.talk_duration)||0; if(r.result)s.qualified++; if(r.quality&&r.quality.score!=null)s.q.push(r.quality.eliminated?0:Number(r.quality.score));
+      out.set(r.user_id,s); }
+    return [...out.values()].map(s=>({...s,talk_avg:(s.in_answered+s.out_answered)?Math.round(s.talk/(s.in_answered+s.out_answered)):0,
+      quality_count:s.q.length,quality_avg:s.q.length?Math.round(s.q.reduce((a,b)=>a+b,0)/s.q.length*10)/10:null})).sort((a,b)=>a.name.localeCompare(b.name));
+  }
   const names = new Map((me.commerciaux||[]).map(u=>[u.uid,u.name]));
   let sort='date',dir='desc',offset=0,request=0;
   let applied={}, askForAgents=manager;
@@ -699,14 +728,18 @@ function callHistoryPage() {
         date:row.started_at||'',agent:row.user_name||names.get(row.user_id)||row.user_id||'',
         client:[row.lastname,row.firstname].filter(Boolean).join(' '),phone:String(row.phone??''),
         direction:row.direction==='inbound'?'Entrant':'Sortant',status:statusLabel(row),
-        duration:row.talk_duration==null?'':Number(row.talk_duration)
+        duration:row.talk_duration==null?'':Number(row.talk_duration),category:row.c2||'',result:resultLabel(row),note:row.note||'',
+        quality:quality(row),evaluator:row.quality?row.quality.evaluator:''
       });
       const sheet=workbookApi.utils.aoa_to_sheet([
         visibleColumns.map(([key,label])=>key==='duration'?label+' (s)':label),
         ...data.rows.map(row=>{const fields=values(row);return visibleColumns.map(([key])=>fields[key]);})
       ]);
       const book=workbookApi.utils.book_new();
-      workbookApi.utils.book_append_sheet(book,sheet,'Historique des appels');
+      workbookApi.utils.book_append_sheet(book,sheet,'Détail des appels');
+      if(manager)workbookApi.utils.book_append_sheet(book,workbookApi.utils.aoa_to_sheet([
+        SUMMARY_COLS.map(([k,l])=>k==='talk'||k==='talk_avg'?l+' (s)':l),
+        ...summarize(data.rows).map(s=>SUMMARY_COLS.map(([k])=>k==='quality_avg'?(s[k]==null?'':s[k]):s[k]))]),'Résumé par commercial');
       const filename='callcrm_historique_appels.xlsx';
       if (window.CRMApp?.saveFile) {
         window.CRMApp.saveFile('data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'+
@@ -722,9 +755,10 @@ function callHistoryPage() {
     feedback.textContent='Chargement…';
     table.replaceChildren();
     try {
-      const data=await api('/yeastar/call-history?'+new URLSearchParams({...applied,sort,dir,offset:page,agents:askForAgents?'1':''}));
+      const data=await api('/yeastar/call-history?'+new URLSearchParams({...applied,sort,dir,offset:page,agents:askForAgents?'1':'',summary:page===0&&manager?'1':''}));
       if(sequence!==request||!box.isConnected)return;
       offset=page;
+      if(page===0)renderSummary(data);
       if(data.agents){
         askForAgents=false;
         const current=user.value;
@@ -732,15 +766,16 @@ function callHistoryPage() {
           ...data.agents.map(agent=>h('option',{value:agent.uid},agent.name)));
         user.value=current;
       }
-      const header=columns.map(([key,label])=>h('th',{scope:'col','aria-sort':key===sort?(dir==='asc'?'ascending':'descending'):'none'},
-        h('button',{onclick:()=>{dir=sort===key&&dir==='asc'?'desc':'asc';sort=key;load(0);}},label+(key===sort?(dir==='asc'?' ↑':' ↓'):''))));
+      const header=columns.map(([key,label])=>SORTABLE.has(key)?h('th',{scope:'col','aria-sort':key===sort?(dir==='asc'?'ascending':'descending'):'none'},
+        h('button',{onclick:()=>{dir=sort===key&&dir==='asc'?'desc':'asc';sort=key;load(0);}},label+(key===sort?(dir==='asc'?' ↑':' ↓'):''))):h('th',{scope:'col'},label));
       const rows=data.rows.map(r=>{
         const name=[r.lastname,r.firstname].filter(Boolean).join(' ');
         return h('tr',{},h('td',{},r.started_at||'—'),
           manager?h('td',{},r.user_name||names.get(r.user_id)||r.user_id||'—'):'',
           h('td',{},r.prospect_id?h('button',{onclick:()=>detail(r.prospect_id)},name||'Ouvrir la fiche'):'—'),
           h('td',{},r.phone),h('td',{},r.direction==='inbound'?'Entrant':'Sortant'),
-          h('td',{},statusLabel(r)||'—'),h('td',{},r.talk_duration+' s'));
+          h('td',{},statusLabel(r)||'—'),h('td',{},r.talk_duration+' s'),h('td',{},r.c2||'—'),h('td',{},resultLabel(r)||'—'),
+          h('td',{class:'call-history-note'},r.note||'—'),h('td',{},quality(r)||'—'),h('td',{},r.quality?r.quality.evaluator:'—'));
       });
       if(rows.length)table.append(h('table',{'data-server-paged':'1'},h('thead',{},h('tr',{},header)),h('tbody',{},rows)));
       feedback.textContent=rows.length?'Appels '+(page+1)+' à '+(page+rows.length)+'.':'Aucun appel sur cette page.';

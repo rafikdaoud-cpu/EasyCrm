@@ -51,6 +51,7 @@ node tests/callcrm-chat-ui.cjs
 node tests/simulator-history-ui.cjs
 "$PHP_BIN" callcrm/tests/simulator.php
 "$PHP_BIN" tests/bank-loan.php
+"$PHP_BIN" tests/call-detail.php
 "$PHP_BIN" tests/analytics.php
 "$PHP_BIN" tests/documents.php callcrm
 "$PHP_BIN" tests/documents.php nextcloud

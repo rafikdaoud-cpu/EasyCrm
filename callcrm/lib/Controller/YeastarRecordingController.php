@@ -98,6 +98,21 @@ class YeastarRecordingController extends Controller {
         if ($export && $result['has_more']) {
             return new JSONResponse(['error'=>'Plus de 20 000 appels correspondent. Choisissez une période plus courte.'],400);
         }
+        $result['rows'] = $this->recordings->enrichHistory($result['rows']);
+        // Résumé par commercial sur toute la sélection (pas seulement la page affichée), à la demande (nouveau filtre).
+        if (!$export && $this->request->getParam('summary', '') === '1') {
+            $all = $this->recordings->callHistory($uid, $filters, 0, [], 20000);
+            if ($all['has_more']) {
+                $result['summary_error'] = 'Plus de 20 000 appels : choisissez une période plus courte pour le résumé.';
+            } else {
+                $result['summary'] = [];
+                $um = \OCP\Server::get(\OCP\IUserManager::class);
+                foreach (\OCA\CallCrm\Service\YeastarRecordings::historySummary($this->recordings->enrichHistory($all['rows'])) as $agent => $s) {
+                    $result['summary'][] = ['uid' => (string)$agent, 'name' => $um->getDisplayName((string)$agent) ?: (string)$agent] + $s;
+                }
+                usort($result['summary'], fn($a, $b) => strnatcasecmp($a['name'], $b['name']));
+            }
+        }
         if ($users) {
             foreach ($result['rows'] as &$row) {
                 $agent = $row['user_id'];
