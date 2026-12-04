@@ -961,7 +961,7 @@ function nav() {
   t.push(['wa','WhatsApp']);
   t.push(['sim','Simulateur cuisine'], ['bank-loan','Simulateur bancaire'], ['bank-compare','Comparateur bancaire']);
   t.push(['stats',me.can.all ? 'Statistiques' : 'Mes statistiques']);
-  if (me.can.import || me.can.scripts || me.can.quality_grid || me.can.statuses) t.push(['admin','Administration']);
+  if (me.can.import || me.can.scripts || me.can.quality_grid || me.can.statuses || me.can.report_settings) t.push(['admin','Administration']);
   if (['admin','superviseur','commercial'].includes(me.role) && !me.can.mask) t.push(['call-history','Historique des appels']);
   if (me.can.quality || me.can.quality_scope || me.can.satisfaction) t.push(['qualite','Qualité']);
   if (me.can.report) t.push(['rapport','Rapport']);
@@ -4111,9 +4111,50 @@ function chatbotSettingsCard() {
   return box;
 }
 
+// Import automatique d'un formulaire Google Sheets (super administrateur) : clé JSON, feuille, date de départ, import à la demande.
+function gsheetImportCard() {
+  const out = h('p', {role:'status', class:'muted'}), info = h('div', {class:'muted'});
+  const sheet = h('input', {type:'url', size:60, 'aria-label':'Lien de la feuille Google', placeholder:'https://docs.google.com/spreadsheets/d/…'});
+  const range = h('input', {size:30, 'aria-label':'Onglet', placeholder:"'Form Responses 1'!A:H"});
+  const since = h('input', {type:'date', 'aria-label':'Importer à partir du'});
+  const enabled = h('input', {type:'checkbox'});
+  const keyFile = h('input', {type:'file', accept:'.json,application/json', 'aria-label':'Clé JSON du compte de service'});
+  const fill = s => {
+    sheet.value = s.sheet ? 'https://docs.google.com/spreadsheets/d/' + s.sheet + '/edit' : ''; range.value = s.range || ''; since.value = (s.since || '').slice(0, 10); enabled.checked = !!s.enabled;
+    info.replaceChildren(
+      h('div', {}, 'Compte de service : ', s.service_email ? h('strong', {}, s.service_email) : 'aucune clé importée',
+        s.service_email ? ' — partagez la feuille avec cette adresse, en « Lecteur ».' : ''),
+      h('div', {}, 'Dernier passage : ', s.last_run ? new Date(s.last_run).toLocaleString('fr-FR') : 'jamais', s.last_result ? ' · ' + s.last_result : '',
+        s.last_error ? h('strong', {style:'color:#b91c1c'}, ' · Erreur : ' + s.last_error) : ''),
+      h('div', {}, 'Réponses déjà traitées jusqu’au : ', s.since ? s.since.replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1') : '—'));
+  };
+  const call = async (path, body, done) => {
+    out.textContent = 'Patientez…';
+    try { const r = await api(path, {method:'POST', body}); fill(r); out.textContent = done(r); }
+    catch (e) { out.textContent = e.message; }
+  };
+  const importKey = () => {
+    const f = keyFile.files[0]; if (!f) { out.textContent = 'Choisissez le fichier .json de la clé.'; return; }
+    if (f.size > 20000) { out.textContent = 'Fichier trop volumineux pour une clé JSON.'; return; }
+    const reader = new FileReader();
+    reader.onload = () => call('/gsheet/key', {key:String(reader.result)}, r => 'Clé importée : ' + r.service_email + '. Partagez la feuille avec cette adresse.');
+    reader.readAsText(f); keyFile.value = '';
+  };
+  api('/gsheet').then(fill).catch(e => out.textContent = e.message);
+  return h('div', {class:'card'}, h('h3', {}, 'Import Google Sheets (formulaire)'),
+    h('p', {class:'muted'}, 'Les nouvelles réponses du formulaire sont importées toutes les 15 minutes : une fiche « Nouveau » par numéro (les numéros déjà présents sont ignorés), confiée au commercial le moins chargé de l’équipe du produit.'),
+    info,
+    h('div', {class:'bar'}, h('label', {}, '1. Clé JSON du compte de service : ', keyFile), h('button', {type:'button', onclick:importKey}, 'Importer la clé JSON')),
+    h('div', {class:'bar'}, h('label', {}, '2. Feuille : ', sheet), h('label', {}, ' Onglet : ', range)),
+    h('div', {class:'bar'}, h('label', {}, '3. Importer à partir du ', since), h('label', {}, enabled, ' Import automatique activé'),
+      h('button', {type:'button', class:'primary', onclick:() => call('/gsheet', {sheet:sheet.value, range:range.value, since:since.value, enabled:enabled.checked}, () => 'Réglages enregistrés.')}, 'Enregistrer'),
+      h('button', {type:'button', onclick:() => call('/gsheet/run', {}, r => r.imported + ' fiche(s) importée(s), ' + r.duplicates + ' déjà présente(s), ' + r.invalid + ' numéro(s) invalide(s).')}, 'Importer maintenant')),
+    out);
+}
+
 function admin() {
   // Profil sans l'administration complète : seulement les réglages permis (guides d'appel, grille qualité).
-  if (!me.can.import) { show(h('h2', {}, 'Administration'), me.can.scripts ? guidesSettingsCard() : '', me.can.quality_grid ? qualityGridCard() : '', me.can.statuses ? statusesEditor() : ''); return; }
+  if (!me.can.import) { show(h('h2', {}, 'Administration'), me.can.report_settings ? gsheetImportCard() : '', me.can.scripts ? guidesSettingsCard() : '', me.can.quality_grid ? qualityGridCard() : '', me.can.statuses ? statusesEditor() : ''); return; }
   const m2 = h('div', {class:'muted'}), m3 = h('span', {class:'muted'});
   const file = h('input', {type:'file', accept:'.xlsx,.xls,.csv,.txt'});
   const asg = h('select', {'aria-label':'Affectation des prospects importés'}, h('option', {value:'auto'}, 'Équitablement entre les commerciaux cochés'), h('option', {value:'categorie'}, 'Par catégorie (groupe de la catégorie, parmi les cochés)'), h('option', {value:'none'}, 'Ne pas affecter : importer en « Nouveau », non assignés'));
@@ -4139,6 +4180,7 @@ function admin() {
     } catch (e) { invOut.textContent = e.message; }
   };
   show(h('h2', {}, 'Administration'),
+    me.can.report_settings ? gsheetImportCard() : '',
     me.role==='admin' ? productsSettingsCard() : '',
     me.role==='admin' ? chatbotSettingsCard() : '',
     h('div', {class:'card'}, h('h3', {}, 'Groupes de commerciaux'),
