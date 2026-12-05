@@ -23,14 +23,55 @@ class GoogleSheetImport {
 
 	public function __construct(private IConfig $config, private IDBConnection $db, private Store $store, private IGroupManager $groups, private IUserManager $users) {}
 
-	public function settings(): array {
-		$s = json_decode($this->config->getAppValue('callcrm', 'gsheet_import', ''), true);
+	public const PRIMARY = 'default';
+
+	private function sourceKey(string $key, string $source): string {
+		if ($source === self::PRIMARY) return $key;
+		if (!preg_match('/^[a-f0-9]{16}$/D', $source)) throw new \InvalidArgumentException('Source Google Sheets inconnue.');
+		return $key . '_' . $source;
+	}
+
+	public function sources(): array {
+		$sources = [['id'=>self::PRIMARY] + $this->sourceSummary(self::PRIMARY)];
+		foreach ($this->config->getAppKeys('callcrm') as $key) {
+			if (preg_match('/^gsheet_import_([a-f0-9]{16})$/D', $key, $match)) {
+				$sources[] = ['id'=>$match[1]] + $this->sourceSummary($match[1]);
+			}
+		}
+		return $sources;
+	}
+
+	private function sourceSummary(string $source): array {
+		$s = $this->settings($source);
+		return ['label'=>$s['label'], 'enabled'=>(bool)$s['enabled'], 'interval_minutes'=>$this->intervalMinutes($source)];
+	}
+
+	public function settings(string $source = self::PRIMARY): array {
+		$stored = $this->config->getAppValue('callcrm', $this->sourceKey('gsheet_import', $source), '');
+		$s = json_decode($stored, true);
+		if ($source !== self::PRIMARY && !is_array($s)) throw new \InvalidArgumentException('Source Google Sheets inconnue.');
 		return array_replace(self::DEFAULTS, is_array($s) ? $s : []);
 	}
 
-	public function intervalMinutes(): int {
-		$stored = $this->config->getAppValue('callcrm', self::INTERVAL_KEY, (string)self::DEFAULT_INTERVAL);
+	public function intervalMinutes(string $source = self::PRIMARY): int {
+		$stored = $this->config->getAppValue('callcrm', $this->sourceKey(self::INTERVAL_KEY, $source), (string)self::DEFAULT_INTERVAL);
 		return self::parseInterval($stored) ?? self::DEFAULT_INTERVAL;
+	}
+
+	public function saveSource(string $source, array $settings, ?int $interval): void {
+		if ($interval !== null) {
+			$this->config->setAppValue('callcrm', $this->sourceKey(self::INTERVAL_KEY, $source), (string)$interval);
+		}
+		$this->save($settings, $source);
+	}
+
+	/** Serialize all sources because they share the same prospect deduplication. */
+	public function synchronized(callable $action): mixed {
+		$locking = \OCP\Server::get(\OCP\Lock\ILockingProvider::class);
+		$key = 'callcrm/gsheet-import';
+		$locking->acquireLock($key, \OCP\Lock\ILockingProvider::LOCK_EXCLUSIVE);
+		try { return $action(); }
+		finally { $locking->releaseLock($key, \OCP\Lock\ILockingProvider::LOCK_EXCLUSIVE); }
 	}
 
 	public static function parseInterval(mixed $value): ?int {
@@ -41,25 +82,25 @@ class GoogleSheetImport {
 		return $minutes === false ? null : $minutes;
 	}
 
-	private function save(array $s): void { $this->config->setAppValue('callcrm', 'gsheet_import', json_encode($s, JSON_UNESCAPED_UNICODE)); }
+	private function save(array $s, string $source): void { $this->config->setAppValue('callcrm', $this->sourceKey('gsheet_import', $source), json_encode($s, JSON_UNESCAPED_UNICODE)); }
 
-	public function history(): array {
-		$rows=json_decode($this->config->getAppValue('callcrm','gsheet_history',''),true);
+	public function history(string $source = self::PRIMARY): array {
+		$rows=json_decode($this->config->getAppValue('callcrm',$this->sourceKey('gsheet_history', $source),''),true);
 		return is_array($rows)?$rows:[];
 	}
 
-	public function lastSuccess(): ?array {
-		$entry=json_decode($this->config->getAppValue('callcrm','gsheet_last_success',''),true);
+	public function lastSuccess(string $source = self::PRIMARY): ?array {
+		$entry=json_decode($this->config->getAppValue('callcrm',$this->sourceKey('gsheet_last_success', $source),''),true);
 		return is_array($entry)?$entry:null;
 	}
 
-	private function logRun(array $entry): void {
+	private function logRun(array $entry, string $source): void {
 		$entry+=['at'=>time()];
 		if ($entry['success']) {
-			$this->config->setAppValue('callcrm','gsheet_last_success',json_encode($entry,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+			$this->config->setAppValue('callcrm',$this->sourceKey('gsheet_last_success', $source),json_encode($entry,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
 		}
-		$history=array_slice(array_merge([$entry],$this->history()),0,20);
-		$this->config->setAppValue('callcrm','gsheet_history',json_encode($history,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+		$history=array_slice(array_merge([$entry],$this->history($source)),0,20);
+		$this->config->setAppValue('callcrm',$this->sourceKey('gsheet_history', $source),json_encode($history,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
 	}
 
 	private static function b64(string $s): string { return rtrim(strtr(base64_encode($s), '+/', '-_'), '='); }
@@ -123,8 +164,8 @@ class GoogleSheetImport {
 	}
 
 	/** Une passe : renvoie [importées, doublons, ignorées]. Le curseur avance jusqu'à la dernière réponse traitée. */
-	public function run(): array {
-		$s = $this->settings();
+	public function run(string $source = self::PRIMARY): array {
+		$s = $this->settings($source);
 		if (!$s['enabled']) return [0, 0, 0];
 		$data = self::http('https://sheets.googleapis.com/v4/spreadsheets/' . rawurlencode($s['sheet']) . '/values/' . rawurlencode($s['range']),
 			[CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->token()]]);
@@ -161,14 +202,14 @@ class GoogleSheetImport {
 		}
 		$s['since'] = $last; $s['last_run'] = date('c'); $s['last_error'] = '';
 		$s['last_result'] = "$n importée(s), $dup doublon(s), $bad numéro(s) invalide(s)";
-		$this->save($s);
-		$this->logRun(['success'=>true,'imported'=>$n,'duplicates'=>$dup,'invalid'=>$bad,'issues'=>$issues]);
+		$this->save($s, $source);
+		$this->logRun(['success'=>true,'imported'=>$n,'duplicates'=>$dup,'invalid'=>$bad,'issues'=>$issues], $source);
 		if ($n || $dup || $bad) $this->store->audit(null, 'import', null, $s['label'] . ' : ' . $s['last_result']);
 		return [$n, $dup, $bad];
 	}
 
-	public function fail(string $message): void {
-		$s = $this->settings(); $s['last_run'] = date('c'); $s['last_error'] = mb_substr($message, 0, 300); $this->save($s);
-		$this->logRun(['success'=>false]);
+	public function fail(string $message, string $source = self::PRIMARY): void {
+		$s = $this->settings($source); $s['last_run'] = date('c'); $s['last_error'] = mb_substr($message, 0, 300); $this->save($s, $source);
+		$this->logRun(['success'=>false], $source);
 	}
 }

@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.28** permet de configurer plusieurs sources Google Sheets avec le même compte de service. La source existante conserve sa configuration, son curseur et son historique. Déployer Call CRM seul avec `crm-deploy`. Aucune migration. Dans Administration → Import Google Sheets → Source → Ajouter une source, renseigner le lien Sheets, l’onglet ou la plage, la date de départ et l’intervalle. Partager chaque feuille avec le compte de service en lecture et conserver la structure des colonnes du formulaire existant. Vérifier chaque résultat dans Suivi Google Sheets.
+
 **Call CRM 0.61.27** permet de régler la fréquence de l’import Google Sheets entre 5 et 1 440 minutes. L’intervalle par défaut reste de 15 minutes. Le passage effectif dépend du cron Nextcloud. Déployer Call CRM seul avec `crm-deploy`. Aucune migration.
 
 **Call CRM 0.61.26** autorise le classement des tentatives sortantes sans réponse ou occupées confirmées par le journal Yeastar. Déployer Call CRM seul avec `crm-deploy`. Aucune migration.

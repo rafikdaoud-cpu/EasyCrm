@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+## Import Google Sheets multisource — Call CRM 0.61.28
+
+La source principale conserve les clés Nextcloud d’origine. Les nouvelles sources ont des clés par identifiant pour leurs réglages, leur curseur et leur historique. Le job vérifie toutes les cinq minutes les échéances individuelles, selon le cron Nextcloud. Les imports manuels, automatiques et les enregistrements des réglages partagent un verrou. Les sources sont traitées l’une après l’autre, avec un contrôle des numéros existants commun. L’administration permet de désactiver chaque source et le suivi filtre les résultats par source.
+
 ## Fréquence de l’import Google Sheets — Call CRM 0.61.27
 
 Le super administrateur règle l’intervalle dans Administration → Import Google Sheets. Le job Nextcloud lit la fréquence enregistrée à son instanciation. Le réglage est stocké séparément du curseur pour qu’un changement de fréquence ne relance pas l’import des anciennes réponses. L’import manuel conserve son fonctionnement.

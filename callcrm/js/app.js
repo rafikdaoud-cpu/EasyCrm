@@ -331,20 +331,25 @@ function priorityTable(headers,rows) {
 }
 
 function gsheetMonitorPage() {
+ let source='default', sequence=0;
  const status=h('p',{role:'status',class:'muted'}), content=h('div');
  show(h('h2',{},'Suivi de l’import Google Sheets'),status,content);
  const load=async()=>{
+  const request=++sequence;
   try{
-   const data=await api('/gsheet/monitor');
+   const data=await api('/gsheet/monitor?'+new URLSearchParams({source}));
+   if(request!==sequence)return;
+   const picker=h('select',{'aria-label':'Source Google Sheets',onchange:event=>{source=event.target.value;load();}},
+     data.sources.map(item=>h('option',{value:item.id,selected:item.id===source},item.label)));
    const latest=data.history[0], success=data.last_success;
    const run=h('button',{type:'button',class:'primary',disabled:!data.enabled,onclick:async()=>{
     run.disabled=true;
-    try{await api('/gsheet/run',{method:'POST',body:{}});status.textContent='Import terminé.';}
+    try{await api('/gsheet/run',{method:'POST',body:{source:data.source}});status.textContent='Import terminé.';}
     catch(error){status.textContent=error.message;}
     await load();
    }},'Lancer un import');
-   content.replaceChildren(h('section',{class:'card'},h('div',{class:'bar'},h('h3',{},'Synchronisation'),data.can_run?run:''),
-     h('p',{},data.enabled?'Import automatique toutes les 15 minutes.':'Import automatique désactivé.'),
+   content.replaceChildren(h('section',{class:'card'},h('div',{class:'bar'},h('h3',{},'Synchronisation'),picker,data.can_run?run:''),
+     h('p',{},data.enabled?'Intervalle automatique · '+data.interval_minutes+' min':'Import automatique désactivé.'),
      h('p',{},'Dernière réussite : '+(success?fmt(success.at):'aucune enregistrée')),
      latest&&!latest.success?h('p',{class:'err'},'Le dernier import a échoué.'): ''),
     success?priorityCards([['Lignes traitées',success.imported+success.duplicates+success.invalid],['Fiches créées',success.imported],
@@ -357,7 +362,7 @@ function gsheetMonitorPage() {
      priorityTable(['Heure','Résultat','Créées','Doublons','À corriger'],data.history.map(r=>[
        fmt(r.at),r.success?(r.invalid?'Terminé avec remarques':'Terminé'):'Échec',r.imported??'—',r.duplicates??'—',r.invalid??'—'])):
      h('p',{class:'muted'},'L’historique se remplira au prochain import.')));
-  }catch(error){status.textContent=error.message;}
+  }catch(error){if(request===sequence)status.textContent=error.message;}
  };
  load();
 }
@@ -4181,6 +4186,9 @@ function chatbotSettingsCard() {
 
 // Import automatique d'un formulaire Google Sheets (super administrateur) : clé JSON, feuille, date de départ, import à la demande.
 function gsheetImportCard() {
+  let source='default', sources=[], sequence=0, busy=false, savedEnabled=false;
+  const picker=h('select',{'aria-label':'Source Google Sheets',onchange:event=>load(event.target.value)});
+  const label=h('input',{maxlength:80,placeholder:'Ex. Formulaire motos'});
   const out = h('p', {role:'status', class:'muted'}), info = h('div', {class:'muted'});
   const sheet = h('input', {type:'url', size:60, 'aria-label':'Lien de la feuille Google', placeholder:'https://docs.google.com/spreadsheets/d/…'});
   const range = h('input', {size:30, 'aria-label':'Onglet', placeholder:"'Form Responses 1'!A:H"});
@@ -4189,43 +4197,97 @@ function gsheetImportCard() {
   const interval = h('input', {type:'number', min:5, max:1440, step:1, required:true, value:15});
   const assign = h('select', {'aria-label':'Attribution des fiches importées'}, h('option', {value:'none'}, 'Non attribuées (onglet Nouveau)'),
     h('option', {value:'team'}, 'Automatique : équipe du produit, commercial le moins chargé'));
+  const serviceEmail=h('strong'), detail=h('div');
   const keyFile = h('input', {type:'file', accept:'.json,application/json', 'aria-label':'Clé JSON du compte de service'});
+  const updatePicker = () => {
+    picker.replaceChildren(...sources.map(item=>h('option',{value:item.id},item.label)),
+      h('option',{value:'new'},'Ajouter une source…'));
+    picker.value=source;
+  };
   const fill = s => {
+    source=s.source;
+    sources=s.sources;
+    updatePicker();
+    label.value=s.label;
+    savedEnabled=!!s.enabled;
     sheet.value = s.sheet ? 'https://docs.google.com/spreadsheets/d/' + s.sheet + '/edit' : ''; range.value = s.range || ''; since.value = (s.since || '').slice(0, 10); enabled.checked = !!s.enabled; assign.value = s.assign || 'none';
     interval.value = s.interval_minutes ?? 15;
-    info.replaceChildren(
-      h('div', {}, 'Compte de service : ', s.service_email ? h('strong', {}, s.service_email) : 'aucune clé importée',
-        s.service_email ? ' — partagez la feuille avec cette adresse, en « Lecteur ».' : ''),
+    serviceEmail.textContent=s.service_email || 'aucune clé importée';
+    detail.replaceChildren(
       h('div', {}, 'Dernier passage : ', s.last_run ? new Date(s.last_run).toLocaleString('fr-FR') : 'jamais', s.last_result ? ' · ' + s.last_result : '',
         s.last_error ? h('strong', {style:'color:#b91c1c'}, ' · Erreur : ' + s.last_error) : ''),
       h('div', {}, 'Réponses déjà traitées jusqu’au : ', s.since ? s.since.replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1') : '—'));
   };
-  const call = async (path, body, done) => {
-    out.textContent = 'Patientez…';
-    try { const r = await api(path, {method:'POST', body}); fill(r); out.textContent = done(r); }
-    catch (e) { out.textContent = e.message; }
+  const updateControls=()=>{
+    picker.disabled=busy;
+    save.disabled=busy;
+    run.disabled=busy || source==='new' || !savedEnabled;
+    upload.disabled=busy;
   };
+  const call = async (path, body, done, refreshSource=true) => {
+    if(busy)return;
+    busy=true;
+    updateControls();
+    out.textContent = 'Patientez…';
+    try {
+      const result=await api(path,{method:'POST',body});
+      if(refreshSource)fill(result);
+      else serviceEmail.textContent=result.service_email || 'aucune clé importée';
+      out.textContent=done(result);
+    } catch(error) { out.textContent=error.message; }
+    finally { busy=false; updateControls(); }
+  };
+  async function load(id) {
+    const request=++sequence;
+    if(id==='new'){
+      source=id;
+      updatePicker();
+      sheet.value=range.value=since.value=label.value='';
+      interval.value=15;
+      enabled.checked=true;
+      assign.value='none';
+      detail.replaceChildren();
+      out.textContent='';
+      updateControls();
+      return;
+    }
+    busy=true;
+    updateControls();
+    try {
+      const result=await api('/gsheet?'+new URLSearchParams({source:id}));
+      if(request===sequence){fill(result);out.textContent='';}
+    } catch(error) {
+      if(request===sequence){updatePicker();out.textContent=error.message;}
+    } finally {
+      if(request===sequence){busy=false;updateControls();}
+    }
+  }
   const importKey = () => {
     const f = keyFile.files[0]; if (!f) { out.textContent = 'Choisissez le fichier .json de la clé.'; return; }
     if (f.size > 20000) { out.textContent = 'Fichier trop volumineux pour une clé JSON.'; return; }
     const reader = new FileReader();
-    reader.onload = () => call('/gsheet/key', {key:String(reader.result)}, r => 'Clé importée : ' + r.service_email + '. Partagez la feuille avec cette adresse.');
+    reader.onload = () => call('/gsheet/key', {key:String(reader.result)}, r => 'Clé importée : ' + r.service_email + '. Partagez les feuilles avec cette adresse.', false);
     reader.readAsText(f); keyFile.value = '';
   };
-  api('/gsheet').then(fill).catch(e => out.textContent = e.message);
-  return h('div', {class:'card'}, h('h3', {}, 'Import Google Sheets (formulaire)'),
-    h('p', {class:'muted'}, 'Les nouvelles réponses du formulaire donnent une fiche « Nouveau » par numéro (les numéros déjà présents sont ignorés), non attribuée sauf si l’attribution automatique est choisie.'),
+  const upload=h('button',{type:'button',onclick:importKey},'Importer la clé JSON');
+  const save=h('button',{type:'button',class:'primary',onclick:()=>{
+    if(!interval.reportValidity())return;
+    call('/gsheet',{source,label:label.value,sheet:sheet.value,range:range.value,since:since.value,enabled:enabled.checked,
+      assign:assign.value,interval_minutes:interval.value},()=> 'Source enregistrée.');
+  }},'Enregistrer');
+  const run=h('button',{type:'button',onclick:()=>call('/gsheet/run',{source},r=>
+    r.imported+' fiche(s) importée(s), '+r.duplicates+' déjà présente(s), '+r.invalid+' numéro(s) invalide(s).')},'Importer maintenant');
+  info.append(h('div',{},'Compte de service · ',serviceEmail), detail);
+  load(source);
+  return h('div',{class:'card'},h('h3',{},'Import Google Sheets'),
+    h('p',{class:'muted'},'Partagez chaque feuille avec le compte de service en tant que lecteur. Les numéros déjà présents dans le CRM sont ignorés.'),
     info,
-    h('div', {class:'bar'}, h('label', {}, '1. Clé JSON du compte de service : ', keyFile), h('button', {type:'button', onclick:importKey}, 'Importer la clé JSON')),
-    h('div', {class:'bar'}, h('label', {}, '2. Feuille : ', sheet), h('label', {}, ' Onglet : ', range)),
-    h('div', {class:'bar'}, h('label', {}, 'Attribution : ', assign)),
-    h('div', {class:'bar'}, h('label', {}, '3. Importer à partir du ', since), h('label', {}, enabled, ' Import automatique activé'),
-      h('label', {}, 'Fréquence (minutes) ', interval),
-      h('button', {type:'button', class:'primary', onclick:() => {
-        if (!interval.reportValidity()) return;
-        call('/gsheet', {sheet:sheet.value, range:range.value, since:since.value, enabled:enabled.checked, assign:assign.value, interval_minutes:interval.value}, () => 'Réglages enregistrés.');
-      }}, 'Enregistrer'),
-      h('button', {type:'button', onclick:() => call('/gsheet/run', {}, r => r.imported + ' fiche(s) importée(s), ' + r.duplicates + ' déjà présente(s), ' + r.invalid + ' numéro(s) invalide(s).')}, 'Importer maintenant')),
+    h('div',{class:'bar'},h('label',{},'Clé JSON du compte de service ',keyFile),upload),
+    h('div',{class:'bar'},h('label',{},'Source ',picker),h('label',{},'Nom ',label)),
+    h('div',{class:'bar'},h('label',{},'Feuille ',sheet),h('label',{},'Onglet ou plage ',range)),
+    h('div',{class:'bar'},h('label',{},'Attribution ',assign)),
+    h('div',{class:'bar'},h('label',{},'Importer à partir du ',since),h('label',{},'Fréquence (minutes) ',interval),
+      h('label',{},enabled,' Import automatique activé'),save,run),
     out);
 }
 
