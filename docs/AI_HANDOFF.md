@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+## Défilement du catalogue Produits — Call CRM 0.61.22
+
+Le tableau partagé par le menu Produits, la fiche client et l’administration affiche deux curseurs synchronisés quand il déborde. Les curseurs restent visibles sur les navigateurs mobiles qui masquent les barres de défilement natives. Le défilement tactile du tableau reste disponible. Les contrôles masquent leurs curseurs quand toutes les colonnes tiennent dans la largeur disponible.
+
 ## Portage EasyCrm 1.9.0
 
 Voir `nextcloud/APPELS_MANQUES.md` : interface 0.35, appels manqués (via le webhook PBX générique,

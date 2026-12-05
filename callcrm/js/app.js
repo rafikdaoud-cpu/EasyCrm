@@ -3743,6 +3743,23 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
   const search=h('input',{type:'search',placeholder:'Rechercher un modèle, une référence ou une marque…','aria-label':'Rechercher un produit'});
   const family=h('select',{'aria-label':'Famille de produit'},h('option',{value:''},'Toutes les familles'));
   const content=h('div',{class:'crm-table-wrap',role:'region','aria-label':'Résultats de la recherche de produits'}), status=h('p',{class:'muted',role:'status'});
+  const scrollBars=['en haut','en bas'].map(position=>h('input',{
+    class:'crm-products-scroll',type:'range',min:0,max:0,value:0,hidden:true,
+    'aria-label':'Défilement horizontal des produits '+position,
+    oninput:event=>{content.scrollLeft=Number(event.target.value);}
+  }));
+  const syncScrollBars=()=>{
+    const max=Math.max(0,content.scrollWidth-content.clientWidth);
+    for(const bar of scrollBars){
+      bar.hidden=max===0;
+      bar.max=max;
+      bar.value=Math.round(content.scrollLeft);
+    }
+  };
+  content.addEventListener('scroll',syncScrollBars,{passive:true});
+  new ResizeObserver(syncScrollBars).observe(content);
+  new MutationObserver(syncScrollBars).observe(content,{childList:true,subtree:true});
+  const tableArea=h('div',{class:'crm-products-table'},scrollBars[0],content,scrollBars[1]);
   const publicationMessage=h('p',{class:'muted',role:'status'});
   const pagination=h('div',{class:'bar'});
   const columns=[['reference','Référence'],['designation','Produit'],['brand','Marque'],['family','Famille'],['availability','Disponibilité'],['stock_location','Emplacement du stock'],
@@ -3875,7 +3892,7 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
   family.addEventListener('change',reset);
   const section=h('section',{class:'card'},h('div',{class:'bar'},search,family),
     h('p',{class:'muted'},manage?'Chaque case enregistre immédiatement la publication du produit.':'Mensualités indicatives en DA. Le montant peut varier selon le dossier.'),
-    status,bulkForm,manage?publicationMessage:'',content,pagination);
+    status,bulkForm,manage?publicationMessage:'',tableArea,pagination);
   section.addEventListener('crm-products-refresh',reset);
   if(!manage)load();
   return section;
