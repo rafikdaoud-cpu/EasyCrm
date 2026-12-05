@@ -4186,11 +4186,13 @@ function gsheetImportCard() {
   const range = h('input', {size:30, 'aria-label':'Onglet', placeholder:"'Form Responses 1'!A:H"});
   const since = h('input', {type:'date', 'aria-label':'Importer à partir du'});
   const enabled = h('input', {type:'checkbox'});
+  const interval = h('input', {type:'number', min:5, max:1440, step:1, required:true, value:15});
   const assign = h('select', {'aria-label':'Attribution des fiches importées'}, h('option', {value:'none'}, 'Non attribuées (onglet Nouveau)'),
     h('option', {value:'team'}, 'Automatique : équipe du produit, commercial le moins chargé'));
   const keyFile = h('input', {type:'file', accept:'.json,application/json', 'aria-label':'Clé JSON du compte de service'});
   const fill = s => {
     sheet.value = s.sheet ? 'https://docs.google.com/spreadsheets/d/' + s.sheet + '/edit' : ''; range.value = s.range || ''; since.value = (s.since || '').slice(0, 10); enabled.checked = !!s.enabled; assign.value = s.assign || 'none';
+    interval.value = s.interval_minutes ?? 15;
     info.replaceChildren(
       h('div', {}, 'Compte de service : ', s.service_email ? h('strong', {}, s.service_email) : 'aucune clé importée',
         s.service_email ? ' — partagez la feuille avec cette adresse, en « Lecteur ».' : ''),
@@ -4212,13 +4214,17 @@ function gsheetImportCard() {
   };
   api('/gsheet').then(fill).catch(e => out.textContent = e.message);
   return h('div', {class:'card'}, h('h3', {}, 'Import Google Sheets (formulaire)'),
-    h('p', {class:'muted'}, 'Les nouvelles réponses du formulaire sont importées toutes les 15 minutes : une fiche « Nouveau » par numéro (les numéros déjà présents sont ignorés), non attribuée sauf si l’attribution automatique est choisie.'),
+    h('p', {class:'muted'}, 'Les nouvelles réponses du formulaire donnent une fiche « Nouveau » par numéro (les numéros déjà présents sont ignorés), non attribuée sauf si l’attribution automatique est choisie.'),
     info,
     h('div', {class:'bar'}, h('label', {}, '1. Clé JSON du compte de service : ', keyFile), h('button', {type:'button', onclick:importKey}, 'Importer la clé JSON')),
     h('div', {class:'bar'}, h('label', {}, '2. Feuille : ', sheet), h('label', {}, ' Onglet : ', range)),
     h('div', {class:'bar'}, h('label', {}, 'Attribution : ', assign)),
     h('div', {class:'bar'}, h('label', {}, '3. Importer à partir du ', since), h('label', {}, enabled, ' Import automatique activé'),
-      h('button', {type:'button', class:'primary', onclick:() => call('/gsheet', {sheet:sheet.value, range:range.value, since:since.value, enabled:enabled.checked, assign:assign.value}, () => 'Réglages enregistrés.')}, 'Enregistrer'),
+      h('label', {}, 'Fréquence (minutes) ', interval),
+      h('button', {type:'button', class:'primary', onclick:() => {
+        if (!interval.reportValidity()) return;
+        call('/gsheet', {sheet:sheet.value, range:range.value, since:since.value, enabled:enabled.checked, assign:assign.value, interval_minutes:interval.value}, () => 'Réglages enregistrés.');
+      }}, 'Enregistrer'),
       h('button', {type:'button', onclick:() => call('/gsheet/run', {}, r => r.imported + ' fiche(s) importée(s), ' + r.duplicates + ' déjà présente(s), ' + r.invalid + ' numéro(s) invalide(s).')}, 'Importer maintenant')),
     out);
 }

@@ -13,6 +13,10 @@ use OCP\IUserManager;
  * Réglage `gsheet_import` (JSON) : sheet, range, since (« Y-m-d H:i:s »), enabled. Clé : fichier hors du dossier web, lisible par le seul service.
  */
 class GoogleSheetImport {
+	public const INTERVAL_KEY = 'gsheet_interval_minutes';
+	public const DEFAULT_INTERVAL = 15;
+	public const MIN_INTERVAL = 5;
+	public const MAX_INTERVAL = 1440;
 	public const KEY_FILE = '/home/csmtak11/.config/callcrm/google-service-account.json';
 	public const DEFAULTS = ['enabled' => true, 'sheet' => '1bQPiuP04qacOPz3Q8k77Ih2FutEghZwz9thJJX8wd24', 'range' => "'Form Responses 1'!A:H",
 		'since' => '2026-12-01 00:00:00', 'label' => 'Formulaire Google (Lien Septembre)', 'assign' => 'none'];  // assign : none (non attribué) | team
@@ -22,6 +26,19 @@ class GoogleSheetImport {
 	public function settings(): array {
 		$s = json_decode($this->config->getAppValue('callcrm', 'gsheet_import', ''), true);
 		return array_replace(self::DEFAULTS, is_array($s) ? $s : []);
+	}
+
+	public function intervalMinutes(): int {
+		$stored = $this->config->getAppValue('callcrm', self::INTERVAL_KEY, (string)self::DEFAULT_INTERVAL);
+		return self::parseInterval($stored) ?? self::DEFAULT_INTERVAL;
+	}
+
+	public static function parseInterval(mixed $value): ?int {
+		if (!is_int($value) && !is_string($value)) return null;
+		$minutes = filter_var($value, FILTER_VALIDATE_INT, [
+			'options' => ['min_range' => self::MIN_INTERVAL, 'max_range' => self::MAX_INTERVAL],
+		]);
+		return $minutes === false ? null : $minutes;
 	}
 
 	private function save(array $s): void { $this->config->setAppValue('callcrm', 'gsheet_import', json_encode($s, JSON_UNESCAPED_UNICODE)); }

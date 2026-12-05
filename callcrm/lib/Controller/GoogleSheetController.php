@@ -20,7 +20,7 @@ class GoogleSheetController extends Controller {
 		$s = $this->import->settings();
 		$k = json_decode((string)@file_get_contents(GoogleSheetImport::KEY_FILE), true);
 		return ['enabled' => (bool)$s['enabled'], 'sheet' => $s['sheet'], 'range' => $s['range'], 'since' => $s['since'], 'label' => $s['label'],
-			'assign' => $s['assign'] ?? 'none', 'service_email' => is_array($k) ? (string)($k['client_email'] ?? '') : '', 'last_run' => $s['last_run'] ?? '', 'last_result' => $s['last_result'] ?? '',
+			'interval_minutes' => $this->import->intervalMinutes(), 'assign' => $s['assign'] ?? 'none', 'service_email' => is_array($k) ? (string)($k['client_email'] ?? '') : '', 'last_run' => $s['last_run'] ?? '', 'last_result' => $s['last_result'] ?? '',
 			'last_error' => $s['last_error'] ?? ''];
 	}
 
@@ -40,7 +40,7 @@ class GoogleSheetController extends Controller {
 	#[NoAdminRequired]
 	public function save(): JSONResponse {
 		if (!$this->access->isSuperAdmin()) return $this->deny();
-		$s = $this->import->settings();
+		$previous = $s = $this->import->settings();
 		$sheet = trim((string)$this->request->getParam('sheet', ''));
 		if (preg_match('#/spreadsheets/d/([A-Za-z0-9_-]{20,})#', $sheet, $m)) $sheet = $m[1];
 		if (!preg_match('/^[A-Za-z0-9_-]{20,100}$/', $sheet)) return new JSONResponse(['error' => 'Lien ou identifiant de feuille Google invalide.'], 400);
@@ -52,11 +52,23 @@ class GoogleSheetController extends Controller {
 		$restart = substr((string)$s['since'], 0, 10) !== $since || $sheet !== $s['sheet'];
 		$assign = (string)$this->request->getParam('assign', 'none');
 		if (!in_array($assign, ['none', 'team'], true)) return new JSONResponse(['error' => 'Mode d’attribution invalide.'], 400);
+		$requestedInterval = $this->request->getParam('interval_minutes');
+		$interval = GoogleSheetImport::parseInterval($requestedInterval);
+		if ($requestedInterval !== null && $interval === null) {
+			return new JSONResponse(['error' => 'La fréquence doit être un nombre entier de minutes, entre 5 et 1 440.'], 400);
+		}
 		$s = array_replace($s, ['sheet' => $sheet, 'range' => $range, 'enabled' => (bool)$this->request->getParam('enabled', true), 'assign' => $assign,
 			'label' => mb_substr(trim((string)$this->request->getParam('label', $s['label'])) ?: $s['label'], 0, 80)]);
 		if ($restart) $s['since'] = $since . ' 00:00:00';  // nouvelle date ou nouvelle feuille : relecture depuis ce jour (les numéros déjà présents sont ignorés)
-		\OCP\Server::get(\OCP\IConfig::class)->setAppValue('callcrm', 'gsheet_import', json_encode($s, JSON_UNESCAPED_UNICODE));
-		$this->store->audit($this->access->uid(), 'settings', null, 'Import Google Sheets : feuille ' . $sheet . ', à partir du ' . substr((string)$s['since'], 0, 10) . ($s['enabled'] ? '' : ', désactivé'));
+		$config = \OCP\Server::get(\OCP\IConfig::class);
+		if ($interval !== null) {
+			$config->setAppValue('callcrm', GoogleSheetImport::INTERVAL_KEY, (string)$interval);
+		}
+		// Modifier seulement la fréquence ne doit pas réécrire le curseur d’un import en cours.
+		if ($s !== $previous) {
+			$config->setAppValue('callcrm', 'gsheet_import', json_encode($s, JSON_UNESCAPED_UNICODE));
+		}
+		$this->store->audit($this->access->uid(), 'settings', null, 'Import Google Sheets : feuille ' . $sheet . ', à partir du ' . substr((string)$s['since'], 0, 10) . ', intervalle ' . $this->import->intervalMinutes() . ' min' . ($s['enabled'] ? '' : ', désactivé'));
 		return new JSONResponse($this->state());
 	}
 

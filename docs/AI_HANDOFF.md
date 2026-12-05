@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+## Fréquence de l’import Google Sheets — Call CRM 0.61.27
+
+Le super administrateur règle l’intervalle dans Administration → Import Google Sheets. Le job Nextcloud lit la fréquence enregistrée à son instanciation. Le réglage est stocké séparément du curseur pour qu’un changement de fréquence ne relance pas l’import des anciennes réponses. L’import manuel conserve son fonctionnement.
+
 ## Classement des appels sortants — Call CRM 0.61.26
 
 Si les événements temps réel sont insuffisants, le CDR sortant Yeastar peut confirmer la tentative par conseiller, fiche ou numéro et heure de début. Les CDR sans audio sont pris en compte. Un classement refusé faute de preuve libère le verrou de dédoublonnage pour permettre une nouvelle tentative dès réception du CDR.
