@@ -3766,7 +3766,12 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
     ...(manage ? [['purchase_ht','Achat HT (DA)'],['sale_ttc','Vente TTC (DA)']] : []),
     ...(manage ? BANK_LOAN_TERMS.map(term=>[term,term+' mois']) : [['avg60','Moyenne 60 mois']])];
   const money=new Intl.NumberFormat('fr-DZ',{maximumFractionDigits:2});
-  let offset=0,sequence=0,timer;
+  let offset=0,sequence=0,timer,sort='designation',dir='asc';
+  const sortBy=key=>{
+    dir=sort===key && dir==='asc'?'desc':'asc';
+    sort=key;
+    reset();
+  };
   const selectedIds = new Set();
   const count = h('span', {class:'muted'}, '0 produit sélectionné');
   const marginInput = label=>h('input',{type:'number',inputmode:'decimal',min:0,step:'0.01',placeholder:label,'aria-label':label});
@@ -3833,7 +3838,7 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
     }
     status.textContent='Chargement…';pagination.replaceChildren();
     try{
-      const data=await api('/wa/products?'+new URLSearchParams({q:search.value,family:family.value,offset,manage:manage?'1':'0'}));
+      const data=await api('/wa/products?'+new URLSearchParams({q:search.value,family:family.value,offset,sort,dir,manage:manage?'1':'0'}));
       if(request!==sequence)return;
       const selected=family.value;
       family.replaceChildren(h('option',{value:''},'Toutes les familles'),...data.families.map(name=>h('option',{value:name},name)));
@@ -3843,7 +3848,7 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
       if(data.rows.length)content.tabIndex=0;else content.removeAttribute('tabindex');
       const bankCols=manage?[]:(data.banks||[]);
       content.replaceChildren(data.rows.length?h('table',{class:'t'},
-        h('thead',{},h('tr',{},columns.map(([,label])=>h('th',{scope:'col'},label)),bankCols.map(b=>h('th',{scope:'col'},b.name.split(' – ')[0]+' · 60 mois')),manage?[h('th',{scope:'col'},'Publié'),h('th',{scope:'col'},'Tarification')]:h('th',{scope:'col'},'Actions'))),
+        h('thead',{},h('tr',{},columns.map(([key,label])=>sortableHeading(label,typeof key==='number'?'m'+key:key,sort,dir,sortBy)),bankCols.map(b=>sortableHeading(b.name.split(' – ')[0]+' · 60 mois','bank:'+b.id,sort,dir,sortBy)),manage?[sortableHeading('Publié','published',sort,dir,sortBy),h('th',{scope:'col'},'Tarification')]:h('th',{scope:'col'},'Actions'))),
         h('tbody',{},data.rows.map(row=>{
           const cells=columns.map(([key])=>{
             if(key==='availability')return h('td',{},productAvailabilityLabel(row));

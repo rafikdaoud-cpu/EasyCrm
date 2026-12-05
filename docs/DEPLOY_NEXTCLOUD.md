@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.23** ajoute le tri du catalogue par colonne sur tous les résultats filtrés. Déployer Call CRM seul avec `crm-deploy`. Aucune migration.
+
 **Call CRM 0.61.22** ajoute deux barres synchronisées au tableau Produits lorsque les colonnes dépassent la largeur disponible. Déployer Call CRM seul avec `crm-deploy`. Aucune migration ni mise à jour de wa-nextcloud.
 
 **Call CRM 0.58.58** remplace le délai de reprise par une relance 23 h après le dernier message du client sans réponse commerciale. Déployer Call CRM et wa-nextcloud ensemble, puis vérifier le cron Nextcloud. `occ upgrade` enregistre la tâche de fond.

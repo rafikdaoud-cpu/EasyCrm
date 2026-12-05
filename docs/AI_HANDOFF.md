@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+## Tri du catalogue Produits — Call CRM 0.61.23
+
+Les en-têtes du catalogue basculent entre tri croissant et décroissant. L’API trie avant pagination, respecte les droits du catalogue et place les valeurs absentes en fin de liste. Le tri des offres bancaires et de la moyenne utilise les mensualités calculées sur 60 mois.
+
 ## Défilement du catalogue Produits — Call CRM 0.61.22
 
 Le tableau partagé par le menu Produits, la fiche client et l’administration affiche deux curseurs synchronisés quand il déborde. Les curseurs restent visibles sur les navigateurs mobiles qui masquent les barres de défilement natives. Le défilement tactile du tableau reste disponible. Les contrôles masquent leurs curseurs quand toutes les colonnes tiennent dans la largeur disponible.

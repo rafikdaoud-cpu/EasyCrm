@@ -306,14 +306,47 @@ class WaController extends Controller {
 		}
 		$families = array_keys($families);
 		natcasesort($families);
-		usort($rows,static fn($a,$b)=>strnatcasecmp($a['designation'],$b['designation']) ?: strnatcasecmp($a['reference'],$b['reference']));
+		$banks = $manage ? [] : \OCA\CallCrm\Service\BankLoan::all();
+		$sort = (string)$this->request->getParam('sort','designation');
+		$direction = $this->request->getParam('dir') === 'desc' ? -1 : 1;
+		$textFields = ['reference','designation','brand','family','availability','stock_location'];
+		$numberFields = $manage ? ['purchase_ht','sale_ttc','m12','m24','m36','m48','m60','published'] : ['avg60'];
+		$bankFields = array_combine(array_map(fn($b) => 'bank:' . $b['id'], $banks), $banks);
+		if (!in_array($sort, [...$textFields,...$numberFields], true) && !isset($bankFields[$sort])) {
+			$sort = 'designation';
+			$direction = 1;
+		}
+		$numeric = in_array($sort, $numberFields, true) || isset($bankFields[$sort]);
+		$monthly = static fn($item, $offers) => \OCA\CallCrm\Service\BankLoan::banks60(
+			(float)($prices[WaChatbot::productId($item)] ?? 0), $offers
+		);
+		$availabilityLabels = ['in_stock'=>'Disponible','out_of_stock'=>'Indisponible','supplier'=>'Chez le fournisseur'];
+		foreach ($rows as &$item) {
+			$item['_sort'] = match (true) {
+				$sort === 'avg60' => (static function(array $payments): ?float {
+					$payments = array_filter($payments, static fn($value) => $value !== null);
+					return $payments ? round(array_sum($payments) / count($payments), 2) : null;
+				})($monthly($item, $banks)),
+				isset($bankFields[$sort]) => $monthly($item, [$bankFields[$sort]])[$bankFields[$sort]['id']],
+				$sort === 'availability' => $availabilityLabels[$item['availability']] ?? 'À confirmer',
+				$sort === 'published' => (int)$item['published'],
+				default => $item[$sort] !== '' ? $item[$sort] : null,
+			};
+		}
+		unset($item);
+		usort($rows, static function($a,$b) use ($numeric,$direction) {
+			$left = $a['_sort'];
+			$right = $b['_sort'];
+			$missing = ($left === null) <=> ($right === null);
+			$order = $missing ?: ($left === null ? 0 : $direction * ($numeric
+				? ((float)$left <=> (float)$right) : strnatcasecmp($left,$right)));
+			return $order ?: strnatcasecmp($a['designation'],$b['designation']) ?: strnatcasecmp($a['reference'],$b['reference']);
+		});
 		$offset = max(0,(int)$this->request->getParam('offset',0));
 		$page = array_slice($rows,$offset,50);
-		$banks = $manage ? [] : \OCA\CallCrm\Service\BankLoan::all();
-		// Mensualité totale sur 60 mois pour chaque banque du simulateur (prix TTC, sans apport).
 		foreach ($page as &$item) {
-			// Mensualité par banque sur le montant financé : prix moins l'apport minimal de la banque.
-			if ($banks) { $item['banks60'] = \OCA\CallCrm\Service\BankLoan::banks60((float)($prices[WaChatbot::productId($item)] ?? 0), $banks); }
+			unset($item['_sort']);
+			if ($banks) { $item['banks60'] = $monthly($item, $banks); }
 		}
 		unset($item);
 		return new JSONResponse(['rows'=>$page,'total'=>count($rows),'families'=>array_values($families),'banks'=>array_map(fn($b)=>['id'=>$b['id'],'name'=>$b['name']],$banks)]);
