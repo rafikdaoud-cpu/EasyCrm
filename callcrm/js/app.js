@@ -3757,8 +3757,15 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
     }
   };
   content.addEventListener('scroll',syncScrollBars,{passive:true});
-  new ResizeObserver(syncScrollBars).observe(content);
-  new MutationObserver(syncScrollBars).observe(content,{childList:true,subtree:true});
+  const scrollSize=new ResizeObserver(syncScrollBars);
+  scrollSize.observe(content);
+  new MutationObserver(records=>{
+    for(const record of records){
+      for(const node of record.removedNodes) if(node.nodeName==='TABLE')scrollSize.unobserve(node);
+      for(const node of record.addedNodes) if(node.nodeName==='TABLE')scrollSize.observe(node);
+    }
+    syncScrollBars();
+  }).observe(content,{childList:true});
   const tableArea=h('div',{class:'crm-products-table'},scrollBars[0],content,scrollBars[1]);
   const publicationMessage=h('p',{class:'muted',role:'status'});
   const pagination=h('div',{class:'bar'});

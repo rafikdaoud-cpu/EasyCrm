@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+## Affichage mobile du catalogue — Call CRM 0.61.24
+
+Le tableau Produits conserve sa largeur naturelle. Son conteneur porte le défilement horizontal et fournit la largeur réelle aux deux barres. La mesure est actualisée si le tableau ou le conteneur change de taille.
+
 ## Tri du catalogue Produits — Call CRM 0.61.23
 
 Les en-têtes du catalogue basculent entre tri croissant et décroissant. L’API trie avant pagination, respecte les droits du catalogue et place les valeurs absentes en fin de liste. Le tri des offres bancaires et de la moyenne utilise les mensualités calculées sur 60 mois.
