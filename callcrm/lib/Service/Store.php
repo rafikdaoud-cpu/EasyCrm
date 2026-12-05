@@ -344,55 +344,6 @@ class Store {
 	}
 	private const OUTBOUND_EVIDENCE = ['REQUESTED','ALERT','RING','ANSWER','ANSWERED','BYE'];
 
-	/** Appel réel de ce commercial avec ce client entre deux instants (standard Yeastar) : sortant passé (même sans réponse) ou entrant décroché. */
-	public function callEvidence(string $uid, int $prospect, string $phone, int $after, int $until): bool {
-		$q = $this->db->getQueryBuilder();
-		$events = $q->select('prospect_id','phone','direction','state')->from('callcrm_pbx_events')
-			->where($q->expr()->eq('user_id',$q->createNamedParameter($uid)))
-			->andWhere($q->expr()->gt('created_at',$q->createNamedParameter($after,IQueryBuilder::PARAM_INT)))
-			->andWhere($q->expr()->lt('created_at',$q->createNamedParameter($until+1,IQueryBuilder::PARAM_INT)))
-			->setMaxResults(500)->executeQuery()->fetchAll();
-		$numbers = $phone==='' ? [] : YeastarEvents::phoneVariants($phone);
-		foreach ($events as $e) {
-			if (!($e['prospect_id'] ? (int)$e['prospect_id']===$prospect : in_array($e['phone'],$numbers,true))) continue;
-			if ($e['direction']==='outbound' && in_array($e['state'],self::OUTBOUND_EVIDENCE,true)) return true;
-			if ($e['direction']==='inbound' && in_array($e['state'],['ANSWER','ANSWERED'],true)) return true;
-		}
-		return $this->outboundCdrEvidence($uid, $prospect, $numbers, $after, $until);
-	}
-
-	/** Un CDR sans audio peut confirmer une tentative sortante passée depuis le poste du conseiller. */
-	private function outboundCdrEvidence(string $uid, int $prospect, array $numbers, int $after, int $until): bool {
-		$tz = new \DateTimeZone(Prefs::all()['tz']);
-		$from = (new \DateTimeImmutable('@' . $after))->setTimezone($tz)->format('Y-m-d H:i:s');
-		$to = (new \DateTimeImmutable('@' . $until))->setTimezone($tz)->format('Y-m-d H:i:s');
-		$q = $this->db->getQueryBuilder();
-		$q->select('prospect_id','phone','call_status')->from('callcrm_pbx_recordings')
-			->where($q->expr()->eq('user_id', $q->createNamedParameter($uid)))
-			->andWhere($q->expr()->eq('direction', $q->createNamedParameter('outbound')))
-			->andWhere($q->expr()->gt('started_at', $q->createNamedParameter($from)))
-			->andWhere($q->expr()->lte('started_at', $q->createNamedParameter($to)));
-		foreach ($q->executeQuery()->fetchAll() as $row) {
-			$sameClient = $row['prospect_id'] ? (int)$row['prospect_id'] === $prospect : in_array($row['phone'], $numbers, true);
-			if ($sameClient && in_array(strtoupper(trim($row['call_status'])), ['ANSWERED','NO ANSWER','NO_ANSWER','NOANSWER','UNANSWERED','BUSY','USER BUSY','USER_BUSY'], true)) {
-				return true;
-			}
-		}
-		return false;
-	}
-	/** Correction d'un classement récent par son auteur (pas de nouvelle ligne : les statistiques comptent un seul traitement). */
-	public function correctCall(int $callId, array $v): void {
-		$q = $this->db->getQueryBuilder(); $q->update('callcrm_calls');
-		foreach ($v as $k => $x) $q->set($k, $q->createNamedParameter($x, $x === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_STR));
-		$q->where($q->expr()->eq('id', $q->createNamedParameter($callId, IQueryBuilder::PARAM_INT)))->executeStatement();
-	}
-	/** Dernier classement de la fiche (tous commerciaux). */
-	public function lastCall(int $prospect): ?array {
-		$q = $this->db->getQueryBuilder();
-		$r = $q->select('id','user_id','result','created_at')->from('callcrm_calls')->where($q->expr()->eq('prospect_id',$q->createNamedParameter($prospect,IQueryBuilder::PARAM_INT)))
-			->orderBy('created_at','DESC')->addOrderBy('id','DESC')->setMaxResults(1)->executeQuery()->fetch();
-		return $r ?: null;
-	}
 	public function verifiedCallDirection(string $uid, int $prospect, string $phone, string $callId, int $at): ?string {
 		if ($callId==='' || strlen($callId)>128) return null;
 		$q = $this->db->getQueryBuilder();

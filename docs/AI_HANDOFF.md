@@ -733,7 +733,7 @@ Le droit « Archiver et réactiver des fiches » apparaît dans Administration �
 
 ## Call CRM 0.60.9 · Classement réservé aux fiches réellement appelées
 
-`ApiController::call` : un classement exige un événement du standard (`Store::callEvidence`) pour ce commercial et ce client depuis le dernier classement de la fiche (fenêtre 12 h) : sortant (REQUESTED à BYE, même sans réponse) ou entrant décroché. Sans appel : seul `non_eligible`. Même commercial, moins de 5 min, sans nouvel appel : la ligne `callcrm_calls` est corrigée (`Store::correctCall`, journal `call_correct`), jamais doublée. Verrou APCu `callcrm-lock` (10 s) contre les envois simultanés ; `telephony#dial` : un appel par commercial et par numéro toutes les 45 s. Désactivation d'urgence (standard en panne) : `occ config:app:set callcrm require_call_for_result --value=0`.
+Depuis Call CRM 0.61.29, les conseillers disposant du droit de classement peuvent enregistrer un résultat sans événement Yeastar. Les rappels, notes et motifs requis restent validés. Le verrou de dédoublonnage reste actif pour les envois simultanés, et le sens est vérifié si une référence Yeastar est fournie.
 
 ## Call CRM 0.60.0 · Statistiques → Mes analyses
 
