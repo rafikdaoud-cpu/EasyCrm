@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+## Défilement horizontal des tableaux — Call CRM 0.61.25
+
+Les tableaux du CRM et la grille Dossiers clients utilisent deux barres synchronisées quand leur contenu dépasse la largeur disponible. L’observateur partagé couvre aussi les fenêtres et tableaux ajoutés après le chargement, et retire les barres quand un tableau est remplacé.
+
 ## Affichage mobile du catalogue — Call CRM 0.61.24
 
 Le tableau Produits conserve sa largeur naturelle. Son conteneur porte le défilement horizontal et fournit la largeur réelle aux deux barres. La mesure est actualisée si le tableau ou le conteneur change de taille.

@@ -1279,18 +1279,7 @@ async function list(k) {
   head0 = rowHead(!!canSelect, sortCol);
   const listCard = h('div', {class:'card crm-list'}, head0, box, pagerB);
   const gridTools = listGridColumns(listCard);
-  show(head, dossierTabs(), me.can.assign && K.all && !K.archived ? distButtons() : '', bar, moreFilters, selBar, gridTools, topScrollbar(listCard), listCard); load();
-}
-/** Barre de défilement horizontal en haut d'une liste large, synchronisée avec celle du bas (visible seulement si la liste déborde). */
-function topScrollbar(list) {
-  const inner = h('div', {style:'height:1px'}), bar = h('div', {class:'crm-hscroll', 'aria-hidden':'true'}, inner);
-  let lock = false;
-  const sync = (from, to) => () => { if (lock) return; lock = true; to.scrollLeft = from.scrollLeft; window.setTimeout(() => { lock = false; }, 16); };
-  bar.addEventListener('scroll', sync(bar, list)); list.addEventListener('scroll', sync(list, bar));
-  const size = () => { inner.style.width = list.scrollWidth + 'px'; bar.hidden = list.scrollWidth <= list.clientWidth + 1; };
-  if (window.ResizeObserver) { const ro = new ResizeObserver(size); ro.observe(list); new MutationObserver(size).observe(list, {childList:true, subtree:true}); }
-  window.setTimeout(size, 0);
-  return bar;
+  show(head, dossierTabs(), me.can.assign && K.all && !K.archived ? distButtons() : '', bar, moreFilters, selBar, gridTools, listCard); load();
 }
 /** Liste des dossiers (grille) : colonnes affichables / masquables et redimensionnables, réglages gardés dans le navigateur. */
 const LIST_COLS = [['cell-who', 'Client', 'minmax(200px,2.2fr)', true], ['cell-w', 'Wilaya', 'minmax(90px,1fr)'], ['cell-c', 'Produit', 'minmax(110px,1.2fr)'],
@@ -3742,31 +3731,7 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
 
   const search=h('input',{type:'search',placeholder:'Rechercher un modèle, une référence ou une marque…','aria-label':'Rechercher un produit'});
   const family=h('select',{'aria-label':'Famille de produit'},h('option',{value:''},'Toutes les familles'));
-  const content=h('div',{class:'crm-table-wrap',role:'region','aria-label':'Résultats de la recherche de produits'}), status=h('p',{class:'muted',role:'status'});
-  const scrollBars=['en haut','en bas'].map(position=>h('input',{
-    class:'crm-products-scroll',type:'range',min:0,max:0,value:0,hidden:true,
-    'aria-label':'Défilement horizontal des produits '+position,
-    oninput:event=>{content.scrollLeft=Number(event.target.value);}
-  }));
-  const syncScrollBars=()=>{
-    const max=Math.max(0,content.scrollWidth-content.clientWidth);
-    for(const bar of scrollBars){
-      bar.hidden=max===0;
-      bar.max=max;
-      bar.value=Math.round(content.scrollLeft);
-    }
-  };
-  content.addEventListener('scroll',syncScrollBars,{passive:true});
-  const scrollSize=new ResizeObserver(syncScrollBars);
-  scrollSize.observe(content);
-  new MutationObserver(records=>{
-    for(const record of records){
-      for(const node of record.removedNodes) if(node.nodeName==='TABLE')scrollSize.unobserve(node);
-      for(const node of record.addedNodes) if(node.nodeName==='TABLE')scrollSize.observe(node);
-    }
-    syncScrollBars();
-  }).observe(content,{childList:true});
-  const tableArea=h('div',{class:'crm-products-table'},scrollBars[0],content,scrollBars[1]);
+  const content=h('div',{class:'crm-table-wrap crm-products-table',role:'region','aria-label':'Résultats de la recherche de produits'}), status=h('p',{class:'muted',role:'status'});
   const publicationMessage=h('p',{class:'muted',role:'status'});
   const pagination=h('div',{class:'bar'});
   const columns=[['reference','Référence'],['designation','Produit'],['brand','Marque'],['family','Famille'],['availability','Disponibilité'],['stock_location','Emplacement du stock'],
@@ -3904,7 +3869,7 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
   family.addEventListener('change',reset);
   const section=h('section',{class:'card'},h('div',{class:'bar'},search,family),
     h('p',{class:'muted'},manage?'Chaque case enregistre immédiatement la publication du produit.':'Mensualités indicatives en DA. Le montant peut varier selon le dossier.'),
-    status,bulkForm,manage?publicationMessage:'',tableArea,pagination);
+    status,bulkForm,manage?publicationMessage:'',content,pagination);
   section.addEventListener('crm-products-refresh',reset);
   if(!manage)load();
   return section;
@@ -5135,19 +5100,78 @@ function enhanceTable(table) {
   });
   apply();
 }
-new MutationObserver(records => {
-  const forTables = (nodes, action) => {
-    for (const node of nodes) {
-      if (node.nodeType !== 1) continue;
-      if (node.tagName === 'TABLE') action(node);
-      else node.querySelectorAll('table').forEach(action);
+const horizontalScrollCleanup = new WeakMap();
+function attachHorizontalScroll(element) {
+  if (!root.contains(element) || horizontalScrollCleanup.has(element)) return;
+  const table = element.tagName === 'TABLE';
+  const parent = element.parentElement;
+  const needsWrapper = table && !(parent.children.length === 1 &&
+    parent.matches('.crm-table-wrap, .presence-table, .scroll, [style*="overflow"]'));
+  const viewport = needsWrapper ? h('div', {class:'crm-table-wrap'}) : table ? parent : element;
+  if (needsWrapper) {
+    element.before(viewport);
+    viewport.append(element);
+  }
+  viewport.classList.add('crm-horizontal-scroll');
+  const label = viewport.getAttribute('aria-label') || element.caption?.textContent || 'du tableau';
+  const bars = ['en haut','en bas'].map(position => h('input', {
+    class:'crm-scroll-range', type:'range', min:0, max:0, value:0, hidden:true,
+    'aria-label':'Défilement horizontal ' + position + ' · ' + label,
+    oninput:event => { viewport.scrollLeft = Number(event.target.value); }
+  }));
+  viewport.before(bars[0]);
+  viewport.after(bars[1]);
+  const sync = () => {
+    const max = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+    for (const bar of bars) {
+      bar.hidden = max === 0 || viewport.clientWidth === 0;
+      bar.max = max;
+      bar.value = Math.round(viewport.scrollLeft);
     }
   };
-  for (const record of records) {
-    forTables(record.removedNodes, table => { if (!root.contains(table)) tableCleanup.get(table)?.(); });
+  viewport.addEventListener('scroll', sync, {passive:true});
+  const resize = new ResizeObserver(sync);
+  resize.observe(viewport);
+  if (table) resize.observe(element);
+  const changes = new MutationObserver(sync);
+  changes.observe(element, {childList:true, subtree:true, attributes:true, attributeFilter:['style','hidden','class']});
+  sync();
+  horizontalScrollCleanup.set(element, () => {
+    resize.disconnect();
+    changes.disconnect();
+    viewport.removeEventListener('scroll', sync);
+    bars.forEach(bar => bar.remove());
+    viewport.classList.remove('crm-horizontal-scroll');
+    if (needsWrapper && !viewport.hasChildNodes()) viewport.remove();
+    horizontalScrollCleanup.delete(element);
+  });
+}
+
+const scrollableTables = 'table, .crm-list';
+function visitScrollableTables(nodes, action) {
+  for (const node of nodes) {
+    if (node.nodeType !== 1) continue;
+    if (node.matches(scrollableTables)) action(node);
+    node.querySelectorAll(scrollableTables).forEach(action);
   }
-  for (const record of records) forTables(record.addedNodes, table => { try { enhanceTable(table); } catch (e) {} });
+}
+function prepareScrollableTable(element) {
+  attachHorizontalScroll(element);
+  if (element.tagName === 'TABLE') {
+    try { enhanceTable(element); } catch (e) {}
+  }
+}
+new MutationObserver(records => {
+  for (const record of records) {
+    visitScrollableTables(record.removedNodes, element => {
+      if (root.contains(element)) return;
+      tableCleanup.get(element)?.();
+      horizontalScrollCleanup.get(element)?.();
+    });
+  }
+  for (const record of records) visitScrollableTables(record.addedNodes, prepareScrollableTable);
 }).observe(root, {childList:true, subtree:true});
+visitScrollableTables(root.children, prepareScrollableTable);
 
 
 /** Les fenêtres du CRM, y compris celles ajoutées dynamiquement, partagent le déplacement. */

@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.25** généralise les deux barres horizontales à tous les tableaux du CRM et à la liste des dossiers. Déployer Call CRM seul avec `crm-deploy`. Aucune migration.
+
 **Call CRM 0.61.24** corrige l’affichage des barres de défilement de Produits sur smartphone. Déployer Call CRM seul avec `crm-deploy`. Aucune migration.
 
 **Call CRM 0.61.23** ajoute le tri du catalogue par colonne sur tous les résultats filtrés. Déployer Call CRM seul avec `crm-deploy`. Aucune migration.

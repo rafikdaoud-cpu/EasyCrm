@@ -543,14 +543,14 @@ body[data-themes*="dark"] #callcrm.crm-workspace,body[data-theme-dark] #callcrm.
 #callcrm .crm-chip{min-height:30px!important;padding:3px 10px!important;border-radius:16px!important;font-size:12px!important;font-weight:500!important;background:var(--ui-soft)!important;border-color:transparent!important}
 #callcrm .crm-event-audio{display:flex;flex-direction:column;gap:2px;margin-top:6px}#callcrm .crm-event-audio audio{width:100%;max-width:380px;height:34px}
 #callcrm .crm-table-wrap{overflow-x:auto}
-#callcrm .crm-products-table{min-width:0;max-width:100%}
-#callcrm .crm-products-table .crm-table-wrap{width:100%;max-width:100%}
-/* Le conteneur porte le défilement, y compris quand le thème mobile transforme les autres tableaux en blocs. */
-#callcrm .crm-products-table table.t,
-#callcrm.crm-workspace .crm-page .crm-products-table table.t{display:table;width:max-content;min-width:100%;overflow:visible}
+#callcrm .crm-horizontal-scroll{min-width:0;max-width:100%;overflow-x:auto}
+#callcrm .crm-horizontal-scroll>table.t:not(.dashboard-table),
+#callcrm.crm-workspace .crm-page .crm-horizontal-scroll>table.t:not(.dashboard-table){display:table;overflow:visible}
+#callcrm .crm-horizontal-scroll.crm-products-table>table.t,
+#callcrm.crm-workspace .crm-page .crm-horizontal-scroll.crm-products-table>table.t{width:max-content;min-width:100%}
 #callcrm .crm-products-table table.t th{white-space:nowrap}
-#callcrm .crm-products-scroll{display:block;box-sizing:border-box;width:100%;height:28px;margin:4px 0;padding:0;direction:ltr;accent-color:var(--color-primary-element)}
-#callcrm .crm-products-scroll[hidden]{display:none}
+#callcrm .crm-scroll-range{display:block;box-sizing:border-box;width:100%;height:28px;margin:4px 0;padding:0;direction:ltr;accent-color:var(--color-primary-element)}
+#callcrm .crm-scroll-range[hidden]{display:none}
 #callcrm .crm-goals-table input{width:90px;min-height:34px!important}
 #callcrm .crm-goals-table td{vertical-align:middle}
 #callcrm .crm-goals-table .crm-progress{max-width:140px}
@@ -1148,4 +1148,3 @@ body[data-theme-dark] #callcrm .crm-page .card.crm-client-strip{background:#2b2d
 .crm-ana-card-sub{font-size:12px;margin:4px 0}
 .crm-ana-card-filters{margin:6px 0;font-size:13px}.crm-ana-card-filters select,.crm-ana-card-filters input{font-size:12px;min-height:0;padding:2px 6px}.crm-ana-card-filters .crm-ana-edit{border:0;background:none;min-height:0;padding:0;font-size:12px;text-align:left}.crm-ana-reset{font-size:12px;padding:2px 8px;min-height:0}
 .crm-ana-tipwrap{position:relative}.crm-ana-tip{position:absolute;z-index:5;pointer-events:none;background:var(--color-main-text,#111827);color:var(--color-main-background,#fff);font-size:12px;padding:4px 8px;border-radius:6px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.25)}.crm-ana-svg [data-tip]:hover{opacity:.82;cursor:pointer}.crm-ana-svg .crm-ana-hit:hover{opacity:1}
-#callcrm .crm-hscroll{overflow-x:auto;overflow-y:hidden;height:14px;margin:0 0 2px}
