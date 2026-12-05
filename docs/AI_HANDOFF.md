@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+## Classement des appels sortants — Call CRM 0.61.26
+
+Si les événements temps réel sont insuffisants, le CDR sortant Yeastar peut confirmer la tentative par conseiller, fiche ou numéro et heure de début. Les CDR sans audio sont pris en compte. Un classement refusé faute de preuve libère le verrou de dédoublonnage pour permettre une nouvelle tentative dès réception du CDR.
+
 ## Défilement horizontal des tableaux — Call CRM 0.61.25
 
 Les tableaux du CRM et la grille Dossiers clients utilisent deux barres synchronisées quand leur contenu dépasse la largeur disponible. L’observateur partagé couvre aussi les fenêtres et tableaux ajoutés après le chargement, et retire les barres quand un tableau est remplacé.

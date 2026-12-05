@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.26** autorise le classement des tentatives sortantes sans réponse ou occupées confirmées par le journal Yeastar. Déployer Call CRM seul avec `crm-deploy`. Aucune migration.
+
 **Call CRM 0.61.25** généralise les deux barres horizontales à tous les tableaux du CRM et à la liste des dossiers. Déployer Call CRM seul avec `crm-deploy`. Aucune migration.
 
 **Call CRM 0.61.24** corrige l’affichage des barres de défilement de Produits sur smartphone. Déployer Call CRM seul avec `crm-deploy`. Aucune migration.

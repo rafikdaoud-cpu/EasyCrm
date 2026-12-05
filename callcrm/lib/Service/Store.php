@@ -342,6 +342,8 @@ class Store {
 			$qb->andWhere($qb->expr()->orX(...$or));
 		}
 	}
+	private const OUTBOUND_EVIDENCE = ['REQUESTED','ALERT','RING','ANSWER','ANSWERED','BYE'];
+
 	/** Appel réel de ce commercial avec ce client entre deux instants (standard Yeastar) : sortant passé (même sans réponse) ou entrant décroché. */
 	public function callEvidence(string $uid, int $prospect, string $phone, int $after, int $until): bool {
 		$q = $this->db->getQueryBuilder();
@@ -353,8 +355,28 @@ class Store {
 		$numbers = $phone==='' ? [] : YeastarEvents::phoneVariants($phone);
 		foreach ($events as $e) {
 			if (!($e['prospect_id'] ? (int)$e['prospect_id']===$prospect : in_array($e['phone'],$numbers,true))) continue;
-			if ($e['direction']==='outbound' && in_array($e['state'],['REQUESTED','RING','ANSWER','ANSWERED','BYE'],true)) return true;
+			if ($e['direction']==='outbound' && in_array($e['state'],self::OUTBOUND_EVIDENCE,true)) return true;
 			if ($e['direction']==='inbound' && in_array($e['state'],['ANSWER','ANSWERED'],true)) return true;
+		}
+		return $this->outboundCdrEvidence($uid, $prospect, $numbers, $after, $until);
+	}
+
+	/** Un CDR sans audio peut confirmer une tentative sortante passée depuis le poste du conseiller. */
+	private function outboundCdrEvidence(string $uid, int $prospect, array $numbers, int $after, int $until): bool {
+		$tz = new \DateTimeZone(Prefs::all()['tz']);
+		$from = (new \DateTimeImmutable('@' . $after))->setTimezone($tz)->format('Y-m-d H:i:s');
+		$to = (new \DateTimeImmutable('@' . $until))->setTimezone($tz)->format('Y-m-d H:i:s');
+		$q = $this->db->getQueryBuilder();
+		$q->select('prospect_id','phone','call_status')->from('callcrm_pbx_recordings')
+			->where($q->expr()->eq('user_id', $q->createNamedParameter($uid)))
+			->andWhere($q->expr()->eq('direction', $q->createNamedParameter('outbound')))
+			->andWhere($q->expr()->gt('started_at', $q->createNamedParameter($from)))
+			->andWhere($q->expr()->lte('started_at', $q->createNamedParameter($to)));
+		foreach ($q->executeQuery()->fetchAll() as $row) {
+			$sameClient = $row['prospect_id'] ? (int)$row['prospect_id'] === $prospect : in_array($row['phone'], $numbers, true);
+			if ($sameClient && in_array(strtoupper(trim($row['call_status'])), ['ANSWERED','NO ANSWER','NO_ANSWER','NOANSWER','UNANSWERED','BUSY','USER BUSY','USER_BUSY'], true)) {
+				return true;
+			}
 		}
 		return false;
 	}
@@ -386,7 +408,7 @@ class Store {
 			$sameClient = $event['prospect_id'] ? (int)$event['prospect_id']===$prospect : in_array($event['phone'],$numbers,true);
 			if (!$sameClient) continue;
 			if ($event['direction']==='inbound' && in_array($event['state'],['ANSWER','ANSWERED'],true)) $directions['inbound']=true;
-			if ($event['direction']==='outbound' && in_array($event['state'],['REQUESTED','RING','ANSWER','ANSWERED','BYE'],true)) $directions['outbound']=true;
+			if ($event['direction']==='outbound' && in_array($event['state'],self::OUTBOUND_EVIDENCE,true)) $directions['outbound']=true;
 		}
 		return count($directions)===1 ? array_key_first($directions) : null;
 	}

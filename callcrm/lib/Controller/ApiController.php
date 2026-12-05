@@ -461,7 +461,8 @@ class ApiController extends Controller {
 		$uid = $this->a->uid();
 		// Clics répétés au même instant : un seul enregistrement (verrou partagé de 10 s par commercial et par fiche).
 		try { $lock = \OCP\Server::get(\OCP\ICacheFactory::class)->createDistributed('callcrm-lock'); } catch (\Throwable $e) { $lock = null; }
-		if ($lock && !$lock->add('result:' . $uid . ':' . $id, 1, 10)) { return new JSONResponse(['ok' => true, 'duplicate' => true]); }
+		$lockKey = 'result:' . $uid . ':' . $id;
+		if ($lock && !$lock->add($lockKey, 1, 10)) { return new JSONResponse(['ok' => true, 'duplicate' => true]); }
 		// Un appel = un classement : il faut un appel réel (sortant passé ou entrant décroché) depuis le dernier classement de la fiche.
 		// Sans appel : « Non éligible » seulement. Le même commercial peut corriger son classement dans les 5 minutes (la ligne est corrigée, pas doublée).
 		$last = $this->s->lastCall($id);
@@ -474,6 +475,7 @@ class ApiController extends Controller {
 			return new JSONResponse(['ok' => true, 'corrected' => true]);
 		}
 		if (!$called && $res !== 'non_eligible') {
+			$lock?->remove($lockKey);
 			return $this->err('Appelez d’abord le client (appel passé depuis le CRM ou appel reçu et décroché) : sans appel, seul « ' . (Statuses::get('non_eligible')['label'] ?? 'Non éligible') . ' » est possible.');
 		}
 		$call = ['prospect_id' => $id, 'user_id' => $uid, 'result' => $res, 'note' => $note, 'reason' => $reason !== '' ? $reason : null, 'callback_at' => $cb, 'created_at' => $now];
