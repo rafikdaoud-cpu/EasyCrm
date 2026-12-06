@@ -103,16 +103,18 @@ class Store {
 			->where($q->expr()->in('prospect_id', $q->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)))->groupBy('prospect_id');
 		$events = array_column($q->executeQuery()->fetchAll(), 'at', 'prospect_id');
 		$q = $this->db->getQueryBuilder();
-		$q->select('prospect_id', 'user_id', 'created_at', 'id')->from('callcrm_calls')
+		$q->select('prospect_id', 'user_id', 'reason', 'created_at', 'id')->from('callcrm_calls')
 			->where($q->expr()->in('prospect_id', $q->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)))->orderBy('created_at', 'ASC')->addOrderBy('id', 'ASC');
-		$handled = array_column($q->executeQuery()->fetchAll(), 'user_id', 'prospect_id'); // le dernier appel l'emporte
+		$latest = array_column($q->executeQuery()->fetchAll(), null, 'prospect_id'); // le dernier appel l'emporte
 		foreach ($rows as &$r) {
 			$id = (int)$r['id'];
 			$r['modified_at'] = max((int)$r['created_at'], (int)($r['last_call_at'] ?? 0), (int)($events[$id] ?? 0));
-			$r['handled_by'] = $handled[$id] ?? null;
+			$r['handled_by'] = $latest[$id]['user_id'] ?? null;
+			$r['response_reason'] = $latest[$id]['reason'] ?? null;
 		}
 		return $rows;
 	}
+	private const RESPONSE_REASON_SQL = "(SELECT NULLIF(c.reason, '') FROM *PREFIX*callcrm_calls c WHERE c.prospect_id = p.id ORDER BY c.created_at DESC, c.id DESC LIMIT 1)";
 	private const HANDLED_BY_SQL = "(SELECT c.user_id FROM *PREFIX*callcrm_calls c WHERE c.prospect_id = p.id ORDER BY c.created_at DESC, c.id DESC LIMIT 1)";
 	private const ASSIGNED_AT_SQL = "(SELECT MAX(e.created_at) FROM *PREFIX*callcrm_client_events e WHERE e.prospect_id = p.id AND e.kind = 'assign')";
 	public function prospectSortUserIds(?string $uid, array $filters): array {
@@ -148,6 +150,10 @@ class Store {
 			$qb->orderBy($qb->createFunction(self::ASSIGNED_AT_SQL), ($f['dir'] ?? '') === 'desc' ? 'DESC' : 'ASC')->addOrderBy('id', 'DESC');
 		} elseif (($f['sort'] ?? '') === 'assignepar') {
 			$qb->orderBy($qb->createFunction("(SELECT e.user_id FROM *PREFIX*callcrm_client_events e WHERE e.prospect_id = p.id AND e.kind = 'assign' ORDER BY e.created_at DESC, e.id DESC LIMIT 1)"), ($f['dir'] ?? '') === 'desc' ? 'DESC' : 'ASC')->addOrderBy('id', 'DESC');
+		} elseif (($f['sort'] ?? '') === 'motif') {
+			$qb->selectAlias($qb->createFunction(self::RESPONSE_REASON_SQL), 'sort_reason');
+			$qb->orderBy($qb->createFunction('CASE WHEN ' . self::RESPONSE_REASON_SQL . ' IS NULL THEN 1 ELSE 0 END'), 'ASC')
+				->addOrderBy('sort_reason', ($f['dir'] ?? '') === 'desc' ? 'DESC' : 'ASC')->addOrderBy('p.id', 'DESC');
 		} elseif (($f['sort'] ?? '') === 'modif') {
 			$qb->orderBy($qb->createFunction(self::MODIFIED_SQL), ($f['dir'] ?? '') === 'desc' ? 'DESC' : 'ASC')->addOrderBy('id', 'DESC');
 		} elseif (!empty($f['sort']) && isset($cols[$f['sort']])) {

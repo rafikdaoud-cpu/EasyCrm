@@ -1287,7 +1287,7 @@ async function list(k) {
 }
 /** Liste des dossiers (grille) : colonnes affichables / masquables et redimensionnables, réglages gardés dans le navigateur. */
 const LIST_COLS = [['cell-who', 'Client', 'minmax(200px,2.2fr)', true], ['cell-w', 'Wilaya', 'minmax(90px,1fr)'], ['cell-c', 'Produit', 'minmax(110px,1.2fr)'],
-  ['cell-s', 'État', '178px'], ['cell-cb', 'Rappel', 'minmax(120px,1.2fr)'], ['cell-d', 'Inscrit le', '110px'],
+  ['cell-s', 'État', '178px'], ['cell-reason', 'Motifs de réponse', 'minmax(150px,1fr)'], ['cell-cb', 'Rappel', 'minmax(120px,1.2fr)'], ['cell-d', 'Inscrit le', '110px'],
   ['cell-m', 'Modifié le', '130px'], ['cell-t', 'Traité par', 'minmax(110px,1fr)'], ['cell-owner', 'Assigné à', 'minmax(130px,1fr)'], ['cell-ab', 'Assigné par', 'minmax(110px,1fr)'], ['cell-at', 'Assigné le', '130px'], ['cell-src', 'Source', 'minmax(110px,1fr)'], ['cell-act', 'Actions', '84px', true]];
 function listGridColumns(card) {
   let st = tblStore.get('dossiers', {hidden: [], widths: {}});
@@ -1375,6 +1375,7 @@ function row(r, onSel) {
     h('div', {class:'cell cell-w'}, r.c5 || '—'),
     h('div', {class:'cell cell-c muted'}, r.c2 || '—'),
     h('div', {class:'cell cell-s side'}, badge(r.status)),
+    h('div', {class:'cell cell-reason',title:r.response_reason||''},r.response_reason||'—'),
     h('div', {class:'cell cell-cb' + (late ? ' late' : '')}, r.callback_at ? (late ? 'En retard · ' : '') + fmt(Number(r.callback_at)) : '—'),
     h('div', {class:'cell cell-d muted', title: Number(r.last_call_at) ? 'Traité le ' + fmt(Number(r.last_call_at)) : 'Jamais traité'}, fmtD(r.created_at)),
     h('div', {class:'cell cell-m muted'}, Number(r.modified_at) ? fmt(Number(r.modified_at)) : '—'),
@@ -1397,7 +1398,7 @@ function rowHead(withCk, onSort) {
       h('button', {type:'button', class:'sort-heading' + (on ? ' on' : ''), title:'Trier par ' + label.toLowerCase(), onclick: () => onSort(key)}, label + arrow));
   };
   return h('div', {class:'row crm-row-head'}, withCk ? h('div', {class:'cell-ck'}) : '', col('cell-who', 'Client', 'nom'),
-    col('cell cell-w', fieldLabel('c5', 'Wilaya'), 'wilaya'), col('cell cell-c', fieldLabel('c2', 'Produit'), 'categorie'), col('cell cell-s', 'État', 'statut'),
+    col('cell cell-w', fieldLabel('c5', 'Wilaya'), 'wilaya'), col('cell cell-c', fieldLabel('c2', 'Produit'), 'categorie'), col('cell cell-s', 'État', 'statut'), col('cell cell-reason', 'Motifs de réponse', 'motif'),
     col('cell cell-cb', 'Rappel', 'rappel'), col('cell cell-d', 'Inscrit le', 'date'),
     col('cell cell-m', 'Modifié le', 'modif'), col('cell cell-t', 'Traité par', 'traitepar'), col('cell cell-owner', 'Assigné à', 'titulaire'), col('cell cell-ab', 'Assigné par', 'assignepar'), col('cell cell-at', 'Assigné le', 'assigne'), col('cell cell-src', 'Source', 'source'), h('div', {class:'cell cell-act'}));
 }

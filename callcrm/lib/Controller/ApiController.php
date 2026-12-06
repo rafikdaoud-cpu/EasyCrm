@@ -314,7 +314,7 @@ class ApiController extends Controller {
 		if (count($rows)>20000) return $this->err('Plus de 20 000 dossiers correspondent. Affinez les filtres avant d’exporter.',413);
 		$phone = $this->a->can('export_phone') && !$this->a->can('mask');
 		$sheet = [array_merge(['Client'],$phone?['Téléphone']:[],['Wilaya','Produit demandé','Type d’emploi','Salaire',
-			'Statut','Source','Commercial','Traité par','Inscrit le','Dernier appel','Dernière modification','Rappel prévu'],
+			'Statut','Motifs de réponse','Source','Commercial','Traité par','Inscrit le','Dernier appel','Dernière modification','Rappel prévu'],
 			$filters['archived']?['Archivé le']:[],$phone?['Commentaire']:[])];
 		$labels = Statuses::labels();
 		$sources = ['formulaire'=>'Formulaire réseaux sociaux','appel'=>'Appel téléphonique','import'=>'Import Excel','manuel'=>'Saisie manuelle','whatsapp'=>'WhatsApp'];
@@ -326,7 +326,7 @@ class ApiController extends Controller {
 		foreach (array_chunk($rows,500) as $chunk) {
 			foreach ($this->s->withActivity($chunk) as $row) {
 				$sheet[] = array_merge([trim($row['lastname'].' '.$row['firstname'])],$phone?[$row['phone']]:[],
-					[$row['c5'],$row['c2'],$row['c3'],$row['c4'],$labels[$row['status']]??$row['status'],
+					[$row['c5'],$row['c2'],$row['c3'],$row['c4'],$labels[$row['status']]??$row['status'],$row['response_reason']??'',
 					 $sources[$row['source']]??$row['source'],$user($row['assigned_to']),$user($row['handled_by']),
 					 $date($row['created_at']),$date($row['last_call_at']),$date($row['modified_at']),$date($row['callback_at'])],
 					$filters['archived']?[$date($row['archived_at'])]:[],$phone?[$row['remarque']]:[]);

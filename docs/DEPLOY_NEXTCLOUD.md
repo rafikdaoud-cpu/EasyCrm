@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.34** ajoute « Motifs de réponse » aux Dossiers clients, avec tri et export Excel. Déployer Call CRM seul avec `crm-deploy`. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
+
 **Call CRM 0.61.33** étend le tri aux colonnes de données des tableaux, au journal d’activité, aux détails enrichis de l’historique d’appels et à « Traité par » dans Dossiers clients. Déployer Call CRM seul avec `crm-deploy`. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
 
 **Call CRM 0.61.32** ajoute le tri de la colonne « Assigné à » par nom de commercial, avec les fiches non assignées en fin de liste. Déployer Call CRM seul avec `crm-deploy`. Aucune migration. Modification réalisée par **Codex (OpenAI)**.

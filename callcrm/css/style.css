@@ -472,8 +472,8 @@ body[data-themes*="dark"] #callcrm.crm-workspace,body[data-theme-dark] #callcrm.
 /* Tableau des dossiers */
 #callcrm .crm-page .crm-list{padding:0!important;overflow-x:auto;overflow-y:hidden}
 @media(min-width:1101px){#callcrm .crm-list .row{min-width:var(--crm-min,0px)}}  /* largeur minimale des colonnes visibles : la liste défile au lieu de couper */
-#callcrm .crm-list .row{display:grid;grid-template-columns:minmax(200px,2.2fr) minmax(90px,1fr) minmax(110px,1.2fr) 178px minmax(120px,1.2fr) 110px 130px minmax(110px,1fr) minmax(130px,1fr) minmax(110px,1fr) 130px minmax(110px,1fr) 84px;gap:12px;align-items:center;margin:0;padding:11px 16px;border:0;border-bottom:1px solid var(--ui-line);border-radius:0;box-shadow:none!important;background:transparent}
-#callcrm .crm-list .row:has(.cell-ck){grid-template-columns:24px minmax(200px,2.2fr) minmax(90px,1fr) minmax(110px,1.2fr) 178px minmax(120px,1.2fr) 110px 130px minmax(110px,1fr) minmax(130px,1fr) minmax(110px,1fr) 130px minmax(110px,1fr) 84px}
+#callcrm .crm-list .row{display:grid;grid-template-columns:minmax(200px,2.2fr) minmax(90px,1fr) minmax(110px,1.2fr) 178px minmax(150px,1fr) minmax(120px,1.2fr) 110px 130px minmax(110px,1fr) minmax(130px,1fr) minmax(110px,1fr) 130px minmax(110px,1fr) 84px;gap:12px;align-items:center;margin:0;padding:11px 16px;border:0;border-bottom:1px solid var(--ui-line);border-radius:0;box-shadow:none!important;background:transparent}
+#callcrm .crm-list .row:has(.cell-ck){grid-template-columns:24px minmax(200px,2.2fr) minmax(90px,1fr) minmax(110px,1.2fr) 178px minmax(150px,1fr) minmax(120px,1.2fr) 110px 130px minmax(110px,1fr) minmax(130px,1fr) minmax(110px,1fr) 130px minmax(110px,1fr) 84px}
 #callcrm .crm-list .row:hover{background:var(--ui-hover)}
 #callcrm .crm-list .row.overdue{background:color-mix(in srgb,var(--bad) 4%,var(--ui-panel));border-left:0}
 #callcrm .crm-list .crm-row-head{cursor:default;font-size:12px;font-weight:600;color:var(--ui-muted);padding-block:10px;background:color-mix(in srgb,var(--ui-line) 25%,var(--ui-panel))}
@@ -492,7 +492,7 @@ body[data-themes*="dark"] #callcrm.crm-workspace,body[data-theme-dark] #callcrm.
 #callcrm .crm-list>.bar{margin:0!important;padding:10px 16px;border-top:0}
 #callcrm .crm-pager{display:inline-flex;align-items:center;gap:8px}#callcrm .crm-pager button{width:34px;min-width:34px;padding:0!important;font-size:18px!important}
 #callcrm .crm-list select{min-height:34px!important;padding:4px 8px}
-@media(max-width:1100px){#callcrm .crm-list .cell-c,#callcrm .crm-list .cell-d,#callcrm .crm-list .cell-m,#callcrm .crm-list .cell-t,#callcrm .crm-list .cell-ab,#callcrm .crm-list .cell-at,#callcrm .crm-list .cell-src{display:none}#callcrm .crm-list .row{grid-template-columns:minmax(180px,2fr) minmax(80px,1fr) 178px minmax(110px,1.2fr) minmax(130px,1fr) 80px}#callcrm .crm-list .row:has(.cell-ck){grid-template-columns:24px minmax(180px,2fr) minmax(80px,1fr) 178px minmax(110px,1.2fr) minmax(130px,1fr) 80px}}
+@media(max-width:1100px){#callcrm .crm-list .cell-c,#callcrm .crm-list .cell-d,#callcrm .crm-list .cell-m,#callcrm .crm-list .cell-t,#callcrm .crm-list .cell-ab,#callcrm .crm-list .cell-at,#callcrm .crm-list .cell-src{display:none}#callcrm .crm-list .row{grid-template-columns:minmax(180px,2fr) minmax(80px,1fr) 178px minmax(140px,1fr) minmax(110px,1.2fr) minmax(130px,1fr) 80px}#callcrm .crm-list .row:has(.cell-ck){grid-template-columns:24px minmax(180px,2fr) minmax(80px,1fr) 178px minmax(140px,1fr) minmax(110px,1.2fr) minmax(130px,1fr) 80px}}
 @media(max-width:760px){#callcrm .crm-list .crm-row-head{display:none}#callcrm .crm-list .row,#callcrm .crm-list .row:has(.cell-ck){grid-template-columns:auto 1fr auto;row-gap:4px}#callcrm .crm-list .cell-w,#callcrm .crm-list .cell-cb:not(.late){display:none}#callcrm .crm-sidebar .crm-nav-sec,#callcrm .crm-sidebar-user{display:none}#callcrm .crm-sidebar .nav{flex-direction:row!important;overflow-x:auto!important}#callcrm .crm-sidebar .nav button{width:auto}}
 /* États en pastilles douces */
 #callcrm.crm-workspace .badge{background:color-mix(in srgb,var(--bc,#888) 15%,var(--ui-panel))!important;color:color-mix(in srgb,var(--bc,#888) 78%,var(--color-main-text,#111))!important;border-radius:20px;padding:3px 10px;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -805,16 +805,17 @@ body.crm-glass-on #callcrm-chat .crm-chat-panel,body.crm-glass-on #callcrm-chat 
 #callcrm .crm-tbl-pager{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;margin:8px 0}
 #callcrm .crm-tbl-pager button{min-height:30px;padding:2px 10px}
 /* Liste des dossiers : colonnes choisies et largeurs (grille) */
-#callcrm .crm-list{--crm-cols:minmax(200px,2.2fr) minmax(90px,1fr) minmax(110px,1.2fr) 178px minmax(120px,1.2fr) 110px 130px minmax(110px,1fr) minmax(130px,1fr) minmax(110px,1fr) 130px minmax(110px,1fr) 84px}
+#callcrm .crm-list{--crm-cols:minmax(200px,2.2fr) minmax(90px,1fr) minmax(110px,1.2fr) 178px minmax(150px,1fr) minmax(120px,1.2fr) 110px 130px minmax(110px,1fr) minmax(130px,1fr) minmax(110px,1fr) 130px minmax(110px,1fr) 84px}
 @media(min-width:1101px){#callcrm .crm-list .row{grid-template-columns:var(--crm-cols)}#callcrm .crm-list .row:has(.cell-ck){grid-template-columns:24px var(--crm-cols)}}
 #callcrm .crm-list .crm-owner-label{display:none}
 @media(max-width:760px){#callcrm .crm-list .cell-owner{grid-column:1/-1;font-size:12px}#callcrm .crm-list .crm-owner-label{display:inline}}
 @media(max-width:760px){
- #callcrm .crm-list:not(.hide-cell-owner) .crm-row-head{display:grid}
- #callcrm .crm-list .crm-row-head>:not(.cell-owner){display:none}
+ #callcrm .crm-list:not(.hide-cell-owner) .crm-row-head,#callcrm .crm-list:not(.hide-cell-reason) .crm-row-head{display:grid}
+ #callcrm .crm-list .crm-row-head>:not(.cell-owner):not(.cell-reason){display:none}
+ #callcrm .crm-list .cell-reason{grid-column:1/-1;font-size:12px}
 }
 
-#callcrm .crm-list.hide-cell-w .cell-w,#callcrm .crm-list.hide-cell-c .cell-c,#callcrm .crm-list.hide-cell-s .cell-s,#callcrm .crm-list.hide-cell-cb .cell-cb,#callcrm .crm-list.hide-cell-d .cell-d,#callcrm .crm-list.hide-cell-m .cell-m,#callcrm .crm-list.hide-cell-owner .cell-owner,#callcrm .crm-list.hide-cell-ab .cell-ab,#callcrm .crm-list.hide-cell-at .cell-at,#callcrm .crm-list.hide-cell-t .cell-t,#callcrm .crm-list.hide-cell-src .cell-src{display:none!important}
+#callcrm .crm-list.hide-cell-w .cell-w,#callcrm .crm-list.hide-cell-c .cell-c,#callcrm .crm-list.hide-cell-s .cell-s,#callcrm .crm-list.hide-cell-reason .cell-reason,#callcrm .crm-list.hide-cell-cb .cell-cb,#callcrm .crm-list.hide-cell-d .cell-d,#callcrm .crm-list.hide-cell-m .cell-m,#callcrm .crm-list.hide-cell-owner .cell-owner,#callcrm .crm-list.hide-cell-ab .cell-ab,#callcrm .crm-list.hide-cell-at .cell-at,#callcrm .crm-list.hide-cell-t .cell-t,#callcrm .crm-list.hide-cell-src .cell-src{display:none!important}
 #callcrm .crm-tbl-tools{flex-wrap:wrap}
 #callcrm .crm-tbl-cols[open]{flex-basis:100%;order:2}
 #callcrm .crm-tbl-cols>summary{margin-left:auto;width:max-content}

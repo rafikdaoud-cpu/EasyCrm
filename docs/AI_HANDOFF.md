@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+## Motifs de réponse dans Dossiers clients — Call CRM 0.61.34
+
+Modification réalisée par **Codex (OpenAI)**. La colonne affiche le motif du dernier classement, selon la date puis l’identifiant. Le tri et l’export réutilisent cette valeur. Le catalogue de motifs reste éditable dans Réponses d’appel / statuts.
+
 ## Tri des colonnes — Call CRM 0.61.33
 
 Modification réalisée par **Codex (OpenAI)**. Les tableaux HTML sans tri propre ont des en-têtes triables par texte, nombre ou date, avec valeurs manquantes à la fin. Le tri local traite les lignes chargées et conserve la pagination côté navigateur. Produits, Historique des appels, Journal d’activité et Dossiers clients conservent ou utilisent le tri serveur. Le tri de l’historique sur les évaluations et les qualifications est limité à 20 000 appels sur une période donnée, comme l’export.
