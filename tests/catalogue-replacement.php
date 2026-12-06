@@ -59,6 +59,11 @@ namespace {
 	check(WaChatbot::productAvailability(['stock_quantity'=>'0','availability'=>'supplier']) === 'supplier', 'Stock nul chez le fournisseur');
 	check(WaChatbot::productAvailability(['stock_quantity'=>'0','availability'=>'in_stock']) === 'out_of_stock', 'Stock nul indisponible');
 	check(WaChatbot::productAvailability(['availability'=>'in_stock']) === 'in_stock', 'Statut conservé en absence de quantité');
+	foreach (['purchase_ht','sale_ttc','m12','m24','m36','m48','m60'] as $field) {
+		check(!array_key_exists($field,$public), 'Tarification importée absente de la vue commerciale : '.$field);
+	}
+	$adminProduct = WaChatbot::publicProduct($positive, true);
+	check(isset($adminProduct['m60']) && $public['key'] === $adminProduct['key'], 'Mensualités brutes réservées à la gestion, clé produit inchangée');
 	$catalogue->setProductPublished($id,true);
 	$published = $catalogue->publishedConfig()['listing'][0];
 	check(!array_key_exists('stock_quantity',$published) && !array_key_exists('stock_location',$published), 'Quantité absente de la configuration publiée');

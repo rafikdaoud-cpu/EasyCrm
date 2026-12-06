@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.41 · Tarification du catalogue
+
+Codex (OpenAI) a limité la réponse du catalogue commercial aux mensualités calculées par le simulateur. Les prix d’achat et de vente ainsi que le détail des mensualités importées restent dans la vue de gestion admin. La clé utilisée par les fiches et le simulateur est conservée.
+
 
 ### Call CRM 0.61.40 · Visibilité des stocks
 

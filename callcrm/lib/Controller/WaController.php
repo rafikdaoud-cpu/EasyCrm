@@ -292,7 +292,7 @@ class WaController extends Controller {
 		$prices = [];
 		$families = [];
 		foreach ($listing as $row) {
-			$item = WaChatbot::publicProduct($row);
+			$item = WaChatbot::publicProduct($row, $manage);
 			if (!$item) continue;
 			$id = WaChatbot::productId($item);
 			$published = !isset($hidden[$id]);

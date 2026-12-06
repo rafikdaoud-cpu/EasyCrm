@@ -51,7 +51,7 @@ class ActivityController extends Controller {
      $live = $products[WaChatbot::productId($event['body'])] ?? [];
      $event['body']['product_url'] = $live['product_url'] ?? '';
      $event['body']['availability'] = WaChatbot::productAvailability($live);
-     unset($event['body']['stock_location'], $event['body']['stock_quantity']);
+     unset($event['body']['stock_location'], $event['body']['stock_quantity'], $event['body']['purchase_ht'], $event['body']['sale_ttc']);
      $price = (float)($live['sale_ttc'] ?? 0);
      $event['body']['avg60'] = $price > 0 ? \OCA\CallCrm\Service\BankLoan::average60($price) : null;
      unset($event['body']['m60'], $event['body']['m12'], $event['body']['m24'], $event['body']['m36'], $event['body']['m48']);
