@@ -49,12 +49,22 @@ class WaChatbot {
 		return array_replace_recursive(['texts'=>self::TEXTS,'catalog'=>[],'listing'=>[],'faq'=>[],'replies'=>$this->defaultReplies()],is_array($raw) ? $raw : []);
 	}
 
+	public static function productAvailability(array $row): string {
+		$quantity = (string)($row['stock_quantity'] ?? '');
+		$availability = (string)($row['availability'] ?? '');
+		if ($quantity !== '' && preg_match('/^[0-9]{1,9}$/D', $quantity)) {
+			if ((int)$quantity > 0) return 'in_stock';
+			return $availability === 'supplier' ? 'supplier' : 'out_of_stock';
+		}
+		return self::validateAvailability($availability);
+	}
+
 	public static function publicProduct(array $row): array {
 		$fields = ['reference','designation','brand','family','m12','m24','m36','m48','m60'];
 		$product = [];
 		foreach ($fields as $key) $product[$key] = (string)($row[$key] ?? '');
 		if (!array_filter(array_slice($product,4))) return [];
-		return ['key'=>hash('sha256',json_encode($product,JSON_THROW_ON_ERROR))] + $product + ['product_url'=>(string)($row['product_url'] ?? ''), 'availability'=>(string)($row['availability'] ?? ''), 'stock_location'=>(string)($row['stock_location'] ?? ''), 'stock_quantity'=>(string)($row['stock_quantity'] ?? '')];
+		return ['key'=>hash('sha256',json_encode($product,JSON_THROW_ON_ERROR))] + $product + ['product_url'=>(string)($row['product_url'] ?? ''), 'availability'=>self::productAvailability($row)];
 	}
 
 	public static function productId(array $row): string {
@@ -102,7 +112,8 @@ class WaChatbot {
 					$row['m'.$term] = $amount === null ? '' : number_format($amount, 2, '.', '');
 				}
 			}
-			$listing[] = array_diff_key($row, array_flip(self::PRICE_FIELDS));
+			$row['availability'] = self::productAvailability($row);
+			$listing[] = array_diff_key($row, array_flip([...self::PRICE_FIELDS,'stock_quantity','stock_location']));
 		}
 		$config['listing'] = $listing;
 		if ($forWhatsApp) unset($config['catalog']);

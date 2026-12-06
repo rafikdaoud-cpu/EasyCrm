@@ -13,6 +13,7 @@ namespace {
 		public array $values = [];
 		public function getAppValue($app, $key, $default) { return $this->values[$key] ?? $default; }
 		public function setAppValue($app, $key, $value) { $this->values[$key] = $value; }
+		public function deleteAppValue($app, $key) { unset($this->values[$key]); }
 		public function getAppKeys($app) { return array_keys($this->values); }
 	};
 	$catalogue = new WaChatbot($config);
@@ -51,5 +52,15 @@ namespace {
 		throw new \RuntimeException('Le résultat vide doit être refusé');
 	} catch (\InvalidArgumentException) {}
 	check($catalogue->get()['listing'] === $after, 'État préservé après refus');
+	$positive = ['stock_quantity'=>'12','stock_location'=>'Dépôt (12)','availability'=>'supplier'] + $after[0];
+	$public = WaChatbot::publicProduct($positive);
+	check($public['availability'] === 'in_stock', 'Stock positif disponible');
+	check(!array_key_exists('stock_quantity',$public) && !array_key_exists('stock_location',$public), 'Aucune ventilation indirecte');
+	check(WaChatbot::productAvailability(['stock_quantity'=>'0','availability'=>'supplier']) === 'supplier', 'Stock nul chez le fournisseur');
+	check(WaChatbot::productAvailability(['stock_quantity'=>'0','availability'=>'in_stock']) === 'out_of_stock', 'Stock nul indisponible');
+	check(WaChatbot::productAvailability(['availability'=>'in_stock']) === 'in_stock', 'Statut conservé en absence de quantité');
+	$catalogue->setProductPublished($id,true);
+	$published = $catalogue->publishedConfig()['listing'][0];
+	check(!array_key_exists('stock_quantity',$published) && !array_key_exists('stock_location',$published), 'Quantité absente de la configuration publiée');
 	echo "Remplacement du catalogue : OK\n";
 }

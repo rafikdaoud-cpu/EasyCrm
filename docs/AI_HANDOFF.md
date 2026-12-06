@@ -1,6 +1,11 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
 
+### Call CRM 0.61.40 · Visibilité des stocks
+
+Codex (OpenAI) a réservé les quantités exactes et les emplacements détaillés à l’administration des produits. Le catalogue commercial, les fiches clients et le chatbot reçoivent la disponibilité calculée par la même logique serveur.
+
+
 ### Call CRM 0.61.39 · Remplacement du catalogue
 
 Codex (OpenAI) a ajouté la prévisualisation et le remplacement du catalogue Excel via l’API admin existante. Le jeton d’aperçu lie le fichier au catalogue courant. L’état précédent reste en configuration privée et peut être téléchargé par un administrateur. L’ID des produits correspondants est préservé pour les fiches clients et les masques de publication. Voir [le déploiement](DEPLOY_NEXTCLOUD.md).

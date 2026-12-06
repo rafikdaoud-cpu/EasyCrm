@@ -3761,8 +3761,8 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
   const content=h('div',{class:'crm-table-wrap crm-products-table',role:'region','aria-label':'Résultats de la recherche de produits'}), status=h('p',{class:'muted',role:'status'});
   const publicationMessage=h('p',{class:'muted',role:'status'});
   const pagination=h('div',{class:'bar'});
-  const columns=[['reference','Référence'],['designation','Produit'],['brand','Marque'],['family','Famille'],['availability','Disponibilité'],['stock_quantity','Quantité CSM'],['stock_location','Emplacement du stock'],
-    ...(manage ? [['purchase_ht','Achat HT (DA)'],['sale_ttc','Vente TTC (DA)']] : []),
+  const columns=[['reference','Référence'],['designation','Produit'],['brand','Marque'],['family','Famille'],['availability','Disponibilité'],
+    ...(manage ? [['stock_quantity','Quantité CSM'],['stock_location','Emplacement du stock'],['purchase_ht','Achat HT (DA)'],['sale_ttc','Vente TTC (DA)']] : []),
     ...(manage ? BANK_LOAN_TERMS.map(term=>[term,term+' mois']) : [['avg60','Moyenne 60 mois']])];
   const money=new Intl.NumberFormat('fr-DZ',{maximumFractionDigits:2});
   let offset=0,sequence=0,timer,sort='designation',dir='asc';
@@ -3906,7 +3906,7 @@ function prospectProductsCard(client,canAdd){
   const pid=client.id;
   const items=h('tbody'),message=h('p',{class:'muted',role:'status'});
   const table=h('table',{class:'t'},h('thead',{},h('tr',{},
-    ['Produit','Marque','Famille','Disponibilité','Emplacement du stock','Mensualités','Ajouté par','Actions'].map(label=>h('th',{scope:'col'},label)))),items);
+    ['Produit','Marque','Famille','Disponibilité','Mensualités','Ajouté par','Actions'].map(label=>h('th',{scope:'col'},label)))),items);
   const tableRegion=h('div',{class:'crm-table-wrap',hidden:true,tabindex:0,role:'region','aria-label':'Produits ajoutés à la fiche'},table);
   const more=h('button',{type:'button',hidden:true,onclick:()=>load(true)},'Afficher les précédents');
   let cursor='',sequence=0;
@@ -3918,7 +3918,7 @@ function prospectProductsCard(client,canAdd){
       if(!append)items.replaceChildren();
       items.append(...data.rows.map(event=>h('tr',{},
         h('td',{},event.body.designation),h('td',{},event.body.brand||'—'),h('td',{},event.body.family||'—'),
-        h('td',{},productAvailabilityLabel(event.body)),h('td',{},event.body.stock_location||'—'),h('td',{},productPayments(event.body)),h('td',{},event.author+' · '+fmt(event.created_at)),
+        h('td',{},productAvailabilityLabel(event.body)),h('td',{},productPayments(event.body)),h('td',{},event.author+' · '+fmt(event.created_at)),
         h('td',{},productLinkActions(event.body,client,message)))));
       tableRegion.hidden=!items.children.length;
       cursor=data.cursor;more.hidden=!data.has_more;

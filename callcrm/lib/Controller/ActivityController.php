@@ -50,8 +50,8 @@ class ActivityController extends Controller {
      if (($event['kind'] ?? '') !== 'product') continue;
      $live = $products[WaChatbot::productId($event['body'])] ?? [];
      $event['body']['product_url'] = $live['product_url'] ?? '';
-     $event['body']['availability'] = $live['availability'] ?? '';
-     $event['body']['stock_location'] = $live['stock_location'] ?? '';
+     $event['body']['availability'] = WaChatbot::productAvailability($live);
+     unset($event['body']['stock_location'], $event['body']['stock_quantity']);
      $price = (float)($live['sale_ttc'] ?? 0);
      $event['body']['avg60'] = $price > 0 ? \OCA\CallCrm\Service\BankLoan::average60($price) : null;
      unset($event['body']['m60'], $event['body']['m12'], $event['body']['m24'], $event['body']['m36'], $event['body']['m48']);
@@ -73,7 +73,7 @@ class ActivityController extends Controller {
   if (!is_string($key) || !preg_match('/^[a-f0-9]{64}$/D',$key)) return $this->error('Produit invalide.',400);
   $product = Server::get(WaChatbot::class)->findProduct($key);
   if (!$product) return $this->error('Le catalogue a changé. Relancez la recherche du produit.',409);
-  unset($product['availability'], $product['stock_location']);
+  unset($product['availability']);
   $this->activity->addProduct($id,$this->access->uid(),$product);
   return new JSONResponse(['ok'=>true]);
  }

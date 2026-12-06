@@ -297,7 +297,8 @@ class WaController extends Controller {
 			$id = WaChatbot::productId($item);
 			$published = !isset($hidden[$id]);
 			if (!$published && !$manage) continue;
-			if ($manage) $item += ['id'=>$id,'published'=>$published,'purchase_ht'=>$row['purchase_ht'] ?? '', 'sale_ttc'=>$row['sale_ttc'] ?? ''];
+			if ($manage) $item += ['id'=>$id,'published'=>$published,'purchase_ht'=>$row['purchase_ht'] ?? '', 'sale_ttc'=>$row['sale_ttc'] ?? '',
+				'stock_quantity'=>(string)($row['stock_quantity'] ?? ''),'stock_location'=>(string)($row['stock_location'] ?? '')];
 			if ($item['family']!=='') $families[$item['family']] = true;
 			if ($family!=='' && $item['family']!==$family) continue;
 			$search = $normalize(implode(' ',[$item['reference'],$item['designation'],$item['brand'],$item['family']]));
@@ -310,8 +311,9 @@ class WaController extends Controller {
 		$banks = $manage ? [] : \OCA\CallCrm\Service\BankLoan::all();
 		$sort = (string)$this->request->getParam('sort','designation');
 		$direction = $this->request->getParam('dir') === 'desc' ? -1 : 1;
-		$textFields = ['reference','designation','brand','family','availability','stock_location'];
-		$numberFields = $manage ? ['purchase_ht','sale_ttc','m12','m24','m36','m48','m60','published','stock_quantity'] : ['avg60','stock_quantity'];
+		$textFields = ['reference','designation','brand','family','availability'];
+		if ($manage) $textFields[] = 'stock_location';
+		$numberFields = $manage ? ['purchase_ht','sale_ttc','m12','m24','m36','m48','m60','published','stock_quantity'] : ['avg60'];
 		$bankFields = array_combine(array_map(fn($b) => 'bank:' . $b['id'], $banks), $banks);
 		if (!in_array($sort, [...$textFields,...$numberFields], true) && !isset($bankFields[$sort])) {
 			$sort = 'designation';
