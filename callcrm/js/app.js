@@ -1289,7 +1289,7 @@ async function list(k) {
 /** Liste des dossiers (grille) : colonnes affichables / masquables et redimensionnables, réglages gardés dans le navigateur. */
 const LIST_COLS = [['cell-who', 'Client', 'minmax(200px,2.2fr)', true], ['cell-w', 'Wilaya', 'minmax(90px,1fr)'], ['cell-c', 'Produit', 'minmax(110px,1.2fr)'],
   ['cell-s', 'État', '178px'], ['cell-cb', 'Rappel', 'minmax(120px,1.2fr)'], ['cell-d', 'Inscrit le', '110px'],
-  ['cell-m', 'Modifié le', '130px'], ['cell-t', 'Traité par', 'minmax(110px,1fr)'], ['cell-ab', 'Assigné par', 'minmax(110px,1fr)'], ['cell-at', 'Assigné le', '130px'], ['cell-src', 'Source', 'minmax(110px,1fr)'], ['cell-act', 'Actions', '84px', true]];
+  ['cell-m', 'Modifié le', '130px'], ['cell-t', 'Traité par', 'minmax(110px,1fr)'], ['cell-owner', 'Assigné à', 'minmax(130px,1fr)'], ['cell-ab', 'Assigné par', 'minmax(110px,1fr)'], ['cell-at', 'Assigné le', '130px'], ['cell-src', 'Source', 'minmax(110px,1fr)'], ['cell-act', 'Actions', '84px', true]];
 function listGridColumns(card) {
   let st = tblStore.get('dossiers', {hidden: [], widths: {}});
   const save = () => tblStore.set('dossiers', st);
@@ -1377,6 +1377,8 @@ function row(r, onSel) {
     h('div', {class:'cell cell-d muted', title: Number(r.last_call_at) ? 'Traité le ' + fmt(Number(r.last_call_at)) : 'Jamais traité'}, fmtD(r.created_at)),
     h('div', {class:'cell cell-m muted'}, Number(r.modified_at) ? fmt(Number(r.modified_at)) : '—'),
     h('div', {class:'cell cell-t'}, r.handled_name || '—'),
+    h('div', {class:'cell cell-owner', title:r.assigned_to_name || 'Non assigné'},
+      h('span', {class:'crm-owner-label'}, 'Assigné à · '), r.assigned_to_name || 'Non assigné'),
     h('div', {class:'cell cell-ab'}, r.assigned_to && r.assigned_by_name || '—'),
     h('div', {class:'cell cell-at muted'}, r.assigned_to && Number(r.assigned_at) ? fmt(Number(r.assigned_at)) : '—'),
     h('div', {class:'cell cell-src'}, srcBadge(r) || '—'),
@@ -1395,7 +1397,7 @@ function rowHead(withCk, onSort) {
   return h('div', {class:'row crm-row-head'}, withCk ? h('div', {class:'cell-ck'}) : '', col('cell-who', 'Client', 'nom'),
     col('cell cell-w', fieldLabel('c5', 'Wilaya'), 'wilaya'), col('cell cell-c', fieldLabel('c2', 'Produit'), 'categorie'), col('cell cell-s', 'État', 'statut'),
     col('cell cell-cb', 'Rappel', 'rappel'), col('cell cell-d', 'Inscrit le', 'date'),
-    col('cell cell-m', 'Modifié le', 'modif'), col('cell cell-t', 'Traité par'), col('cell cell-ab', 'Assigné par', 'assignepar'), col('cell cell-at', 'Assigné le', 'assigne'), col('cell cell-src', 'Source', 'source'), h('div', {class:'cell cell-act'}));
+    col('cell cell-m', 'Modifié le', 'modif'), col('cell cell-t', 'Traité par'), col('cell cell-owner', 'Assigné à'), col('cell cell-ab', 'Assigné par', 'assignepar'), col('cell cell-at', 'Assigné le', 'assigne'), col('cell cell-src', 'Source', 'source'), h('div', {class:'cell cell-act'}));
 }
 
 /** Note non modifiable : tentatives sans succès (réponses « avec date de rappel »), avec date et heure exactes. */

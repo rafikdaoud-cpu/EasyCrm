@@ -286,6 +286,8 @@ class ApiController extends Controller {
 			$names = [];
 			foreach ($rows as &$r) {
 				$u = $r['handled_by']; $r['handled_name'] = $u === null ? null : ($names[$u] ??= ($this->um->getDisplayName($u) ?: $u));
+				$owner = (string)($r['assigned_to'] ?? '');
+				$r['assigned_to_name'] = $owner === '' ? null : ($names[$owner] ??= ($this->um->getDisplayName($owner) ?: $owner));
 				$a = (string)($r['assigned_by'] ?? '');
 				if ($a === '' && !empty($r['assigned_to'])) {  // fiche attribuée à sa création, avant que la création soit tracée
 					$r['assigned_by_name'] = 'À la création · ' . (['import' => 'import', 'formulaire' => 'formulaire', 'appel' => 'appel entrant', 'manuel' => 'saisie manuelle', 'whatsapp' => 'WhatsApp'][ClientActivity::sourceOf($r)] ?? 'origine inconnue');

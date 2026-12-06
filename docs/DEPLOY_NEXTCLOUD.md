@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.30** ajoute la colonne « Assigné à » dans Dossiers clients et affiche le nom du commercial sur mobile. Déployer Call CRM seul avec `crm-deploy`. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
+
 **Call CRM 0.61.29** retire le blocage de classement sans appel. Déployer Call CRM seul avec `crm-deploy`. Aucune migration. Vérifier depuis un compte commercial qu’une fiche peut être classée sans appel Yeastar.
 
 **Call CRM 0.61.28** permet de configurer plusieurs sources Google Sheets avec le même compte de service. La source existante conserve sa configuration, son curseur et son historique. Déployer Call CRM seul avec `crm-deploy`. Aucune migration. Dans Administration → Import Google Sheets → Source → Ajouter une source, renseigner le lien Sheets, l’onglet ou la plage, la date de départ et l’intervalle. Partager chaque feuille avec le compte de service en lecture et conserver la structure des colonnes du formulaire existant. Vérifier chaque résultat dans Suivi Google Sheets.

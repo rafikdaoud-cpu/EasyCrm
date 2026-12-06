@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+## Commercial assigné dans Dossiers clients — Call CRM 0.61.30
+
+Modification réalisée par **Codex (OpenAI)**. L’API paginée fournit le nom d’affichage du titulaire de la fiche. « Assigné à » est affiché par défaut dans les onglets de Dossiers clients et peut être masqué via les réglages de colonnes.
+
 ## Import Google Sheets multisource — Call CRM 0.61.28
 
 La source principale conserve les clés Nextcloud d’origine. Les nouvelles sources ont des clés par identifiant pour leurs réglages, leur curseur et leur historique. Le job vérifie toutes les cinq minutes les échéances individuelles, selon le cron Nextcloud. Les imports manuels, automatiques et les enregistrements des réglages partagent un verrou. Les sources sont traitées l’une après l’autre, avec un contrôle des numéros existants commun. L’administration permet de désactiver chaque source et le suivi filtre les résultats par source.
