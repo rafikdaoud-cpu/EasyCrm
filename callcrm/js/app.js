@@ -1126,7 +1126,12 @@ async function list(k) {
   const productState=filterSelect('Produit renseigné',[
     ['','Avec ou sans produit'],['yes','Produit renseigné'],['no','Produit manquant']
   ],filt.productState);
-  bar.append(wilaya.el,emploi.el,recalls,follow,productState);
+  const reasons=[...new Set(Object.values(STD).flatMap(status=>status.reason_options||[]))].sort((a,b)=>a.localeCompare(b,'fr'));
+  const responseReason=filterSelect('Motifs de réponse',[
+    ['','Tous les motifs de réponse'],['any','Avec un motif'],['none','Sans motif'],
+    ...reasons.map(reason=>['r:'+reason,reason])
+  ],filt.responseReason);
+  bar.append(wilaya.el,emploi.el,recalls,follow,productState,responseReason);
   let page = 1, sequence = 0;
   const SORTS = [['', 'Tri par défaut'], ['nom', 'Nom'], ['date', 'Date d’enregistrement'], ['modif', 'Dernière modification'], ['statut', 'Statut'], ['wilaya', 'Wilaya'], ['categorie', 'Catégorie'], ['source', 'Source'], ['appel', 'Dernier appel'], ['rappel', 'Date de rappel']];
   const so = h('select', {title:'Trier par'}, SORTS.map(([v, l]) => h('option', {value:v, selected: sortBy.k === v}, l)));
@@ -1235,12 +1240,12 @@ async function list(k) {
     exportQuery = null;
     if(exportButton)exportButton.disabled=true;
     filt = {...filt, q:q.value, status: K.all ? s.value : filt.status, callbackStatus: K.rappels ? s.value : filt.callbackStatus, attrib: attrib ? attrib.value : '', user:a ? a.values().join('|') : '', group:g ? g.values().join('|') : '', cat:category.values().join('|'), src:origin.values().join('|'), has:content.values().join('|')};
-    Object.assign(filt,{wilaya:wilaya.values().join('|'),emploi:emploi.values().join('|'),follow:follow.value,productState:productState.value});
+    Object.assign(filt,{wilaya:wilaya.values().join('|'),emploi:emploi.values().join('|'),follow:follow.value,productState:productState.value,responseReason:responseReason.value});
     if(!K.rappels||recalls.value||!['scheduled','none'].includes(filt.recall))filt.recall=recalls.value;
     dateKeys.forEach((key,i)=>{filt[key]=dates[i].value;});
     const p = new URLSearchParams({q:filt.q, archived:K.archived?'1':'', status: K.status || (K.rappels ? filt.callbackStatus : K.all ? filt.status : ''),
       attrib:filt.attrib,user:filt.user,group:filt.group,cat:filt.cat,src:filt.src,has:filt.has,
-      rappels:K.rappels?1:'',recall:recalls.value,follow:follow.value,product_state:productState.value,
+      rappels:K.rappels?1:'',recall:recalls.value,follow:follow.value,product_state:productState.value,response_reason:filt.responseReason,
       wilaya:filt.wilaya,emploi:filt.emploi,asc:K.asc?1:'',
       reg_from:dts(dates[0].value),reg_to:dts(dates[1].value,true),
       proc_from:dts(dates[2].value),proc_to:dts(dates[3].value,true),
@@ -1268,7 +1273,7 @@ async function list(k) {
       pager.replaceChildren(...mk()); pagerB.replaceChildren(...mk());
     } catch (e) { if(request===sequence&&box.isConnected)box.replaceChildren(h('p', {class:'err'}, e.message)); }
   };
-  const selects=[q,s,attrib,recalls,follow,productState,...dates].filter(Boolean);
+  const selects=[q,s,attrib,recalls,follow,productState,responseReason,...dates].filter(Boolean);
   const menus=[a,g,category,origin,content,wilaya,emploi].filter(Boolean);
   [...selects,...menus.map(menu=>menu.el)].forEach(field=>field.addEventListener('change',()=>load()));
   bar.append(h('button',{type:'button',onclick:()=>{

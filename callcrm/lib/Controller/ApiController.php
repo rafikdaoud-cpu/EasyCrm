@@ -380,6 +380,11 @@ class ApiController extends Controller {
 			$value = (string)$this->request->getParam($key,'');
 			$f[$key] = in_array($value,$options,true) ? $value : '';
 		}
+		$reason = $this->request->getParam('response_reason', '');
+		if (is_string($reason) && mb_strlen($reason) <= 255 &&
+			(in_array($reason, ['any','none'], true) || (str_starts_with($reason, 'r:') && trim(substr($reason, 2)) !== ''))) {
+			$f['response_reason'] = $reason;
+		}
 		foreach (['cb_from','cb_to'] as $key) $f[$key] = (int)$this->request->getParam($key,0);
 		$f['sort'] = (string)$this->request->getParam('sort', ''); $f['dir'] = (string)$this->request->getParam('dir', '');
 		if ($this->a->can('mask')) { $f['nophone'] = true; }

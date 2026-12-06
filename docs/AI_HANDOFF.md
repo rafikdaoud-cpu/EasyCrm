@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+## Filtre des motifs de réponse — Call CRM 0.61.35
+
+Modification réalisée par **Codex (OpenAI)**. Le filtre de Dossiers clients propose les motifs configurés, la présence ou l’absence d’un motif. Il utilise le motif du dernier classement et s’applique au compteur, à la pagination et à l’export.
+
 ## Motifs de réponse dans Dossiers clients — Call CRM 0.61.34
 
 Modification réalisée par **Codex (OpenAI)**. La colonne affiche le motif du dernier classement, selon la date puis l’identifiant. Le tri et l’export réutilisent cette valeur. Le catalogue de motifs reste éditable dans Réponses d’appel / statuts.

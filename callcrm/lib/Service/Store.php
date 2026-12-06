@@ -81,6 +81,15 @@ class Store {
 			if ($mode === $present) $qb->andWhere($qb->expr()->neq($column,$qb->createNamedParameter($empty)));
 			if ($mode === $missing) $qb->andWhere($qb->expr()->orX($qb->expr()->isNull($column),$qb->expr()->eq($column,$qb->createNamedParameter($empty))));
 		}
+		$reason = $f['response_reason'] ?? '';
+		if ($reason !== '') {
+			$column = $qb->createFunction(self::RESPONSE_REASON_SQL);
+			$qb->andWhere(match ($reason) {
+				'any' => $qb->expr()->isNotNull($column),
+				'none' => $qb->expr()->isNull($column),
+				default => $qb->expr()->eq($column, $qb->createNamedParameter(substr($reason, 2))),
+			});
+		}
 		foreach (['reg' => 'created_at', 'proc' => 'last_call_at', 'cb' => 'callback_at'] as $k => $col) {
 			if (!empty($f[$k . '_from'])) { $qb->andWhere($qb->expr()->gte($col, $qb->createNamedParameter((int)$f[$k . '_from'], IQueryBuilder::PARAM_INT))); }
 			if (!empty($f[$k . '_to'])) { $qb->andWhere($qb->expr()->lt($col, $qb->createNamedParameter((int)$f[$k . '_to'], IQueryBuilder::PARAM_INT))); }
