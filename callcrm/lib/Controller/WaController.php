@@ -310,7 +310,7 @@ class WaController extends Controller {
 		$sort = (string)$this->request->getParam('sort','designation');
 		$direction = $this->request->getParam('dir') === 'desc' ? -1 : 1;
 		$textFields = ['reference','designation','brand','family','availability','stock_location'];
-		$numberFields = $manage ? ['purchase_ht','sale_ttc','m12','m24','m36','m48','m60','published'] : ['avg60'];
+		$numberFields = $manage ? ['purchase_ht','sale_ttc','m12','m24','m36','m48','m60','published','stock_quantity'] : ['avg60','stock_quantity'];
 		$bankFields = array_combine(array_map(fn($b) => 'bank:' . $b['id'], $banks), $banks);
 		if (!in_array($sort, [...$textFields,...$numberFields], true) && !isset($bankFields[$sort])) {
 			$sort = 'designation';
