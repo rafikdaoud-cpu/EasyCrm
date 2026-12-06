@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+## Affichage des affectations dans Dossiers clients — Call CRM 0.61.31
+
+Modification réalisée par **Codex (OpenAI)**. La présence de `assigned_to` détermine l’affectation. Si le nom manque dans la réponse, la liste utilise les noms chargés dans la session, puis l’identifiant en dernier recours.
+
 ## Commercial assigné dans Dossiers clients — Call CRM 0.61.30
 
 Modification réalisée par **Codex (OpenAI)**. L’API paginée fournit le nom d’affichage du titulaire de la fiche. « Assigné à » est affiché par défaut dans les onglets de Dossiers clients et peut être masqué via les réglages de colonnes.

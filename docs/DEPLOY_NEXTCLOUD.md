@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.31** corrige l’affichage « Non assigné » pour les dossiers ayant un titulaire mais sans nom d’affichage dans la réponse de l’API. Déployer Call CRM seul avec `crm-deploy`. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
+
 **Call CRM 0.61.30** ajoute la colonne « Assigné à » dans Dossiers clients et affiche le nom du commercial sur mobile. Déployer Call CRM seul avec `crm-deploy`. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
 
 **Call CRM 0.61.29** retire le blocage de classement sans appel. Déployer Call CRM seul avec `crm-deploy`. Aucune migration. Vérifier depuis un compte commercial qu’une fiche peut être classée sans appel Yeastar.

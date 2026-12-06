@@ -1365,6 +1365,9 @@ function row(r, onSel) {
   const late = !r.archived_at && r.callback_at && Number(r.callback_at) < Date.now() / 1000 && STD[r.status] && STD[r.status].callback;
   const ck = onSel ? h('input', {type:'checkbox', class:'rsel', 'aria-label':'Sélectionner ' + nm(r), checked: sel.has(r.id), onclick: e => { e.stopPropagation(); e.target.checked ? sel.add(r.id) : sel.delete(r.id); onSel(); }}) : '';
   const tel = !r.archived_at && r.phone && me.can.call;
+  const owner = r.assigned_to
+    ? r.assigned_to_name || (me.commerciaux || []).find(user => user.uid === r.assigned_to)?.name || (r.assigned_to === me.uid ? me.name : '') || r.assigned_to
+    : 'Non assigné';
   // Le lien ☎ garde son comportement (Yeastar ou tel:) et ouvre aussi la fiche pour saisir le résultat ; WhatsApp n'ouvre que WhatsApp.
   return h('div', {class:'row' + (late ? ' overdue' : ''), onclick: e => { if (e.target.closest('input, a.wa')) return; detail(r.id); }},
     ck ? h('div', {class:'cell-ck'}, ck) : '',
@@ -1377,8 +1380,8 @@ function row(r, onSel) {
     h('div', {class:'cell cell-d muted', title: Number(r.last_call_at) ? 'Traité le ' + fmt(Number(r.last_call_at)) : 'Jamais traité'}, fmtD(r.created_at)),
     h('div', {class:'cell cell-m muted'}, Number(r.modified_at) ? fmt(Number(r.modified_at)) : '—'),
     h('div', {class:'cell cell-t'}, r.handled_name || '—'),
-    h('div', {class:'cell cell-owner', title:r.assigned_to_name || 'Non assigné'},
-      h('span', {class:'crm-owner-label'}, 'Assigné à · '), r.assigned_to_name || 'Non assigné'),
+    h('div', {class:'cell cell-owner', title:owner},
+      h('span', {class:'crm-owner-label'}, 'Assigné à · '), owner),
     h('div', {class:'cell cell-ab'}, r.assigned_to && r.assigned_by_name || '—'),
     h('div', {class:'cell cell-at muted'}, r.assigned_to && Number(r.assigned_at) ? fmt(Number(r.assigned_at)) : '—'),
     h('div', {class:'cell cell-src'}, srcBadge(r) || '—'),
