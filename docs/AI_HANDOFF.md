@@ -1,5 +1,10 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+
+### Call CRM 0.61.39 · Remplacement du catalogue
+
+Codex (OpenAI) a ajouté la prévisualisation et le remplacement du catalogue Excel via l’API admin existante. Le jeton d’aperçu lie le fichier au catalogue courant. L’état précédent reste en configuration privée et peut être téléchargé par un administrateur. L’ID des produits correspondants est préservé pour les fiches clients et les masques de publication. Voir [le déploiement](DEPLOY_NEXTCLOUD.md).
+
 ### Call CRM 0.61.36 · CRM CSM Android 1.1
 
 Codex (OpenAI) a raccordé les appels sortants Android à Linkus Mobile. Le client Android vérifie la présence de Linkus avant le POST Yeastar et l’ouvre après acceptation. Le compte CRM et Linkus doivent utiliser la même extension Yeastar. Vérifier sur un téléphone le décrochage et le numéro présenté par le trunk. Voir [Déploiement Nextcloud](DEPLOY_NEXTCLOUD.md).

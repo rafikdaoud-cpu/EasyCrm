@@ -51,6 +51,7 @@ node tests/callcrm-chat-ui.cjs
 node tests/simulator-history-ui.cjs
 "$PHP_BIN" callcrm/tests/simulator.php
 "$PHP_BIN" tests/bank-loan.php
+"$PHP_BIN" tests/catalogue-replacement.php
 "$PHP_BIN" tests/call-detail.php
 "$PHP_BIN" tests/gsheet-import.php
 "$PHP_BIN" tests/analytics.php

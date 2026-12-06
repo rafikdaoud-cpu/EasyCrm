@@ -16,6 +16,7 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\JSONResponse;
+use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\StreamResponse;
 use OCP\Files\IRootFolder;
 use OCP\Http\Client\IClientService;
@@ -413,12 +414,36 @@ class WaController extends Controller {
 		if (!is_array($rows) || !$rows) return $this->err('Le listing doit contenir au moins un produit avec mensualité.');
 		$chatbot = Server::get(WaChatbot::class);
 		try {
+			if ($this->request->getParam('mode') === 'replace') {
+				$confirmation = $this->request->getParam('confirmation','');
+				if (!is_string($confirmation) || ($confirmation !== '' && !preg_match('/^[a-f0-9]{64}$/D',$confirmation))) {
+					return $this->err('Confirmation invalide. Relancez l’aperçu.');
+				}
+				$result = $chatbot->replaceListing($rows,$confirmation);
+				if ($confirmation !== '') {
+					$this->s->audit($this->a->uid(),'products_replace',null,$result['removed'].' retrait(s), '.$result['count'].' produit(s) au catalogue');
+				}
+				return new JSONResponse($result);
+			}
 			$result = $chatbot->mergeListing($rows,$this->request->getParam('update_prices') === true);
+		} catch (\DomainException $error) {
+			return $this->err($error->getMessage(),409);
 		} catch (\InvalidArgumentException $error) {
 			return $this->err($error->getMessage());
 		}
 		$this->s->audit($this->a->uid(),'products_import',null,$result['added'].' ajout(s), '.$result['updated'].' prix complété(s), '.$result['duplicates'].' doublon(s)');
 		return new JSONResponse($result);
+	}
+
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function productBackup(): DataDownloadResponse|JSONResponse {
+		if ($this->a->role() !== 'admin') return $this->deny();
+		$backup = Server::get(WaChatbot::class)->listingBackup();
+		if ($backup === '') return $this->err('Aucune sauvegarde de remplacement disponible.',404);
+		$response = new DataDownloadResponse($backup,'callcrm-catalogue-avant-remplacement.json','application/json');
+		$response->addHeader('Cache-Control','private, no-store');
+		return $response;
 	}
 
 	#[NoAdminRequired]

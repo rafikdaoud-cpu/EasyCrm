@@ -182,6 +182,7 @@ return ['routes' => [
 	['name' => 'wa#templates', 'url' => '/api/wa/templates', 'verb' => 'GET'],
 	['name' => 'wa#file', 'url' => '/api/wa/file/{mid}', 'verb' => 'GET'],
 	['name' => 'wa#importProducts', 'url' => '/api/wa/products/import', 'verb' => 'POST'],
+	['name' => 'wa#productBackup', 'url' => '/api/wa/products/backup', 'verb' => 'GET'],
 	['name' => 'wa#setProductPublished', 'url' => '/api/wa/products/publication', 'verb' => 'POST'],
 	['name' => 'wa#productPayment', 'url' => '/api/wa/products/payment', 'verb' => 'POST'],
 	['name' => 'wa#updateProductUrl', 'url' => '/api/wa/products/url', 'verb' => 'POST'],

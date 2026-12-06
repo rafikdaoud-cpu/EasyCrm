@@ -4035,7 +4035,18 @@ function productsSettingsCard(){
   const message=h('p',{class:'muted',role:'status','aria-live':'polite'}), preview=h('div',{class:'crm-table-wrap'});
   const listing=productsCard({manage:true});
   const refresh=()=>listing.dispatchEvent(new Event('crm-products-refresh'));
+  const replacement=h('section',{class:'card',hidden:true});
+  const backup=h('a',{href:API+'/wa/products/backup',hidden:true},'Télécharger la dernière sauvegarde');
   let draft=[];
+  function clearReplacement(){
+    replacement.hidden=true;
+    replacement.replaceChildren();
+  }
+  function setBusy(busy){
+    file.disabled=busy;
+    save.disabled=busy||!draft.length;
+    replace.disabled=busy||!draft.length;
+  }
   const template=h('button',{type:'button',onclick:()=>{
     const xlsx=window.XLSX;
     if(!xlsx){message.textContent='Lecteur Excel indisponible.';return;}
@@ -4045,19 +4056,48 @@ function productsSettingsCard(){
   }},'Télécharger le modèle');
   const updatePrices=h('input',{type:'checkbox'});
   const save=h('button',{type:'button',class:'primary',disabled:true,onclick:async()=>{
-    save.disabled=true;file.disabled=true;
+    clearReplacement();setBusy(true);
     try{
       const result=await api('/wa/products/import',{method:'POST',body:{listing:draft,update_prices:updatePrices.checked}});
       message.textContent=result.added+' ajouté(s), '+result.updated+' fiche(s) complétée(s), '+result.duplicates+' doublon(s) ignoré(s), '+result.unmatched+' référence(s) sans tarif pour la création ou introuvable(s). Total : '+result.count+'.';
       refresh();
       draft=[];file.value='';preview.replaceChildren();
     }catch(error){message.textContent=error.message;}
-    finally{file.disabled=false;save.disabled=!draft.length;}
+    finally{setBusy(false);}
   }},'Ajouter au catalogue');
+  const replace=h('button',{type:'button',disabled:true,onclick:async()=>{
+    clearReplacement();setBusy(true);
+    try{
+      const summary=await api('/wa/products/import',{method:'POST',body:{mode:'replace',listing:draft}});
+      const label=summary.count+' produit(s) après remplacement · '+summary.added+' ajout(s) · '+summary.removed+' retrait(s)';
+      const cancel=h('button',{type:'button',onclick:clearReplacement},'Annuler');
+      const apply=h('button',{type:'button',class:'primary',onclick:async()=>{
+        setBusy(true);apply.disabled=true;cancel.disabled=true;
+        try{
+          const result=await api('/wa/products/import',{method:'POST',body:{mode:'replace',listing:draft,confirmation:summary.confirmation}});
+          draft=[];file.value='';preview.replaceChildren();
+          clearReplacement();
+          backup.hidden=!result.backup_saved;
+          message.textContent='Catalogue remplacé · '+result.count+' produit(s), '+result.removed+' retrait(s).';
+          refresh();
+        }catch(error){clearReplacement();message.textContent=error.message;}
+        finally{setBusy(false);}
+      }},'Confirmer le remplacement');
+      const removed=summary.removed ? h('details',{open:true},h('summary',{},'Références à retirer ('+summary.removed+')'),
+        h('ul',{},summary.removed_rows.map(row=>h('li',{},row.reference+' · '+row.designation)))) : '';
+      const skipped=summary.skipped_rows.length ? h('details',{},h('summary',{},'Nouvelles références sans tarif, ignorées ('+summary.skipped_rows.length+')'),
+        h('ul',{},summary.skipped_rows.map(reference=>h('li',{},reference)))) : '';
+      replacement.replaceChildren(h('h3',{},'Aperçu du remplacement'),h('p',{role:'status'},label),removed,skipped,
+        h('p',{},'Une sauvegarde est conservée avant le remplacement.'),h('div',{class:'bar'},cancel,apply));
+      replacement.hidden=false;
+      apply.focus();
+    }catch(error){message.textContent=error.message;}
+    finally{setBusy(false);}
+  }},'Remplacer le catalogue');
   file.addEventListener('change',async()=>{
     const input=file.files[0];
     if(!input)return;
-    file.disabled=true;save.disabled=true;draft=[];preview.replaceChildren();
+    clearReplacement();setBusy(true);draft=[];preview.replaceChildren();
     message.textContent='Lecture de « '+input.name+' »…';
     try{
       const xlsx=window.XLSX;
@@ -4075,10 +4115,10 @@ function productsSettingsCard(){
       draft=[];file.value='';preview.replaceChildren();
       message.textContent='Impossible de lire « '+input.name+' » : '+error.message;
     }
-    finally{file.disabled=false;save.disabled=!draft.length;}
+    finally{setBusy(false);}
   });
   const panel=h('details',{class:'card'},h('summary',{},'Produits · Publication et import'),
-    h('h3',{},'Importer les mensualités'),h('div',{class:'bar'},template,file,save),h('label',{},updatePrices,' Mettre à jour les prix existants'),message,preview,
+    h('h3',{},'Importer les mensualités'),h('div',{class:'bar'},template,file,save,replace,backup),h('label',{},updatePrices,' Mettre à jour les prix existants'),message,preview,replacement,
     h('h3',{},'Gérer les produits'),listing);
   panel.addEventListener('toggle',()=>{if(panel.open)refresh();});
   return panel;

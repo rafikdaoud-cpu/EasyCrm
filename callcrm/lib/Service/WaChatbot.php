@@ -270,6 +270,88 @@ class WaChatbot {
 		return ['count'=>count($config['listing']), 'added'=>$added, 'updated'=>$updated, 'duplicates'=>$duplicates, 'unmatched'=>$unmatched];
 	}
 
+	public function replaceListing(array $rows, string $confirmation = ''): array {
+		if (!array_is_list($rows) || !$rows || count($rows)>1500) {
+			throw new \InvalidArgumentException('Importez de 1 à 1 500 lignes.');
+		}
+		$before = $this->config->getAppValue('callcrm','wa_chatbot','');
+		$token = hash('sha256', json_encode([$before, $rows], JSON_THROW_ON_ERROR));
+		if ($confirmation !== '' && !hash_equals($token, $confirmation)) {
+			throw new \DomainException('Le catalogue ou le fichier a changé. Relancez l’aperçu.');
+		}
+		$config = $this->get();
+		$existing = [];
+		foreach ($config['listing'] as $index => $product) {
+			$existing[self::importReference($product['reference'])][$index] = $product;
+		}
+		$seen = $kept = $missingPrice = $next = [];
+		$added = 0;
+		foreach ($rows as $product) {
+			if (!is_array($product)) throw new \InvalidArgumentException('Ligne de listing invalide.');
+			$reference = self::importReference(self::text($product['reference'] ?? null, 120, 'Référence'));
+			if (in_array($reference, ['/', '-', '—'], true) || isset($seen[$reference])) {
+				throw new \InvalidArgumentException('Référence invalide ou en double : '.$reference);
+			}
+			$seen[$reference] = true;
+			$matches = $existing[$reference] ?? [];
+			if (count($matches) > 1) {
+				$id = self::productId($product);
+				$matches = array_filter($matches, static fn($item) => self::productId($item) === $id);
+				if (count($matches) !== 1) {
+					throw new \InvalidArgumentException('Référence ambiguë dans le catalogue : '.$reference);
+				}
+			}
+			$oldIndex = array_key_first($matches);
+			$old = $oldIndex !== null ? $matches[$oldIndex] : [];
+			$provided = array_filter($product, static fn($value) => $value !== '');
+			$merged = array_replace($old, $provided);
+			if ($old) {
+				// La référence et la désignation portent l’identité utilisée par les fiches et la publication.
+				$merged['reference'] = $old['reference'];
+				$merged['designation'] = $old['designation'];
+				if (empty($product['stock_location']) && in_array($product['availability'] ?? '', ['supplier','out_of_stock'], true)) {
+					$merged['stock_location'] = '';
+				}
+			}
+			if (!empty($product['sale_ttc'])) {
+				$merged['sale_ttc'] = number_format(self::number($product['sale_ttc'], 0.01, 999999999999.99), 2, '.', '');
+				self::fillPayments($merged);
+			}
+			$payments = array_intersect_key($merged, array_flip(array_map(static fn($term) => 'm'.$term, self::FINANCE_TERMS)));
+			if (!$old && (empty($merged['designation']) || (empty($merged['sale_ttc']) && !array_filter($payments)))) {
+				$missingPrice[] = $product['reference'];
+				continue;
+			}
+			if ($oldIndex === null) $added++;
+			else $kept[$oldIndex] = true;
+			$next[] = $merged;
+		}
+		if (!$next) throw new \InvalidArgumentException('Le remplacement doit laisser au moins un produit importable.');
+		$removed = [];
+		foreach ($config['listing'] as $index => $product) {
+			if (!isset($kept[$index])) $removed[] = array_intersect_key($product, ['reference'=>true, 'designation'=>true]);
+		}
+		$config['listing'] = $next;
+		$encoded = $this->encodeConfig($config);
+		$result = ['count'=>count($next), 'added'=>$added, 'kept'=>count($kept), 'removed'=>count($removed),
+			'removed_rows'=>$removed, 'skipped_rows'=>$missingPrice, 'confirmation'=>$token, 'backup_saved'=>false];
+		if ($confirmation !== '') {
+			if ($this->config->getAppValue('callcrm','wa_chatbot','') !== $before) {
+				throw new \DomainException('Le catalogue a changé. Relancez l’aperçu.');
+			}
+			if ($before !== '') {
+				$this->config->setAppValue('callcrm','wa_listing_backup',$before);
+				$result['backup_saved'] = true;
+			}
+			$this->config->setAppValue('callcrm','wa_chatbot',$encoded);
+		}
+		return $result;
+	}
+
+	public function listingBackup(): string {
+		return $this->config->getAppValue('callcrm','wa_listing_backup','');
+	}
+
 	public function updatePrices(array $ids, mixed $purchase, mixed $sale, mixed $margin): int {
 		if (!$ids || count($ids)>1500 || ($margin === null && count($ids)!==1)) {
 			throw new \InvalidArgumentException('Sélection de produits invalide.');
@@ -304,6 +386,11 @@ class WaChatbot {
 	}
 
 	public function save(array $draft): array {
+		$this->config->setAppValue('callcrm','wa_chatbot',$this->encodeConfig($draft));
+		return $this->get();
+	}
+
+	private function encodeConfig(array $draft): string {
 		$texts = $draft['texts'] ?? [];
 		$clean = ['texts'=>['welcome'=>self::text($texts['welcome'] ?? null,900,'Accueil')]];
 		foreach (['fr','ar'] as $lang) {
@@ -385,8 +472,7 @@ class WaChatbot {
 		unset($clean['listing']);
 		$json = json_encode($clean,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
 		if (strlen($json)>60000) throw new \InvalidArgumentException('Les réglages du chatbot dépassent 60 Ko de texte.');
-		$this->config->setAppValue('callcrm','wa_chatbot',$json);
-		return $this->get();
+		return $json;
 	}
 
 	private static function text(mixed $value, int $limit, string $field, bool $optional=false): string {
