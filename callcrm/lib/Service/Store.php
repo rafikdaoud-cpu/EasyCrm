@@ -114,6 +114,15 @@ class Store {
 		return $rows;
 	}
 	private const ASSIGNED_AT_SQL = "(SELECT MAX(e.created_at) FROM *PREFIX*callcrm_client_events e WHERE e.prospect_id = p.id AND e.kind = 'assign')";
+	public function prospectOwnerIds(?string $uid, array $filters): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('p.assigned_to')->distinct()->from('callcrm_prospects', 'p');
+		$this->where($qb, $uid, $filters);
+		$qb->andWhere($qb->expr()->neq('p.assigned_to', $qb->createNamedParameter('')))
+			->orderBy('p.assigned_to', 'ASC');
+		return array_column($qb->executeQuery()->fetchAll(), 'assigned_to');
+	}
+
 	public function search(?string $uid, array $f, int $limit, int $off): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('p.*')->from('callcrm_prospects', 'p');
@@ -122,7 +131,18 @@ class Store {
 		$qb->selectAlias($qb->createFunction(self::ASSIGNED_AT_SQL), 'assigned_at');
 		$this->where($qb, $uid, $f);
 		$cols = ['nom' => 'lastname', 'date' => 'created_at', 'statut' => 'status', 'wilaya' => 'c5', 'categorie' => 'c2', 'source' => 'source', 'appel' => 'last_call_at', 'rappel' => 'callback_at'];
-		if (($f['sort'] ?? '') === 'assigne') {
+		if (($f['sort'] ?? '') === 'titulaire') {
+			$owners = $f['owner_order'] ?? [];
+			if ($owners) {
+				$rank = 'CASE p.assigned_to';
+				foreach ($owners as $index => $owner) {
+					$rank .= ' WHEN ' . $qb->createNamedParameter((string)$owner) . ' THEN ' . $index;
+				}
+				$qb->orderBy($qb->createFunction($rank . ' ELSE ' . count($owners) . ' END'), 'ASC')->addOrderBy('p.id', 'DESC');
+			} else {
+				$qb->orderBy('p.id', 'DESC');
+			}
+		} elseif (($f['sort'] ?? '') === 'assigne') {
 			$qb->orderBy($qb->createFunction(self::ASSIGNED_AT_SQL), ($f['dir'] ?? '') === 'desc' ? 'DESC' : 'ASC')->addOrderBy('id', 'DESC');
 		} elseif (($f['sort'] ?? '') === 'assignepar') {
 			$qb->orderBy($qb->createFunction("(SELECT e.user_id FROM *PREFIX*callcrm_client_events e WHERE e.prospect_id = p.id AND e.kind = 'assign' ORDER BY e.created_at DESC, e.id DESC LIMIT 1)"), ($f['dir'] ?? '') === 'desc' ? 'DESC' : 'ASC')->addOrderBy('id', 'DESC');

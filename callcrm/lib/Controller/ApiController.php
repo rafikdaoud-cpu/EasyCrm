@@ -278,12 +278,12 @@ class ApiController extends Controller {
 		if (!$this->a->can('view')) { return $this->deny(); }
 		$f = $this->listFilter();
 		$f['shared'] = $this->a->role() === 'commercial';
+		$names = $this->orderProspectsByOwner($f);
 		$off = max(0, (int)$this->request->getParam('offset', 0));
 		if ($this->request->getParam('paged')) {
 			$lim = (int)$this->request->getParam('limit', 10); if (!in_array($lim, [10, 20, 30, 0], true)) { $lim = 10; }
 			$eff = $lim === 0 ? 5000 : $lim; if ($lim === 0) { $off = 0; }
 			$rows = $this->s->withActivity($this->s->search($this->scope(), $f, $eff, $off));
-			$names = [];
 			foreach ($rows as &$r) {
 				$u = $r['handled_by']; $r['handled_name'] = $u === null ? null : ($names[$u] ??= ($this->um->getDisplayName($u) ?: $u));
 				$owner = (string)($r['assigned_to'] ?? '');
@@ -309,6 +309,7 @@ class ApiController extends Controller {
 		if (!class_exists(\ZipArchive::class)) return $this->err('L’export Excel nécessite l’extension PHP ZIP.',503);
 		$filters = $this->listFilter();
 		$filters['shared'] = $this->a->role()==='commercial';
+		$names = $this->orderProspectsByOwner($filters);
 		$rows = $this->s->search($this->scope(),$filters,20001,0);
 		if (count($rows)>20000) return $this->err('Plus de 20 000 dossiers correspondent. Affinez les filtres avant d’exporter.',413);
 		$phone = $this->a->can('export_phone') && !$this->a->can('mask');
@@ -319,7 +320,6 @@ class ApiController extends Controller {
 		$sources = ['formulaire'=>'Formulaire réseaux sociaux','appel'=>'Appel téléphonique','import'=>'Import Excel','manuel'=>'Saisie manuelle','whatsapp'=>'WhatsApp'];
 		$tz = new \DateTimeZone(Prefs::all()['tz']);
 		$date = static fn($value)=>$value?(new \DateTimeImmutable('@'.(int)$value))->setTimezone($tz)->format('d/m/Y H:i'):'';
-		$names = [];
 		$user = function (?string $uid) use (&$names): string {
 			return $uid ? ($names[$uid] ??= ($this->um->getDisplayName($uid) ?: $uid)) : '';
 		};
@@ -345,6 +345,18 @@ class ApiController extends Controller {
 		$role = $this->a->role(); $manager = in_array($role, ['admin', 'superviseur'], true);
 		if (!$rt['enabled'] || !($manager || ($role === 'commercial' && $rt['commercial_send']))) { return ['enabled' => false]; }
 		return ['enabled' => true, 'bulk' => $manager, 'max_bulk' => $rt['max_bulk'], 'templates' => $rt['templates']];
+	}
+
+	/** Résout et ordonne les titulaires visibles avant la pagination et l'export. */
+	private function orderProspectsByOwner(array &$filters): array {
+		if (($filters['sort'] ?? '') !== 'titulaire') return [];
+		$names = [];
+		foreach ($this->s->prospectOwnerIds($this->scope(), $filters) as $uid) {
+			$names[$uid] = $this->um->getDisplayName($uid) ?: $uid;
+		}
+		asort($names, SORT_NATURAL | SORT_FLAG_CASE);
+		$filters['owner_order'] = array_keys(($filters['dir'] ?? '') === 'desc' ? array_reverse($names, true) : $names);
+		return $names;
 	}
 
 	/** Filtres de la liste « Dossiers clients » (aussi utilisés par l'envoi de SMS groupé, pour viser exactement la même sélection). */

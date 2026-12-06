@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+## Tri des dossiers par titulaire — Call CRM 0.61.32
+
+Modification réalisée par **Codex (OpenAI)**. Le tri « Assigné à » ordonne les noms visibles avant pagination et s’applique aussi à l’export filtré. Les fiches sans titulaire restent à la fin dans les deux sens. Le bouton de tri demeure visible sur smartphone.
+
 ## Affichage des affectations dans Dossiers clients — Call CRM 0.61.31
 
 Modification réalisée par **Codex (OpenAI)**. La présence de `assigned_to` détermine l’affectation. Si le nom manque dans la réponse, la liste utilise les noms chargés dans la session, puis l’identifiant en dernier recours.

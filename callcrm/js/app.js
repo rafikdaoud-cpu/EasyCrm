@@ -1400,7 +1400,7 @@ function rowHead(withCk, onSort) {
   return h('div', {class:'row crm-row-head'}, withCk ? h('div', {class:'cell-ck'}) : '', col('cell-who', 'Client', 'nom'),
     col('cell cell-w', fieldLabel('c5', 'Wilaya'), 'wilaya'), col('cell cell-c', fieldLabel('c2', 'Produit'), 'categorie'), col('cell cell-s', 'État', 'statut'),
     col('cell cell-cb', 'Rappel', 'rappel'), col('cell cell-d', 'Inscrit le', 'date'),
-    col('cell cell-m', 'Modifié le', 'modif'), col('cell cell-t', 'Traité par'), col('cell cell-owner', 'Assigné à'), col('cell cell-ab', 'Assigné par', 'assignepar'), col('cell cell-at', 'Assigné le', 'assigne'), col('cell cell-src', 'Source', 'source'), h('div', {class:'cell cell-act'}));
+    col('cell cell-m', 'Modifié le', 'modif'), col('cell cell-t', 'Traité par'), col('cell cell-owner', 'Assigné à', 'titulaire'), col('cell cell-ab', 'Assigné par', 'assignepar'), col('cell cell-at', 'Assigné le', 'assigne'), col('cell cell-src', 'Source', 'source'), h('div', {class:'cell cell-act'}));
 }
 
 /** Note non modifiable : tentatives sans succès (réponses « avec date de rappel »), avec date et heure exactes. */

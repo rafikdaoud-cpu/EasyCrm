@@ -806,6 +806,11 @@ body.crm-glass-on #callcrm-chat .crm-chat-panel,body.crm-glass-on #callcrm-chat 
 @media(min-width:1101px){#callcrm .crm-list .row{grid-template-columns:var(--crm-cols)}#callcrm .crm-list .row:has(.cell-ck){grid-template-columns:24px var(--crm-cols)}}
 #callcrm .crm-list .crm-owner-label{display:none}
 @media(max-width:760px){#callcrm .crm-list .cell-owner{grid-column:1/-1;font-size:12px}#callcrm .crm-list .crm-owner-label{display:inline}}
+@media(max-width:760px){
+ #callcrm .crm-list:not(.hide-cell-owner) .crm-row-head{display:grid}
+ #callcrm .crm-list .crm-row-head>:not(.cell-owner){display:none}
+}
+
 #callcrm .crm-list.hide-cell-w .cell-w,#callcrm .crm-list.hide-cell-c .cell-c,#callcrm .crm-list.hide-cell-s .cell-s,#callcrm .crm-list.hide-cell-cb .cell-cb,#callcrm .crm-list.hide-cell-d .cell-d,#callcrm .crm-list.hide-cell-m .cell-m,#callcrm .crm-list.hide-cell-owner .cell-owner,#callcrm .crm-list.hide-cell-ab .cell-ab,#callcrm .crm-list.hide-cell-at .cell-at,#callcrm .crm-list.hide-cell-t .cell-t,#callcrm .crm-list.hide-cell-src .cell-src{display:none!important}
 #callcrm .crm-tbl-tools{flex-wrap:wrap}
 #callcrm .crm-tbl-cols[open]{flex-basis:100%;order:2}
