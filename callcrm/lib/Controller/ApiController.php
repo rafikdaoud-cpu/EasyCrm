@@ -278,7 +278,7 @@ class ApiController extends Controller {
 		if (!$this->a->can('view')) { return $this->deny(); }
 		$f = $this->listFilter();
 		$f['shared'] = $this->a->role() === 'commercial';
-		$names = $this->orderProspectsByOwner($f);
+		$names = $this->orderProspectsByPerson($f);
 		$off = max(0, (int)$this->request->getParam('offset', 0));
 		if ($this->request->getParam('paged')) {
 			$lim = (int)$this->request->getParam('limit', 10); if (!in_array($lim, [10, 20, 30, 0], true)) { $lim = 10; }
@@ -309,7 +309,7 @@ class ApiController extends Controller {
 		if (!class_exists(\ZipArchive::class)) return $this->err('L’export Excel nécessite l’extension PHP ZIP.',503);
 		$filters = $this->listFilter();
 		$filters['shared'] = $this->a->role()==='commercial';
-		$names = $this->orderProspectsByOwner($filters);
+		$names = $this->orderProspectsByPerson($filters);
 		$rows = $this->s->search($this->scope(),$filters,20001,0);
 		if (count($rows)>20000) return $this->err('Plus de 20 000 dossiers correspondent. Affinez les filtres avant d’exporter.',413);
 		$phone = $this->a->can('export_phone') && !$this->a->can('mask');
@@ -348,10 +348,10 @@ class ApiController extends Controller {
 	}
 
 	/** Résout et ordonne les titulaires visibles avant la pagination et l'export. */
-	private function orderProspectsByOwner(array &$filters): array {
-		if (($filters['sort'] ?? '') !== 'titulaire') return [];
+	private function orderProspectsByPerson(array &$filters): array {
+		if (!in_array($filters['sort'] ?? '', ['titulaire','traitepar'], true)) return [];
 		$names = [];
-		foreach ($this->s->prospectOwnerIds($this->scope(), $filters) as $uid) {
+		foreach ($this->s->prospectSortUserIds($this->scope(), $filters) as $uid) {
 			$names[$uid] = $this->um->getDisplayName($uid) ?: $uid;
 		}
 		asort($names, SORT_NATURAL | SORT_FLAG_CASE);
@@ -559,7 +559,7 @@ class ApiController extends Controller {
 		$act = (string)$this->request->getParam('action', '');
 		$lim = in_array((int)$this->request->getParam('limit', 20), [10, 20, 30, 100], true) ? (int)$this->request->getParam('limit', 20) : 20;
 		$off = max(0, (int)$this->request->getParam('offset', 0));
-		$rows = $this->s->auditList($lim, $off, $act);
+		$rows = $this->s->auditList($lim, $off, $act, (string)$this->request->getParam('sort', 'date'), (string)$this->request->getParam('dir', 'desc'));
 		foreach ($rows as &$r) { $r['user_name'] = $r['user_id'] ? ($this->um->getDisplayName($r['user_id']) ?: $r['user_id']) : ''; }
 		unset($r);
 		return new JSONResponse(['rows' => $rows, 'total' => $this->s->auditCount($act)]);

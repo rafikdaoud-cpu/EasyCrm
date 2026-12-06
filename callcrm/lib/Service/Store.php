@@ -113,14 +113,16 @@ class Store {
 		}
 		return $rows;
 	}
+	private const HANDLED_BY_SQL = "(SELECT c.user_id FROM *PREFIX*callcrm_calls c WHERE c.prospect_id = p.id ORDER BY c.created_at DESC, c.id DESC LIMIT 1)";
 	private const ASSIGNED_AT_SQL = "(SELECT MAX(e.created_at) FROM *PREFIX*callcrm_client_events e WHERE e.prospect_id = p.id AND e.kind = 'assign')";
-	public function prospectOwnerIds(?string $uid, array $filters): array {
+	public function prospectSortUserIds(?string $uid, array $filters): array {
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('p.assigned_to')->distinct()->from('callcrm_prospects', 'p');
+		$column = ($filters['sort'] ?? '') === 'traitepar' ? self::HANDLED_BY_SQL : 'p.assigned_to';
+		$qb->selectAlias($qb->createFunction($column), 'sort_user')->distinct()->from('callcrm_prospects', 'p');
 		$this->where($qb, $uid, $filters);
-		$qb->andWhere($qb->expr()->neq('p.assigned_to', $qb->createNamedParameter('')))
-			->orderBy('p.assigned_to', 'ASC');
-		return array_column($qb->executeQuery()->fetchAll(), 'assigned_to');
+		$qb->andWhere($qb->expr()->neq($qb->createFunction($column), $qb->createNamedParameter('')))
+			->orderBy('sort_user', 'ASC');
+		return array_column($qb->executeQuery()->fetchAll(), 'sort_user');
 	}
 
 	public function search(?string $uid, array $f, int $limit, int $off): array {
@@ -131,10 +133,10 @@ class Store {
 		$qb->selectAlias($qb->createFunction(self::ASSIGNED_AT_SQL), 'assigned_at');
 		$this->where($qb, $uid, $f);
 		$cols = ['nom' => 'lastname', 'date' => 'created_at', 'statut' => 'status', 'wilaya' => 'c5', 'categorie' => 'c2', 'source' => 'source', 'appel' => 'last_call_at', 'rappel' => 'callback_at'];
-		if (($f['sort'] ?? '') === 'titulaire') {
+		if (in_array($f['sort'] ?? '', ['titulaire','traitepar'], true)) {
 			$owners = $f['owner_order'] ?? [];
 			if ($owners) {
-				$rank = 'CASE p.assigned_to';
+				$rank = 'CASE ' . ($f['sort'] === 'traitepar' ? self::HANDLED_BY_SQL : 'p.assigned_to');
 				foreach ($owners as $index => $owner) {
 					$rank .= ' WHEN ' . $qb->createNamedParameter((string)$owner) . ' THEN ' . $index;
 				}
@@ -517,9 +519,11 @@ class Store {
 			->andWhere($qb->expr()->eq('prospect_id', $qb->createNamedParameter($pid, IQueryBuilder::PARAM_INT)))->orderBy('id', 'DESC')->setMaxResults(10);
 		return $qb->executeQuery()->fetchAll();
 	}
-	public function auditList(int $limit, int $off, string $action = ''): array {
+	public function auditList(int $limit, int $off, string $action = '', string $sort = 'date', string $dir = 'desc'): array {
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('*')->from('callcrm_audit')->orderBy('id', 'DESC')->setMaxResults($limit)->setFirstResult($off);
+		$columns = ['date'=>'created_at','user'=>'user_id','action'=>'action','client'=>'prospect_id','detail'=>'detail'];
+		$qb->select('*')->from('callcrm_audit')->orderBy($columns[$sort] ?? 'created_at', $dir === 'asc' ? 'ASC' : 'DESC')
+			->addOrderBy('id', 'DESC')->setMaxResults($limit)->setFirstResult($off);
 		if ($action !== '') { $qb->where($qb->expr()->eq('action', $qb->createNamedParameter($action))); }
 		return $qb->executeQuery()->fetchAll();
 	}

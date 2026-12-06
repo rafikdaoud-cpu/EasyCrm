@@ -747,7 +747,6 @@ function callHistoryPage() {
   const columns = [['date','Date'],...(manager?[['agent','Commercial']]:[]),['client','Client'],
     ['phone','Téléphone'],['direction','Sens'],['status','Statut'],['duration','Durée parlée'],['category','Type de demande'],
     ['result','Qualification'],['note','Note de l’appel'],['quality','Qualité'],['evaluator','Évalué par']];
-  const SORTABLE = new Set(['date','agent','client','phone','direction','status','duration','category']);
   const quality = r => r.quality ? (r.quality.eliminated ? 'Éliminatoire' : (r.quality.score==null?'—':String(r.quality.score).replace('.',',')+' %')) : '';
   const resultLabel = r => r.result ? (ST[r.result]||r.result)+(r.reason?' · '+r.reason:'') : '';
   const talk = s => { s=Number(s)||0; const hh=Math.floor(s/3600), mm=Math.floor(s%3600/60), ss=s%60; return (hh?hh+' h ':'')+(hh||mm?mm+' min ':'')+ss+' s'; };
@@ -845,8 +844,8 @@ function callHistoryPage() {
           ...data.agents.map(agent=>h('option',{value:agent.uid},agent.name)));
         user.value=current;
       }
-      const header=columns.map(([key,label])=>SORTABLE.has(key)?h('th',{scope:'col','aria-sort':key===sort?(dir==='asc'?'ascending':'descending'):'none'},
-        h('button',{onclick:()=>{dir=sort===key&&dir==='asc'?'desc':'asc';sort=key;load(0);}},label+(key===sort?(dir==='asc'?' ↑':' ↓'):''))):h('th',{scope:'col'},label));
+      const header=columns.map(([key,label])=>h('th',{scope:'col','aria-sort':key===sort?(dir==='asc'?'ascending':'descending'):'none'},
+        h('button',{onclick:()=>{dir=sort===key&&dir==='asc'?'desc':'asc';sort=key;load(0);}},label+(key===sort?(dir==='asc'?' ↑':' ↓'):''))));
       const rows=data.rows.map(r=>{
         const name=[r.lastname,r.firstname].filter(Boolean).join(' ');
         return h('tr',{},h('td',{},r.started_at||'—'),
@@ -1400,7 +1399,7 @@ function rowHead(withCk, onSort) {
   return h('div', {class:'row crm-row-head'}, withCk ? h('div', {class:'cell-ck'}) : '', col('cell-who', 'Client', 'nom'),
     col('cell cell-w', fieldLabel('c5', 'Wilaya'), 'wilaya'), col('cell cell-c', fieldLabel('c2', 'Produit'), 'categorie'), col('cell cell-s', 'État', 'statut'),
     col('cell cell-cb', 'Rappel', 'rappel'), col('cell cell-d', 'Inscrit le', 'date'),
-    col('cell cell-m', 'Modifié le', 'modif'), col('cell cell-t', 'Traité par'), col('cell cell-owner', 'Assigné à', 'titulaire'), col('cell cell-ab', 'Assigné par', 'assignepar'), col('cell cell-at', 'Assigné le', 'assigne'), col('cell cell-src', 'Source', 'source'), h('div', {class:'cell cell-act'}));
+    col('cell cell-m', 'Modifié le', 'modif'), col('cell cell-t', 'Traité par', 'traitepar'), col('cell cell-owner', 'Assigné à', 'titulaire'), col('cell cell-ab', 'Assigné par', 'assignepar'), col('cell cell-at', 'Assigné le', 'assigne'), col('cell cell-src', 'Source', 'source'), h('div', {class:'cell cell-act'}));
 }
 
 /** Note non modifiable : tentatives sans succès (réponses « avec date de rappel »), avec date et heure exactes. */
@@ -3113,14 +3112,16 @@ const AUDIT = {transfer:'Transfert', status:'Changement de statut', auto_close:'
 function auditCard() {
   const box = h('div'), out = h('div', {class:'muted'});
   const act = h('select', {}, h('option', {value:''}, 'Toutes les actions'), Object.entries(AUDIT).map(([k, l]) => h('option', {value:k}, l)));
-  let page = 1; const size = 20;
+  let page = 1, sort='date', dir='desc'; const size = 20;
+  const columns=[['date','Date et heure'],['user','Utilisateur'],['action','Action'],['client','Fiche'],['detail','Détail']];
+  const sortBy=key=>{dir=key===sort&&dir==='asc'?'desc':'asc';sort=key;page=1;load();};
   const load = async () => {
     box.textContent = '…';
     try {
-      const r = await api('/audit?' + new URLSearchParams({action:act.value, limit:size, offset:(page - 1) * size}));
+      const r = await api('/audit?' + new URLSearchParams({action:act.value, sort, dir, limit:size, offset:(page - 1) * size}));
       const pages = Math.max(1, Math.ceil(r.total / size));
       out.replaceChildren(r.total + ' événement(s) — page ' + page + ' / ' + pages + ' ', h('button', {disabled: page <= 1, onclick: () => { page--; load(); }}, '◀'), ' ', h('button', {disabled: page >= pages, onclick: () => { page++; load(); }}, '▶'));
-      box.replaceChildren(r.rows.length ? h('div', {style:'overflow-x:auto'}, h('table', {class:'t', 'data-server-paged':'1'}, h('thead', {}, h('tr', {}, ['Date et heure', 'Utilisateur', 'Action', 'Fiche', 'Détail'].map(x => h('th', {}, x)))),
+      box.replaceChildren(r.rows.length ? h('div', {style:'overflow-x:auto'}, h('table', {class:'t', 'data-server-paged':'1'}, h('thead', {}, h('tr', {}, columns.map(([key,label])=>sortableHeading(label,key,sort,dir,sortBy)))),
         h('tbody', {}, r.rows.map(x => h('tr', {}, h('td', {style:'white-space:nowrap'}, fmtS(Number(x.created_at))), h('td', {}, x.user_name || '—'), h('td', {}, AUDIT[x.action] || x.action),
           h('td', {}, x.prospect_id ? h('a', {href:'#', onclick: e => { e.preventDefault(); detail(Number(x.prospect_id)); }}, '#' + x.prospect_id) : ''), h('td', {}, x.detail || '')))))) : h('p', {class:'muted'}, 'Aucun événement.'));
     } catch (e) { box.textContent = e.message; }
@@ -3829,7 +3830,7 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
         'Aucun produit. Vérifiez les filtres ou la publication du catalogue.';
       if(data.rows.length)content.tabIndex=0;else content.removeAttribute('tabindex');
       const bankCols=manage?[]:(data.banks||[]);
-      content.replaceChildren(data.rows.length?h('table',{class:'t'},
+      content.replaceChildren(data.rows.length?h('table',{class:'t','data-server-paged':'1'},
         h('thead',{},h('tr',{},columns.map(([key,label])=>sortableHeading(label,typeof key==='number'?'m'+key:key,sort,dir,sortBy)),bankCols.map(b=>sortableHeading(b.name.split(' – ')[0]+' · 60 mois','bank:'+b.id,sort,dir,sortBy)),manage?[sortableHeading('Publié','published',sort,dir,sortBy),h('th',{scope:'col'},'Tarification')]:h('th',{scope:'col'},'Actions'))),
         h('tbody',{},data.rows.map(row=>{
           const cells=columns.map(([key])=>{
@@ -5162,10 +5163,13 @@ function enhanceTable(table) {
   const anchor = table.closest('.presence-table, .crm-table-wrap, [style*="overflow"]') || table;
   anchor.before(tools); anchor.after(pager);
   // Lignes ajoutées ou remplacées plus tard (tri, actualisation) : on réapplique.
+  const resetSortPage=()=>{page=1;paginate();};
+  table.addEventListener('crm-table-sorted',resetSortPage);
   const observer = body ? new MutationObserver(apply) : null;
   observer?.observe(body, {childList:true});
   tableCleanup.set(table, () => {
     observer?.disconnect();
+    table.removeEventListener('crm-table-sorted',resetSortPage);
     tools.remove(); pager.remove();
     ths.forEach(th => th.querySelector(':scope > .crm-tbl-grip')?.remove());
     delete table.dataset.tblDone;
@@ -5203,14 +5207,19 @@ function attachHorizontalScroll(element) {
     }
   };
   viewport.addEventListener('scroll', sync, {passive:true});
-  const resize = new ResizeObserver(sync);
-  resize.observe(viewport);
-  if (table) resize.observe(element);
+  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(sync) : null;
+  if (resize) {
+    resize.observe(viewport);
+    if (table) resize.observe(element);
+  } else {
+    viewport.ownerDocument.defaultView?.addEventListener('resize', sync);
+  }
   const changes = new MutationObserver(sync);
   changes.observe(element, {childList:true, subtree:true, attributes:true, attributeFilter:['style','hidden','class']});
   sync();
   horizontalScrollCleanup.set(element, () => {
-    resize.disconnect();
+    if (resize) resize.disconnect();
+    else viewport.ownerDocument.defaultView?.removeEventListener('resize', sync);
     changes.disconnect();
     viewport.removeEventListener('scroll', sync);
     bars.forEach(bar => bar.remove());
@@ -5228,16 +5237,86 @@ function visitScrollableTables(nodes, action) {
     node.querySelectorAll(scrollableTables).forEach(action);
   }
 }
+const localSortCleanup = new WeakMap();
+const tableSortCollator = new Intl.Collator('fr', {numeric:true, sensitivity:'base'});
+function tableSortValue(cell) {
+  const input = cell.querySelector('input:not([type=button]), select, textarea');
+  const text = (cell.dataset.sortValue ?? (input ? (input.type==='checkbox' ? String(Number(input.checked)) :
+    (input.selectedOptions?.[0]?.textContent ?? input.value)) : cell.textContent)).trim();
+  if (!text || /^[—–-]+$/.test(text)) return null;
+  const date = /^(\d{2})[/.](\d{2})[/.](\d{4})(?:[ ,·]+(\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(text);
+  if (date) return Date.UTC(+date[3],+date[2]-1,+date[1],+(date[4]||0),+(date[5]||0),+(date[6]||0));
+  const number = /^([+−-]?\d[\d \u00a0\u202f]*(?:[,.]\d+)?)\s*(?:DA|DZD|%|s|j|min|h)?$/i.exec(text);
+  return number ? Number(number[1].replace(/\s/g,'').replace('−','-').replace(',','.')) : text;
+}
+
+function addLocalTableSort(table) {
+  if (table.dataset.serverPaged || localSortCleanup.has(table)) return;
+  const head = table.tHead?.rows[0];
+  if (!head || table.tHead.rows.length !== 1 || !table.tBodies.length) return;
+  const headers = [...head.cells];
+  if (headers.some(cell=>cell.colSpan!==1)) return;
+  let column = -1, ascending = true;
+  const controls = [];
+  const sortRows=()=>{
+    for (const body of table.tBodies) {
+      const rows=[...body.rows];
+      if (rows.some(row=>row.cells.length!==headers.length || row.cells[column].colSpan!==1)) continue;
+      const values=rows.map(row=>({row,value:tableSortValue(row.cells[column])}));
+      values.sort((a,b)=>{
+        if (a.value===null || b.value===null) return Number(a.value===null)-Number(b.value===null);
+        const order=typeof a.value==='number'&&typeof b.value==='number'?a.value-b.value:
+          tableSortCollator.compare(String(a.value),String(b.value));
+        return ascending?order:-order;
+      });
+      if (values.some((item,index)=>item.row!==rows[index])) body.append(...values.map(item=>item.row));
+    }
+    changes.takeRecords();
+  };
+  const changes=new MutationObserver(records=>{
+    if(column>=0 && records.some(record=>record.target.nodeName==='TBODY'))sortRows();
+  });
+  headers.forEach((header,index)=>{
+    const label = tblLabel(header);
+    if (!label || /^(actions?|sélection|garder|supprimer|ouvrir|tarification)$/i.test(label) ||
+      header.hasAttribute('aria-sort') || header.querySelector('button, a, input, select, [role=button]')) return;
+    const button = h('button', {class:'sort-heading crm-auto-sort',type:'button',title:'Trier par '+label});
+    const grip=header.querySelector(':scope > .crm-tbl-grip');
+    button.append(...[...header.childNodes].filter(node=>node!==grip));
+    header.insertBefore(button,grip);
+    controls.push({header,button,index});
+    button.addEventListener('click',()=>{
+      ascending=column===index?!ascending:true;
+      column=index;
+      sortRows();
+      controls.forEach(control=>{
+        control.header.setAttribute('aria-sort',control.index===column?(ascending?'ascending':'descending'):'none');
+      });
+      table.dispatchEvent(new Event('crm-table-sorted'));
+    });
+  });
+  if(controls.length)changes.observe(table,{childList:true,subtree:true});
+  localSortCleanup.set(table,()=>{
+    changes.disconnect();
+    controls.forEach(({header,button})=>{
+      button.replaceWith(...button.childNodes);
+      header.removeAttribute('aria-sort');
+    });
+    localSortCleanup.delete(table);
+  });
+}
+
 function prepareScrollableTable(element) {
   attachHorizontalScroll(element);
   if (element.tagName === 'TABLE') {
-    try { enhanceTable(element); } catch (e) {}
+    try { enhanceTable(element); addLocalTableSort(element); } catch (e) {}
   }
 }
 new MutationObserver(records => {
   for (const record of records) {
     visitScrollableTables(record.removedNodes, element => {
       if (root.contains(element)) return;
+      localSortCleanup.get(element)?.();
       tableCleanup.get(element)?.();
       horizontalScrollCleanup.get(element)?.();
     });

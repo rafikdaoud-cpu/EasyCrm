@@ -40,6 +40,9 @@ body[data-themes*="dark"] #callcrm,body[data-theme-dark] #callcrm{--brand:var(--
 #callcrm .dossier-result-counts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 #callcrm .dossier-result-count{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 #callcrm button.sort-heading{border:0;background:transparent;color:inherit;padding:4px 0;text-align:left;font-size:inherit;white-space:nowrap}
+#callcrm .crm-auto-sort::after{content:' ⇅';opacity:.65}
+#callcrm [aria-sort=ascending]>.crm-auto-sort::after{content:' ▲';opacity:1}
+#callcrm [aria-sort=descending]>.crm-auto-sort::after{content:' ▼';opacity:1}
 #callcrm button.sort-heading:hover{text-decoration:underline}
 #callcrm button.sort-heading:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
 .pause-screen{position:fixed;inset:0;width:100vw;max-width:none;height:100vh;max-height:none;margin:0;border:0;padding:20px;box-sizing:border-box;background:rgba(15,23,42,.97);color:#fff;z-index:300000}

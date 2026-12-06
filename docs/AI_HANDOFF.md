@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+## Tri des colonnes — Call CRM 0.61.33
+
+Modification réalisée par **Codex (OpenAI)**. Les tableaux HTML sans tri propre ont des en-têtes triables par texte, nombre ou date, avec valeurs manquantes à la fin. Le tri local traite les lignes chargées et conserve la pagination côté navigateur. Produits, Historique des appels, Journal d’activité et Dossiers clients conservent ou utilisent le tri serveur. Le tri de l’historique sur les évaluations et les qualifications est limité à 20 000 appels sur une période donnée, comme l’export.
+
 ## Tri des dossiers par titulaire — Call CRM 0.61.32
 
 Modification réalisée par **Codex (OpenAI)**. Le tri « Assigné à » ordonne les noms visibles avant pagination et s’applique aussi à l’export filtré. Les fiches sans titulaire restent à la fin dans les deux sens. Le bouton de tri demeure visible sur smartphone.
