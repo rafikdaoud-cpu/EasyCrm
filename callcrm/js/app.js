@@ -4032,7 +4032,7 @@ function readProductListing(book,xlsx){
 
 function productsSettingsCard(){
   const file=h('input',{type:'file',accept:'.xlsx','aria-label':'Classeur des mensualités'});
-  const message=h('p',{class:'muted',role:'status'}), preview=h('div',{class:'crm-table-wrap'});
+  const message=h('p',{class:'muted',role:'status','aria-live':'polite'}), preview=h('div',{class:'crm-table-wrap'});
   const listing=productsCard({manage:true});
   const refresh=()=>listing.dispatchEvent(new Event('crm-products-refresh'));
   let draft=[];
@@ -4050,7 +4050,7 @@ function productsSettingsCard(){
       const result=await api('/wa/products/import',{method:'POST',body:{listing:draft,update_prices:updatePrices.checked}});
       message.textContent=result.added+' ajouté(s), '+result.updated+' fiche(s) complétée(s), '+result.duplicates+' doublon(s) ignoré(s), '+result.unmatched+' référence(s) sans tarif pour la création ou introuvable(s). Total : '+result.count+'.';
       refresh();
-      draft=[];preview.replaceChildren();
+      draft=[];file.value='';preview.replaceChildren();
     }catch(error){message.textContent=error.message;}
     finally{file.disabled=false;save.disabled=!draft.length;}
   }},'Ajouter au catalogue');
@@ -4058,9 +4058,11 @@ function productsSettingsCard(){
     const input=file.files[0];
     if(!input)return;
     file.disabled=true;save.disabled=true;draft=[];preview.replaceChildren();
+    message.textContent='Lecture de « '+input.name+' »…';
     try{
       const xlsx=window.XLSX;
       if(!xlsx)throw new Error('Lecteur Excel indisponible.');
+      if(!/\.xlsx$/i.test(input.name))throw new Error('Sélectionnez le classeur Excel .xlsx téléchargé.');
       if(input.size>1048576)throw new Error('Le classeur doit faire 1 Mo maximum.');
       draft=readProductListing(xlsx.read(await input.arrayBuffer(),{type:'array'}),xlsx);
       const columns=['reference','designation','brand','family','purchase_ht','sale_ttc','availability','stock_quantity','stock_location','m12','m24','m36','m48','m60','product_url'];
@@ -4068,9 +4070,12 @@ function productsSettingsCard(){
         h('thead',{},h('tr',{},['Référence','Produit','Marque','Famille','Achat HT','Vente TTC','Disponibilité','Quantité CSM','Emplacement','12 mois','24 mois','36 mois','48 mois','60 mois','Lien produit'].map(label=>h('th',{scope:'col'},label)))),
         h('tbody',{},draft.slice(0,10).map(row=>h('tr',{},columns.map(key=>h('td',{},row[key]||'—')))))));
       const motos=draft.filter(row=>row.family==='Motos').length;
-      message.textContent=draft.length+' ligne(s) prêtes à publier, dont '+motos+' modèles ou variantes de motos. Aperçu des 10 premières lignes.';
-    }catch(error){message.textContent=error.message;}
-    finally{file.value='';file.disabled=false;save.disabled=!draft.length;}
+      message.textContent='« '+input.name+' » chargé · '+draft.length+' ligne(s) prêtes à publier, dont '+motos+' modèles ou variantes de motos. Aperçu des 10 premières lignes.';
+    }catch(error){
+      draft=[];file.value='';preview.replaceChildren();
+      message.textContent='Impossible de lire « '+input.name+' » : '+error.message;
+    }
+    finally{file.disabled=false;save.disabled=!draft.length;}
   });
   const panel=h('details',{class:'card'},h('summary',{},'Produits · Publication et import'),
     h('h3',{},'Importer les mensualités'),h('div',{class:'bar'},template,file,save),h('label',{},updatePrices,' Mettre à jour les prix existants'),message,preview,
