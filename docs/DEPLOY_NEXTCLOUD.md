@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.36** ouvre Linkus Mobile après la demande d’appel Yeastar dans CRM CSM Android 1.1. Le mobile vérifie que Linkus est installé avant de demander l’appel. Associer le commercial à son extension Yeastar et connecter Linkus Mobile à cette même extension. Déployer Call CRM seul. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
+
 **Call CRM 0.61.35** ajoute le filtre « Motifs de réponse » aux Dossiers clients et à l’export filtré. Déployer Call CRM seul avec `crm-deploy`. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
 
 **Call CRM 0.61.34** ajoute « Motifs de réponse » aux Dossiers clients, avec tri et export Excel. Déployer Call CRM seul avec `crm-deploy`. Aucune migration. Modification réalisée par **Codex (OpenAI)**.

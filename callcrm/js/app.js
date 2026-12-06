@@ -644,17 +644,27 @@ async function refreshYeastarRuntime(){try{yeastarRuntime=await api('/yeastar/ru
 const pbxState=s=>({REQUESTED:'Appel demandé',RING:'Sonnerie',ALERT:'Appel en cours',ANSWER:'Décroché',ANSWERED:'Décroché',HOLD:'En attente',BYE:'Terminé'}[s]||s);
 root.addEventListener('click',async e=>{
  const a=e.target.closest?.('a[href^="tel:"]');if(!a||!root.contains(a))return;
- const fiche=a.closest('[data-pid]');if(fiche)callBusy={pid:fiche.dataset.pid,until:Date.now()+20*60000};
- // Resolve configuration on every intentional call; do not silently fall back after an API failure.
+ const href=a.getAttribute('href');
+ const fiche=a.closest('[data-pid]');
+ if(fiche)callBusy={pid:fiche.dataset.pid,until:Date.now()+20*60000};
+ const android=typeof window.CRMApp?.prepareLinkus==='function';
  e.preventDefault();
- try{const config=await api('/yeastar/runtime');yeastarRuntime=config;
-  if(!config.enabled){window.location.href=a.href;return;}
+ if(a.dataset.dialing)return;
+ a.dataset.dialing='1';
+ try{
+  const config=await api('/yeastar/runtime');yeastarRuntime=config;
+  if(!config.enabled){
+   if(android)throw new Error('La téléphonie Yeastar doit être activée pour appeler depuis CRM CSM.');
+   window.location.href=href;return;
+  }
   if(!config.extension)throw new Error('Aucune extension Yeastar associée à votre compte.');
-  if(a.dataset.dialing)return;a.dataset.dialing='1';
-  const r=await api('/yeastar/dial',{method:'POST',body:{phone:decodeURIComponent(a.getAttribute('href').slice(4))}});
+  if(android&&!window.CRMApp.prepareLinkus())return;
+  const r=await api('/yeastar/dial',{method:'POST',body:{phone:decodeURIComponent(href.slice(4))}});
   if(r.call_id&&r.prospect_id)callBusy={pid:String(r.prospect_id),callId:r.call_id,until:Date.now()+20*60000};
   if(r.prospect_id)api('/prospects/'+r.prospect_id).then(d=>outboundGuide(d.prospect)).catch(()=>{});
-  const notice=h('div',{class:'crm-yeastar-toast',role:'status'},r.message||'Appel demandé. Répondez dans Linkus Web.');document.querySelector('.crm-yeastar-toast')?.remove();document.body.append(notice);setTimeout(()=>notice.remove(),4500);
+  const message=android?(r.duplicate?'Appel déjà demandé. Répondez dans Linkus Mobile.':'Appel demandé. Répondez dans Linkus Mobile.'):(r.message||'Appel demandé. Répondez dans Linkus Web.');
+  const notice=h('div',{class:'crm-yeastar-toast',role:'status'},message);document.querySelector('.crm-yeastar-toast')?.remove();document.body.append(notice);setTimeout(()=>notice.remove(),4500);
+  if(android)window.CRMApp.openLinkus();
  }catch(error){alert(error.message);}finally{delete a.dataset.dialing;}
 });
 async function pollYeastar(){

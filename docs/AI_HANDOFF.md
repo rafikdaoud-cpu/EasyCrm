@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.36 · CRM CSM Android 1.1
+
+Codex (OpenAI) a raccordé les appels sortants Android à Linkus Mobile. Le client Android vérifie la présence de Linkus avant le POST Yeastar et l’ouvre après acceptation. Le compte CRM et Linkus doivent utiliser la même extension Yeastar. Vérifier sur un téléphone le décrochage et le numéro présenté par le trunk. Voir [Déploiement Nextcloud](DEPLOY_NEXTCLOUD.md).
+
 ## Filtre des motifs de réponse — Call CRM 0.61.35
 
 Modification réalisée par **Codex (OpenAI)**. Le filtre de Dossiers clients propose les motifs configurés, la présence ou l’absence d’un motif. Il utilise le motif du dernier classement et s’applique au compteur, à la pagination et à l’export.
