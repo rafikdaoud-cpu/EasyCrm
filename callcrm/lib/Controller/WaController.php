@@ -277,6 +277,7 @@ class WaController extends Controller {
 		if (!$this->canReply() || !$this->a->can('view')) return $this->deny();
 		$manage = $this->request->getParam('manage')==='1';
 		if ($manage && $this->a->role()!=='admin') return $this->deny();
+		$stockDetails = $this->a->role() === 'admin' && ($manage || $this->request->getParam('stock_details') === '1');
 		$chatbot = Server::get(WaChatbot::class);
 		$listing = $chatbot->get()['listing'];
 		$hidden = $chatbot->hiddenProducts();
@@ -297,8 +298,9 @@ class WaController extends Controller {
 			$id = WaChatbot::productId($item);
 			$published = !isset($hidden[$id]);
 			if (!$published && !$manage) continue;
-			if ($manage) $item += ['id'=>$id,'published'=>$published,'purchase_ht'=>$row['purchase_ht'] ?? '', 'sale_ttc'=>$row['sale_ttc'] ?? '',
-				'stock_quantity'=>(string)($row['stock_quantity'] ?? ''),'stock_location'=>(string)($row['stock_location'] ?? '')];
+			if ($manage) $item += ['id'=>$id,'published'=>$published,'purchase_ht'=>$row['purchase_ht'] ?? '', 'sale_ttc'=>$row['sale_ttc'] ?? ''];
+			if ($stockDetails) $item += ['stock_quantity'=>(string)($row['stock_quantity'] ?? '')];
+			if ($manage) $item += ['stock_location'=>(string)($row['stock_location'] ?? '')];
 			if ($item['family']!=='') $families[$item['family']] = true;
 			if ($family!=='' && $item['family']!==$family) continue;
 			$search = $normalize(implode(' ',[$item['reference'],$item['designation'],$item['brand'],$item['family']]));
@@ -313,7 +315,8 @@ class WaController extends Controller {
 		$direction = $this->request->getParam('dir') === 'desc' ? -1 : 1;
 		$textFields = ['reference','designation','brand','family','availability'];
 		if ($manage) $textFields[] = 'stock_location';
-		$numberFields = $manage ? ['purchase_ht','sale_ttc','m12','m24','m36','m48','m60','published','stock_quantity'] : ['avg60'];
+		$numberFields = $manage ? ['purchase_ht','sale_ttc','m12','m24','m36','m48','m60','published'] : ['avg60'];
+		if ($stockDetails) $numberFields[] = 'stock_quantity';
 		$bankFields = array_combine(array_map(fn($b) => 'bank:' . $b['id'], $banks), $banks);
 		if (!in_array($sort, [...$textFields,...$numberFields], true) && !isset($bankFields[$sort])) {
 			$sort = 'designation';

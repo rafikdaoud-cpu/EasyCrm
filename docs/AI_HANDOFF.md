@@ -1,5 +1,10 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+
+### Call CRM 0.61.42 · Disponibilité et quantités dans la liste
+
+Codex (OpenAI) a placé la disponibilité immédiatement après le nom. Le catalogue standard et la recherche de produits dans une fiche demandent la quantité quand le compte est administrateur. Le serveur contrôle ce droit avant de renvoyer la quantité.
+
 ### Call CRM 0.61.41 · Tarification du catalogue
 
 Codex (OpenAI) a limité la réponse du catalogue commercial aux mensualités calculées par le simulateur. Les prix d’achat et de vente ainsi que le détail des mensualités importées restent dans la vue de gestion admin. La clé utilisée par les fiches et le simulateur est conservée.

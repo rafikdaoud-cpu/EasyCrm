@@ -3761,8 +3761,11 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
   const content=h('div',{class:'crm-table-wrap crm-products-table',role:'region','aria-label':'Résultats de la recherche de produits'}), status=h('p',{class:'muted',role:'status'});
   const publicationMessage=h('p',{class:'muted',role:'status'});
   const pagination=h('div',{class:'bar'});
-  const columns=[['reference','Référence'],['designation','Produit'],['brand','Marque'],['family','Famille'],['availability','Disponibilité'],
-    ...(manage ? [['stock_quantity','Quantité CSM'],['stock_location','Emplacement du stock'],['purchase_ht','Achat HT (DA)'],['sale_ttc','Vente TTC (DA)']] : []),
+  const stockDetails = me.role==='admin';
+  const columns=[['designation','Produit'],['availability','Disponibilité'],
+    ...(stockDetails ? [['stock_quantity','Quantité CSM']] : []),
+    ['reference','Référence'],['brand','Marque'],['family','Famille'],
+    ...(manage ? [['stock_location','Emplacement du stock'],['purchase_ht','Achat HT (DA)'],['sale_ttc','Vente TTC (DA)']] : []),
     ...(manage ? BANK_LOAN_TERMS.map(term=>[term,term+' mois']) : [['avg60','Moyenne 60 mois']])];
   const money=new Intl.NumberFormat('fr-DZ',{maximumFractionDigits:2});
   let offset=0,sequence=0,timer,sort='designation',dir='asc';
@@ -3837,7 +3840,7 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
     }
     status.textContent='Chargement…';pagination.replaceChildren();
     try{
-      const data=await api('/wa/products?'+new URLSearchParams({q:search.value,family:family.value,offset,sort,dir,manage:manage?'1':'0'}));
+      const data=await api('/wa/products?'+new URLSearchParams({q:search.value,family:family.value,offset,sort,dir,manage:manage?'1':'0',stock_details:stockDetails?'1':'0'}));
       if(request!==sequence)return;
       const selected=family.value;
       family.replaceChildren(h('option',{value:''},'Toutes les familles'),...data.families.map(name=>h('option',{value:name},name)));
@@ -3851,6 +3854,7 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
         h('tbody',{},data.rows.map(row=>{
           const cells=columns.map(([key])=>{
             if(key==='availability')return h('td',{},productAvailabilityLabel(row));
+            if(key==='stock_quantity')return h('td',{class:'crm-num'},row.stock_quantity===undefined||row.stock_quantity===''?'Non renseignée':row.stock_quantity);
             if(key==='avg60'){ // moyenne des mensualités 60 mois calculées pour les banques qui financent cette durée (pas le classeur)
               const v=Object.values(row.banks60||{}).filter(m=>m!=null).map(Number);
               return h('td',{class:'crm-num',title:v.length?'Moyenne de '+v.length+' banque(s)':'Aucune banque ne finance ce produit sur 60 mois'},v.length?h('strong',{},money.format(Math.round(v.reduce((a,b)=>a+b,0)/v.length*100)/100)+' DA'):'—');

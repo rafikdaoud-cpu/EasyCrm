@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.42** place la disponibilité juste après le produit et affiche la quantité CSM pour les admins dans l’onglet Produits et la recherche produit de la fiche. Les valeurs absentes sont signalées comme « Non renseignée ». Le serveur vérifie le rôle avant de renvoyer les quantités. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
+
 **Call CRM 0.61.41** réserve les mensualités brutes du classeur à la gestion admin, comme les prix d’achat et de vente. Les commerciaux reçoivent les mensualités calculées avec les paramètres du simulateur bancaire. Le catalogue et les fiches clients gardent les prix bruts côté serveur. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
 
 **Call CRM 0.61.40** réserve la quantité exacte et la ventilation du stock à l’administration des produits. Le catalogue commercial et les fiches clients affichent la disponibilité calculée. Un stock CSM positif donne « Disponible ». Un stock nul conserve « Chez le fournisseur » lorsque ce statut est renseigné et donne « Indisponible » dans les autres cas. Sans quantité, le statut enregistré est utilisé. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
