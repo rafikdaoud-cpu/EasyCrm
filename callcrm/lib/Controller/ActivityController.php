@@ -41,7 +41,7 @@ class ActivityController extends Controller {
    $timeline = $this->activity->timeline($id,$kind,$cursor);
    // Produits ajoutés (onglet Produits et chronologie complète) : disponibilité, lien et « Moyenne 60 mois » du jour,
    // calculée comme dans la page Produits (moyenne des banques, prix moins l’apport minimal) ; les mensualités du classeur sont retirées.
-   if (in_array($kind, ['product', 'all'], true) && array_filter($timeline['rows'], fn($e) => ($e['kind'] ?? '') === 'product')) {
+   if (in_array($kind, ['product', 'product_history', 'all'], true) && array_filter($timeline['rows'], fn($e) => ($e['kind'] ?? '') === 'product')) {
     $products = [];
     foreach (Server::get(WaChatbot::class)->get()['listing'] as $row) {
      $products[WaChatbot::productId($row)] = $row;

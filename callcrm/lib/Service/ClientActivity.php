@@ -126,9 +126,31 @@ class ClientActivity {
    throw $error;
   }
  }
+ public function clearProducts(WaChatbot $catalogue, string $confirmation): array {
+  if ($confirmation === '') {
+   $result = $catalogue->clearListing();
+   $q = $this->db->getQueryBuilder();
+   $result['detached'] = (int)$q->select($q->func()->count('*','n'))->from('callcrm_client_events')
+    ->where($q->expr()->eq('kind',$q->createNamedParameter('product')))->executeQuery()->fetchOne();
+   return $result;
+  }
+  $this->db->beginTransaction();
+  try {
+   $result = $catalogue->clearListing($confirmation);
+   $q = $this->db->getQueryBuilder();
+   $result['detached'] = $q->update('callcrm_client_events')
+    ->set('kind',$q->createNamedParameter('product_archived'))
+    ->where($q->expr()->eq('kind',$q->createNamedParameter('product')))->executeStatement();
+   $this->db->commit();
+   return $result;
+  } catch (\Throwable $error) {
+   $this->db->rollBack();
+   throw $error;
+  }
+ }
  /** Stable cursor across the three sources, including equal-second events. */
  public function timeline(int $pid, string $filter, string $cursor='', int $limit=30): array {
-  if (!in_array($filter,['all','call','note','sim','assign','appointment','sms','whatsapp','edit','share','product','archive'],true)) throw new \InvalidArgumentException('Filtre de chronologie invalide.');
+  if (!in_array($filter,['all','call','note','sim','assign','appointment','sms','whatsapp','edit','share','product','product_history','archive'],true)) throw new \InvalidArgumentException('Filtre de chronologie invalide.');
   $limit=max(1,min(100,$limit));$boundary=null;
   if ($cursor!=='') { $boundary=json_decode(base64_decode($cursor,true) ?: '',true);if (!is_array($boundary) || count($boundary)!==3 || !is_int($boundary[0]) || !is_int($boundary[1]) || !is_int($boundary[2])) throw new \InvalidArgumentException('Page de chronologie invalide.'); }
   $events=[];
@@ -142,7 +164,11 @@ class ClientActivity {
    if ($origin===1 && !in_array($filter,['all','sim'],true)) continue;
    $q=$this->db->getQueryBuilder();$q->select('*')->from($table)->where($origin===4?$q->expr()->in('conv_id',$q->createNamedParameter($convs,\OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT_ARRAY)):$q->expr()->eq('prospect_id',$q->createNamedParameter($pid)));
    if ($origin===1) $q->andWhere($q->expr()->eq('action',$q->createNamedParameter('sim')));
-   if ($origin===2 && $filter!=='all') $q->andWhere($q->expr()->eq('kind',$q->createNamedParameter($filter)));
+   if ($origin===2 && $filter==='product_history') {
+    $q->andWhere($q->expr()->in('kind',$q->createNamedParameter(['product','product_archived'], IQueryBuilder::PARAM_STR_ARRAY)));
+   } elseif ($origin===2 && $filter!=='all') {
+    $q->andWhere($q->expr()->eq('kind',$q->createNamedParameter($filter)));
+   }
    if ($boundary) {
     [$at,$source,$id]=$boundary;$older=$q->expr()->lt('created_at',$q->createNamedParameter($at));
     if ($origin<=$source) {
@@ -162,6 +188,7 @@ class ClientActivity {
     }
     $body=$origin===3?['result'=>$r['result'],'reason'=>$r['reason']??'','note'=>$r['note']??'','callback_at'=>(int)($r['callback_at']??0)]:json_decode($r[$origin===2?'body':'detail']??'',true);
     if (!is_array($body)) $body=[];
+    if ($origin===2 && $r['kind']==='product_archived') $body=array_intersect_key($body,array_flip(['reference','designation','brand','family']));
     if ($origin===2 && ($r['kind']??'')==='assign') { $body=['from'=>$this->userName($body['from']??null),'to'=>$this->userName($body['to']??null)]+(empty($body['creation'])?[]:['creation'=>(string)$body['creation']]); }
     $events[]=['id'=>$origin.':'.$r['id'],'kind'=>$origin===3?'call':($origin===1?'sim':$r['kind']),'created_at'=>(int)$r['created_at'],'author'=>$this->userName($r['user_id']??null),'body'=>$body,'sort'=>[(int)$r['created_at'],$origin,(int)$r['id']]];
    }

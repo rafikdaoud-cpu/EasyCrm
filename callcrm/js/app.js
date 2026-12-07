@@ -217,12 +217,13 @@ window.addEventListener('beforeunload',e=>{if([...dirtyChecks.values()].some(v=>
 function chronology(pid){
  const box=h('details',{class:'card crm-chronology'}),items=h('div'),message=h('p',{class:'muted'});let kind='all',cursor='',sequence=0;
  const more=h('button',{onclick:()=>load(true)},'Afficher les événements précédents');
- const title={call:'Appel',note:'Note',edit:'Fiche modifiée',share:'Accès accordé après un appel entrant',sim:'Simulation enregistrée',assign:'Affectation modifiée',appointment:'Rendez-vous',documents:'Documents client',sms:'SMS envoyé',whatsapp:'WhatsApp',product:'Produit ajouté',archive:'Archivage du dossier'};
+ const title={call:'Appel',note:'Note',edit:'Fiche modifiée',share:'Accès accordé après un appel entrant',sim:'Simulation enregistrée',assign:'Affectation modifiée',appointment:'Rendez-vous',documents:'Documents client',sms:'SMS envoyé',whatsapp:'WhatsApp',product:'Produit ajouté',product_archived:'Ancien produit ajouté',archive:'Archivage du dossier'};
  const render=e=>{const b=e.body||{};let body;
   if(e.kind==='call')body=[h('strong',{},ST[b.result]||b.result),b.reason?h('p',{},'Motif : '+b.reason):'',b.note?h('p',{},b.note):'',b.callback_at?h('small',{},'Rappel : '+fmt(b.callback_at)):'',e.recording?h('div',{class:'crm-event-audio'},recAudio({controls:true,preload:'none',src:API+'/yeastar/recordings/'+e.recording.id+'/audio','aria-label':'Écouter l’appel'}),h('small',{class:'muted'},'Enregistrement · '+e.recording.talk+' s de conversation')):''];
   else if(e.kind==='assign')body=[b.creation?'Attribuée à la création ('+({import:'import',manuel:'saisie manuelle',appel:'appel entrant',whatsapp:'WhatsApp'}[b.creation]||b.creation)+') : '+b.to:b.from+' → '+b.to];
   else if(e.kind==='sim')body=[h('strong',{},Math.round(b.total||0).toLocaleString('fr-FR')+' DA'),h('p',{},[b.in?.model,b.in?.w&&b.in?.l?b.in.w+' × '+b.in.l+' m':''].filter(Boolean).join(' · '))];
   else if(e.kind==='product')body=[h('strong',{},b.designation||b.reference||'Produit'),productDetails(b),h('p',{},productPayments(b))];
+  else if(e.kind==='product_archived')body=[h('strong',{},b.designation||b.reference||'Produit'),b.designation&&b.reference?h('small',{},b.reference):'',productDetails(b),h('p',{class:'muted'},'Retiré de la fiche lors du vidage du catalogue.')];
   else if(e.kind==='appointment')body=[h('strong',{},b.title),h('p',{},fmt(b.starts_at)+' · '+({open:'Prévu',done:'Terminé',cancelled:'Annulé'}[b.state]||'')),b.notes||''];
   else if(e.kind==='documents')body=[b.action==='received'?'Le client a terminé l’envoi : '+b.count+' document(s)'+(b.folder?' · '+b.folder:''):b.action==='started'?'Le client a commencé à envoyer ses documents (livrés au fur et à mesure)':'Lien envoyé au client : '+b.count+' document(s) demandé(s)'+(b.expires_at?', valable jusqu’au '+fmt(b.expires_at):'')];
   else if(e.kind==='sms')body=[h('p',{class:'crm-sms-text'},b.text||''),h('small',{class:b.ok?'muted':'err'},(b.ok?'Envoyé':'Échec : '+(b.error||'refusé'))+(b.segments?' · '+b.segments+' SMS':'')+(b.batch?' · envoi groupé':''))];
@@ -237,8 +238,8 @@ function chronology(pid){
   try{const r=await api('/prospects/'+pid+'/timeline?'+new URLSearchParams({kind,cursor:append?cursor:''}));if(request!==sequence)return;if(!box.isConnected)return;
    if(!append)items.replaceChildren();items.append(...r.rows.map(render));cursor=r.cursor;more.hidden=!r.has_more;message.textContent=items.children.length?'':'Aucun événement pour ce filtre.';
   }catch(e){if(request===sequence)message.textContent=e.message;}finally{if(request===sequence)more.disabled=false;}}
- const filters=h('div',{class:'bar crm-timeline-filters'},[['all','Tout'],['call','Appels'],['note','Notes'],['edit','Modifications'],['share','Accès partagés'],['sim','Simulations'],['assign','Affectations'],['appointment','Rendez-vous'],['product','Produits'],['whatsapp','WhatsApp'],...(me.sms?.enabled?[['sms','SMS']]:[])].map(([key,label])=>h('button',{class:key==='all'?'on':'',onclick:e=>{kind=key;filters.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===e.currentTarget));load();}},label)));
- box.addEventListener('crm-product-added',()=>{if(box.open&&(kind==='all'||kind==='product'))load();});
+ const filters=h('div',{class:'bar crm-timeline-filters'},[['all','Tout'],['call','Appels'],['note','Notes'],['edit','Modifications'],['share','Accès partagés'],['sim','Simulations'],['assign','Affectations'],['appointment','Rendez-vous'],['product_history','Produits'],['whatsapp','WhatsApp'],...(me.sms?.enabled?[['sms','SMS']]:[])].map(([key,label])=>h('button',{class:key==='all'?'on':'',onclick:e=>{kind=key;filters.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===e.currentTarget));load();}},label)));
+ box.addEventListener('crm-product-added',()=>{if(box.open&&(kind==='all'||kind==='product_history'))load();});
  const noteForm = me.can.call ? h('form',{class:'bar crm-shared-note'},h('textarea',{rows:2,maxlength:4000,required:true,'aria-label':'Note au dossier',placeholder:'Note au dossier'}),h('button',{class:'primary',type:'submit'},'Ajouter une note'),h('span',{role:'status'})) : null;
  if(noteForm) noteForm.onsubmit=async e=>{
   e.preventDefault();
@@ -4110,20 +4111,20 @@ function productsSettingsCard(){
     clearReplacement();setBusy(true);
     try{
       const summary=await api('/wa/products/clear',{method:'POST',body:{}});
-      if(!summary.removed){message.textContent='Le catalogue est déjà vide.';return;}
+      if(!summary.removed&&!summary.detached){message.textContent='Le catalogue et les listes de produits des fiches sont déjà vides.';return;}
       const cancel=h('button',{type:'button',onclick:clearReplacement},'Annuler');
       const apply=h('button',{type:'button',class:'primary',onclick:async()=>{
         setBusy(true);apply.disabled=true;cancel.disabled=true;
         try{
           const result=await api('/wa/products/clear',{method:'POST',body:{confirmation:summary.confirmation}});
           if(result.backup_saved)backup.hidden=false;
-          message.textContent='Catalogue vidé · '+result.removed+' produit(s) retiré(s). Vous pouvez importer le nouveau fichier.';
+          message.textContent='Catalogue vidé · '+result.removed+' produit(s) retiré(s), '+result.detached+' retrait(s) des fiches. Vous pouvez importer le nouveau fichier.';
           refresh();
         }catch(error){message.textContent=error.message;}
         finally{clearReplacement();setBusy(false);}
       }},'Confirmer le vidage');
       replacement.replaceChildren(h('h3',{},'Vider le catalogue'),
-        h('p',{},summary.removed+' produit(s) seront retirés du catalogue. Les produits déjà ajoutés aux fiches clients y resteront.'),
+        h('p',{},summary.removed+' produit(s) seront retirés du catalogue et '+summary.detached+' ajout(s) seront retirés des listes de produits des fiches. Les traces resteront dans la chronologie.'),
         h('p',{},'Une sauvegarde sera conservée.'),h('div',{class:'bar'},cancel,apply));
       replacement.hidden=false;
       cancel.focus();

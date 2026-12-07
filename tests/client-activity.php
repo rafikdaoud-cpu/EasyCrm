@@ -64,6 +64,23 @@ namespace {
 if($folder==='callcrm'){$db->pdo->exec("INSERT INTO {$db->prefix}_wa_conv(id,prospect_id) VALUES(7,1),(8,2)");$db->pdo->exec("INSERT INTO {$db->prefix}_wa_msg(conv_id,direction,type,body,user_id,status,created_at) VALUES(7,'in','text','Salam, ch7al ?',NULL,'',4000000000),(7,'out','text','Bonjour','auto','sent',4000000001),(7,'out','image','','alice','sent',4000000002),(8,'in','text','autre client',NULL,'',4000000003)");
 $wa=$activity->timeline(1,'whatsapp')['rows'];check(count($wa)===3&&$wa[0]['kind']==='whatsapp'&&$wa[0]['author']==='Nom alice'&&$wa[1]['author']==='Robot WhatsApp'&&$wa[2]['author']==='Client'&&$wa[2]['body']['text']==='Salam, ch7al ?','WhatsApp messages of the client only, with authors');
 check(array_column($activity->timeline(1,'all','',3)['rows'],'kind')===['whatsapp','whatsapp','whatsapp'],'WhatsApp messages appear in the full chronology');check(!array_filter($activity->timeline(1,'call')['rows'],fn($e)=>$e['kind']==='whatsapp'),'call filter excludes WhatsApp');}check(count(array_filter($all,fn($e)=>$e['author']==='Ancien utilisateur'))===65,'deleted authors have a readable fallback without GUID');
+ if ($folder === 'callcrm') {
+  require $root.'/lib/Service/WaChatbot.php';
+  $catalogue = new \OCA\CallCrm\Service\WaChatbot($config);
+  $product = ['reference'=>'A','designation'=>'Produit A','m60'=>'1000','product_url'=>'https://csmtaksit.dz/a'];
+  $activity->addProduct(1,'alice',$product);
+  $activity->addProduct(2,'bob',$product);
+  $preview = $activity->clearProducts($catalogue,'');
+  check($preview['removed'] === 0 && $preview['detached'] === 2,'preview counts products still attached to clients even with empty catalogue');
+  check(count($activity->timeline(1,'product')['rows']) === 1,'preview keeps product active');
+  $cleared = $activity->clearProducts($catalogue,$preview['confirmation']);
+  check($cleared['detached'] === 2 && !$activity->timeline(1,'product')['rows'] && !$activity->timeline(2,'product')['rows'],'clear detaches products from every client');
+  $old = $activity->timeline(1,'product_history')['rows'][0];
+  check($old['kind'] === 'product_archived' && $old['author'] === 'Nom alice' &&
+   $old['body'] === ['reference'=>'A','designation'=>'Produit A'],'chronology retains product identity and author without financial data or links');
+  $activity->addProduct(1,'alice',$product);
+  check(count($activity->timeline(1,'product')['rows']) === 1 && count($activity->timeline(1,'product_history')['rows']) === 2,'same product can be added again after import');
+ }
  $spring=$activityClass::dayRanges((new DateTimeImmutable('2026-03-29 12:00',new DateTimeZone('Europe/Paris')))->getTimestamp(),'Europe/Paris');check($spring['today'][1]-$spring['today'][0]===23*3600,'civil day handles DST without fixed 86400 seconds');
  $statuses='OCA\\'.$ns.'\\Service\\Statuses';$all=$statuses::all();$by=array_column($all,null,'key');check(in_array('Prix trop élevé',$by['pas_interesse']['reason_options'],true)&&!in_array('Prix trop élevé',$by['injoignable']['reason_options'],true),'motifs are specific to each outcome');
  $by['interesse']['reason_options']=['Projet cuisine','Projet cuisine','Autre'];$statuses::save(array_values($by),[]);check($statuses::get('interesse')['reason_options']===['Projet cuisine','Autre'],'administrator can customize and deduplicate outcome motifs');

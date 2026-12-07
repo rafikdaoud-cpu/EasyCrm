@@ -2,6 +2,7 @@
 namespace OCA\CallCrm\Controller;
 use OCA\CallCrm\AppInfo\Application;
 use OCA\CallCrm\Service\Access;
+use OCA\CallCrm\Service\ClientActivity;
 use OCA\CallCrm\Service\Lookup;
 use OCA\CallCrm\Service\Store;
 use OCA\CallCrm\Service\Wa;
@@ -448,12 +449,12 @@ class WaController extends Controller {
 			return $this->err('Confirmation invalide.');
 		}
 		try {
-			$result = Server::get(WaChatbot::class)->clearListing($confirmation);
+			$result = Server::get(ClientActivity::class)->clearProducts(Server::get(WaChatbot::class),$confirmation);
 		} catch (\DomainException $error) {
 			return $this->err($error->getMessage(),409);
 		}
-		if ($result['backup_saved']) {
-			$this->s->audit($this->a->uid(),'products_clear',null,$result['removed'].' produit(s) retiré(s)');
+		if ($confirmation !== '' && ($result['removed'] || $result['detached'])) {
+			$this->s->audit($this->a->uid(),'products_clear',null,$result['removed'].' produit(s) retiré(s) du catalogue · '.$result['detached'].' retrait(s) des fiches');
 		}
 		return new JSONResponse($result);
 	}
