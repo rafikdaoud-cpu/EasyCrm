@@ -361,6 +361,26 @@ class WaChatbot {
 		return $result;
 	}
 
+	public function clearListing(string $confirmation = ''): array {
+		$before = $this->config->getAppValue('callcrm','wa_chatbot','');
+		$token = hash('sha256', "clear-listing\n".$before);
+		$removed = count($this->get()['listing']);
+		$result = ['removed'=>$removed, 'confirmation'=>$token, 'backup_saved'=>false];
+		if ($confirmation === '') return $result;
+		if (!hash_equals($token, $confirmation) || $this->config->getAppValue('callcrm','wa_chatbot','') !== $before) {
+			throw new \DomainException('Le catalogue a changé. Relancez la confirmation.');
+		}
+		if ($removed === 0) return $result;
+		$config = json_decode($before, true, 512, JSON_THROW_ON_ERROR);
+		unset($config['listing_zip']);
+		$config['listing'] = [];
+		$encoded = json_encode($config, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+		$this->config->setAppValue('callcrm','wa_listing_backup',$before);
+		$this->config->setAppValue('callcrm','wa_chatbot',$encoded);
+		$result['backup_saved'] = true;
+		return $result;
+	}
+
 	public function listingBackup(): string {
 		return $this->config->getAppValue('callcrm','wa_listing_backup','');
 	}

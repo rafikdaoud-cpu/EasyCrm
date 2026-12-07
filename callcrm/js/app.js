@@ -4057,6 +4057,7 @@ function productsSettingsCard(){
     file.disabled=busy;
     save.disabled=busy||!draft.length;
     replace.disabled=busy||!draft.length;
+    clear.disabled=busy;
   }
   const template=h('button',{type:'button',onclick:()=>{
     const xlsx=window.XLSX;
@@ -4105,6 +4106,30 @@ function productsSettingsCard(){
     }catch(error){message.textContent=error.message;}
     finally{setBusy(false);}
   }},'Remplacer le catalogue');
+  const clear=h('button',{type:'button',onclick:async()=>{
+    clearReplacement();setBusy(true);
+    try{
+      const summary=await api('/wa/products/clear',{method:'POST',body:{}});
+      if(!summary.removed){message.textContent='Le catalogue est déjà vide.';return;}
+      const cancel=h('button',{type:'button',onclick:clearReplacement},'Annuler');
+      const apply=h('button',{type:'button',class:'primary',onclick:async()=>{
+        setBusy(true);apply.disabled=true;cancel.disabled=true;
+        try{
+          const result=await api('/wa/products/clear',{method:'POST',body:{confirmation:summary.confirmation}});
+          if(result.backup_saved)backup.hidden=false;
+          message.textContent='Catalogue vidé · '+result.removed+' produit(s) retiré(s). Vous pouvez importer le nouveau fichier.';
+          refresh();
+        }catch(error){message.textContent=error.message;}
+        finally{clearReplacement();setBusy(false);}
+      }},'Confirmer le vidage');
+      replacement.replaceChildren(h('h3',{},'Vider le catalogue'),
+        h('p',{},summary.removed+' produit(s) seront retirés du catalogue. Les produits déjà ajoutés aux fiches clients y resteront.'),
+        h('p',{},'Une sauvegarde sera conservée.'),h('div',{class:'bar'},cancel,apply));
+      replacement.hidden=false;
+      cancel.focus();
+    }catch(error){message.textContent=error.message;}
+    finally{setBusy(false);}
+  }},'Vider le catalogue');
   file.addEventListener('change',async()=>{
     const input=file.files[0];
     if(!input)return;
@@ -4129,7 +4154,7 @@ function productsSettingsCard(){
     finally{setBusy(false);}
   });
   const panel=h('details',{class:'card'},h('summary',{},'Produits · Publication et import'),
-    h('h3',{},'Importer les mensualités'),h('div',{class:'bar'},template,file,save,replace,backup),h('label',{},updatePrices,' Mettre à jour les prix existants'),message,preview,replacement,
+    h('h3',{},'Importer les mensualités'),h('div',{class:'bar'},template,file,save,replace,clear,backup),h('label',{},updatePrices,' Mettre à jour les prix existants'),message,preview,replacement,
     h('h3',{},'Gérer les produits'),listing);
   panel.addEventListener('toggle',()=>{if(panel.open)refresh();});
   return panel;

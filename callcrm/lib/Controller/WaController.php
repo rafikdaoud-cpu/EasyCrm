@@ -441,6 +441,24 @@ class WaController extends Controller {
 	}
 
 	#[NoAdminRequired]
+	public function clearProducts(): JSONResponse {
+		if ($this->a->role() !== 'admin') return $this->deny();
+		$confirmation = $this->request->getParam('confirmation','');
+		if (!is_string($confirmation) || ($confirmation !== '' && !preg_match('/^[a-f0-9]{64}$/D',$confirmation))) {
+			return $this->err('Confirmation invalide.');
+		}
+		try {
+			$result = Server::get(WaChatbot::class)->clearListing($confirmation);
+		} catch (\DomainException $error) {
+			return $this->err($error->getMessage(),409);
+		}
+		if ($result['backup_saved']) {
+			$this->s->audit($this->a->uid(),'products_clear',null,$result['removed'].' produit(s) retiré(s)');
+		}
+		return new JSONResponse($result);
+	}
+
+	#[NoAdminRequired]
 	#[NoCSRFRequired]
 	public function productBackup(): DataDownloadResponse|JSONResponse {
 		if ($this->a->role() !== 'admin') return $this->deny();

@@ -67,5 +67,26 @@ namespace {
 	$catalogue->setProductPublished($id,true);
 	$published = $catalogue->publishedConfig()['listing'][0];
 	check(!array_key_exists('stock_quantity',$published) && !array_key_exists('stock_location',$published), 'Quantité absente de la configuration publiée');
+	$beforeClear = $config->values;
+	$clear = $catalogue->clearListing();
+	check($clear['removed'] === 2 && $config->values === $beforeClear, 'Aperçu du vidage sans écriture');
+	$catalogue->mergeListing([['reference'=>'E','designation'=>'Produit E','sale_ttc'=>'60000']]);
+	try {
+		$catalogue->clearListing($clear['confirmation']);
+		throw new \RuntimeException('La confirmation périmée doit être refusée');
+	} catch (\DomainException) {}
+	$previewClear = $catalogue->clearListing();
+	$beforeClear = $config->values['wa_chatbot'];
+	$beforeSettings = $catalogue->get();
+	$cleared = $catalogue->clearListing($previewClear['confirmation']);
+	check($cleared['removed'] === 3 && $cleared['backup_saved'], 'Vidage confirmé');
+	check($catalogue->listingBackup() === $beforeClear, 'Sauvegarde exacte avant vidage');
+	$beforeSettings['listing'] = [];
+	check($catalogue->get() === $beforeSettings, 'Seul le listing a été vidé');
+	$empty = $catalogue->clearListing();
+	$catalogue->clearListing($empty['confirmation']);
+	check($catalogue->listingBackup() === $beforeClear, 'Le vidage à vide conserve la sauvegarde');
+	$catalogue->mergeListing([['reference'=>'A','designation'=>'Produit A','sale_ttc'=>'50000']]);
+	check(array_column($catalogue->get()['listing'], 'reference') === ['A'], 'Nouvel import après vidage');
 	echo "Remplacement du catalogue : OK\n";
 }

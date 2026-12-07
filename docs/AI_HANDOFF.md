@@ -1,5 +1,8 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.45 · Vidage du catalogue
+
+Codex (OpenAI) a ajouté un aperçu et une confirmation liés à l’état du listing. Le serveur contrôle le rôle administrateur et le CSRF, conserve la sauvegarde privée et journalise le vidage. Seul le listing de produits est vidé. Les fiches conservent leurs événements produits et les règles de publication existantes restent configurées. Le scénario de vidage puis de réimport est couvert dans `tests/catalogue-replacement.php`.
 
 ### Call CRM 0.61.44 · Notifications et vocaux Android
 
