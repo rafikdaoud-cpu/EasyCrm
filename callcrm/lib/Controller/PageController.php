@@ -11,6 +11,14 @@ class PageController extends Controller {
 	public function __construct(IRequest $r, private IURLGenerator $url) { parent::__construct(Application::APP_ID, $r); }
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
+	public function whatsapp(): TemplateResponse {
+		return new TemplateResponse(Application::APP_ID, 'main', [
+			'api' => rtrim($this->url->linkToRoute('callcrm.page.index'), '/') . '/api',
+			'whatsapp_only' => true,
+		]);
+	}
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
 	public function index(): TemplateResponse {
 		return new TemplateResponse(Application::APP_ID, 'main', ['api' => rtrim($this->url->linkToRoute('callcrm.page.index'), '/') . '/api']);
 	}

@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.43** ajoute la page WhatsApp dédiée pour l’application Android **WhatsApp CSM**. Elle utilise les conversations du CRM, l’identification Nextcloud et les autorisations existantes. L’interface affiche la messagerie, la recherche, les pièces jointes et les actions sur les conversations selon les droits. Déployer Call CRM seul. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
+
 **Call CRM 0.61.42** place la disponibilité juste après le produit et affiche la quantité CSM pour les admins dans l’onglet Produits et la recherche produit de la fiche. Les valeurs absentes sont signalées comme « Non renseignée ». Le serveur vérifie le rôle avant de renvoyer les quantités. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
 
 **Call CRM 0.61.41** réserve les mensualités brutes du classeur à la gestion admin, comme les prix d’achat et de vente. Les commerciaux reçoivent les mensualités calculées avec les paramètres du simulateur bancaire. Le catalogue et les fiches clients gardent les prix bruts côté serveur. Aucune migration. Modification réalisée par **Codex (OpenAI)**.

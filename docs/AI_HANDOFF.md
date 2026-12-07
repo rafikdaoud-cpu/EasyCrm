@@ -1,6 +1,11 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
 
+### Call CRM 0.61.43 · Application WhatsApp CSM
+
+Codex (OpenAI) a ajouté la route /whatsapp dédiée à la messagerie, utilisée par la variante Android indépendante. Les droits WhatsApp restent ceux du compte CRM. Les commerciaux continuent à suivre l’état de présence, y compris la reprise après une pause. Le module ouvre la boîte WhatsApp sans les menus CRM ou Nextcloud.
+
+
 ### Call CRM 0.61.42 · Disponibilité et quantités dans la liste
 
 Codex (OpenAI) a placé la disponibilité immédiatement après le nom. Le catalogue standard et la recherche de produits dans une fiche demandent la quantité quand le compte est administrateur. Le serveur contrôle ce droit avant de renvoyer la quantité.

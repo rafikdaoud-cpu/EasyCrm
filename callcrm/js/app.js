@@ -3,6 +3,7 @@ const root = document.getElementById('callcrm');
 const tblStore = {get(k, d) { try { const v = JSON.parse(localStorage.getItem('callcrm_tbl_' + k)); return v === null ? d : v; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('callcrm_tbl_' + k, JSON.stringify(v)); } catch (e) {} }};
 const API = root.dataset.api;
+const whatsappOnly = root.dataset.whatsappOnly === "1";
 const tok = () => document.head.dataset.requesttoken || (window.OC && OC.requestToken) || '';
 let ST = {}, RES = [], STD = {}, STC = {}, KINDS = {}, TABS = [];
 function applyStatuses() {
@@ -989,7 +990,13 @@ function documentSettingsCard(){
  }catch(e){message.textContent=e.message;}}setTimeout(load,0);return box;
 }
 
-const show = (...n) => { dirtyChecks.clear(); root.classList.add('crm-workspace'); root.replaceChildren(nav(), h('div', {class:'crm-main'}, workspaceHeader(), h('div', {class:'crm-page'}, ...n.flat()))); paintCounters(); paintWa(); if (typeof paintMissedBadge === 'function') paintMissedBadge(); };
+const show = (...n) => {
+  dirtyChecks.clear();
+  if (whatsappOnly) {
+    root.replaceChildren(h('main',{class:'crm-wa-only-page'}, ...n.flat()));
+    return;
+  }
+  root.classList.add('crm-workspace'); root.replaceChildren(nav(), h('div', {class:'crm-main'}, workspaceHeader(), h('div', {class:'crm-page'}, ...n.flat()))); paintCounters(); paintWa(); if (typeof paintMissedBadge === 'function') paintMissedBadge(); };
 let CNT = {overdue:0, today:null, goal:0};
 /** Badge des rappels en retard + progression de l'objectif quotidien (commerciaux). */
 async function paintCounters() {
@@ -4651,7 +4658,7 @@ async function waList(off = 0, keep) {
   let t; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { off = 0; load(); }, 350); });
   if (u) u.addEventListener('change', () => { off = 0; load(); });
   show(h('div', {class:'bar'}, h('h2', {}, '💬 WhatsApp'),
-    ['commercial','superviseur','admin'].includes(me.role) ? h('button', {onclick:() => waLearningPage()}, 'Améliorer le chatbot') : ''), tabs, h('div', {class:'bar'}, q, u || ''), box);
+    !whatsappOnly && ['commercial','superviseur','admin'].includes(me.role) ? h('button', {onclick:() => waLearningPage()}, 'Améliorer le chatbot') : ''), tabs, h('div', {class:'bar'}, q, u || ''), box);
   load(); paintWa();
   const myView = ++waView;
   const iv = setInterval(() => { if (waView !== myView || !document.body.contains(box)) return clearInterval(iv); load(); }, 20000);
@@ -4744,7 +4751,7 @@ async function waConv(id, back) {
       h('h2', {style:'margin:6px 0'}, c.prospect_name || c.name || c.phone || c.wa_id, ' ', h('span', {class:'muted'}, waWho(c))),
       c.name && c.prospect_name && c.name !== c.prospect_name ? h('div', {class:'muted'}, 'Nom WhatsApp : ' + c.name) : '',
       h('div', {class:'muted'}, c.owner_name ? '👤 ' + c.owner_name : '👥 File d’attente', ' · ', waWin(c), c.status === 'resolu' ? ' · ✔ Lue' : ''),
-      c.prospect_id ? h('button', {onclick: () => detail(c.prospect_id)}, '📇 Ouvrir la fiche' + (c.prospect_status ? ' (' + (ST[c.prospect_status] || c.prospect_status) + ')' : '')) : '');
+      c.prospect_id && !whatsappOnly ? h('button', {onclick: () => detail(c.prospect_id)}, '📇 Ouvrir la fiche' + (c.prospect_status ? ' (' + (ST[c.prospect_status] || c.prospect_status) + ')' : '')) : '');
     const atBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 60;
     thread.replaceChildren(...dd.messages.map(m => h('div', {class:'wa-b ' + (m.dir === 'out' ? 'out' : 'in')},
       waMedia(m), m.body ? h('div', {class:'wa-t'}, m.body) : '',
@@ -4773,7 +4780,7 @@ async function waConv(id, back) {
       waVoiceRecorder(body=>api('/wa/'+id+'/send',{method:'POST',body}),async()=>paint(await api('/wa/'+id))),msg)
     : h('div', {class:'card'}, h('p', {}, 'Le client n’a pas écrit depuis plus de 24 h : réponse libre impossible, mais vous pouvez envoyer un modèle approuvé.'),
         waComposer({windowOpen:false, clientName: c0.prospect_name || c0.name || '', send: body => api('/wa/' + id + '/send', {method:'POST', body}), done: async () => { paint(await api('/wa/' + id)); }}),
-        c0.phone ? h('a', {class:'big', href:'tel:' + c0.phone}, '📞 Appeler ' + c0.phone) : '');
+        c0.phone && !whatsappOnly ? h('a', {class:'big', href:'tel:' + c0.phone}, '📞 Appeler ' + c0.phone) : '');
   // ---- actions superviseur ----
   const amsg = h('span', {class:'muted'});
   const actions = h('div', {class:'bar', style:'align-items:center'});
@@ -4781,7 +4788,7 @@ async function waConv(id, back) {
     const asg = h('select', {}, h('option', {value:''}, '— File d’attente —'), me.commerciaux.map(u => h('option', {value:u.uid, selected: c0.owner === u.uid}, u.name)));
     asg.addEventListener('change', async () => { amsg.textContent = '…'; try { await api('/wa/' + id + '/assign', {method:'POST', body:{uid: asg.value}}); amsg.textContent = 'Attribuée.'; paint(await api('/wa/' + id)); paintWa(); } catch (e) { amsg.textContent = e.message; } });
     actions.append(h('label', {}, 'Attribuer à ', asg));
-    if (!c0.prospect_id) {
+    if (!c0.prospect_id && !whatsappOnly) {
       const nmIn = h('input', {type:'text', value: c0.name || '', placeholder:'Nom du client'});
       const cat = h('select', {}, h('option', {value:''}, 'Catégorie —'), (me.options.c2 || []).map(x => h('option', {value:x}, x)));
       actions.append(h('details', {class:'card', style:'width:100%'}, h('summary', {style:'cursor:pointer'}, '➕ Créer la fiche prospect de ce numéro'),
@@ -5133,6 +5140,20 @@ function crmChat() {
         h('button', {onclick:() => window.location.reload()}, 'Réessayer'));
       return;
     }
+  }
+  if (whatsappOnly) {
+    if (!waCanSend() || me.can.mask) {
+      root.textContent = 'Accès à la messagerie WhatsApp refusé.';
+      return;
+    }
+    tab = 'wa';
+    waList();
+    if (me.role === 'commercial') {
+      setInterval(updateMyPresence, 30000);
+      window.addEventListener('online', () => updateMyPresence());
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) updateMyPresence(); });
+    }
+    return;
   }
   go(me.role === 'commercial' ? 'journee' : 'dossiers');
   // Lien d'une notification « documents reçus » : #fiche=<id> ouvre directement la fiche du client.
