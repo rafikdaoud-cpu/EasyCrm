@@ -62,3 +62,21 @@ test('client file offers a first WhatsApp message to its own commercial and open
  const ro=setup({ctx:{me:{role:'lecture',uid:'r'}}});ro.root.append(vm.runInContext('waOnProspect',ro.ctx)(8,{lastname:'Z',phone:'0770000004'}));await tick();
  assert.equal(ro.root.textContent,'','read-only users see nothing new');
 });
+
+test('dedicated WhatsApp page launches the inbox without opening the CRM workspace',async()=>{
+ const entry=source.slice(source.indexOf('(async () => {\n  setDepth();'),source.indexOf('/* ---- Tableaux'));
+ const page=source.slice(source.indexOf('const show = (...n)'),source.indexOf('\n', source.indexOf('paintCounters(); paintWa();',source.indexOf('const show = (...n)'))));
+ const dom=new JSDOM('<div id="callcrm"></div>',{url:'https://cloud.example.test/apps/callcrm/whatsapp'});
+ const document=dom.window.document,root=document.querySelector('#callcrm'),calls=[];
+ const ctx=vm.createContext({root,document,window:dom.window,whatsappOnly:true,dirtyChecks:new Map(),
+  banner:document.createElement('div'),setDepth(){},applyStatuses(){},paintBanner(){},flushQueue(){},
+  h: (tag,attrs,...content)=>{const value=document.createElement(tag);value.className=attrs.class||'';value.append(...content);return value;},
+  api:async path=>{calls.push(path);return {role:'admin',can:{}};},
+  waCanSend:()=>true,waList:()=>vm.runInContext("show('Conversations WhatsApp')",ctx),
+  go:()=>assert.fail('La navigation CRM doit rester inaccessible sur cette page')
+ });
+ await vm.runInContext(page+'\n'+entry,ctx);
+ assert.deepEqual(calls,['/me']);
+ assert.equal(root.querySelector('main').textContent,'Conversations WhatsApp');
+ assert.equal(root.querySelector('.nav, .crm-main'),null);
+});
