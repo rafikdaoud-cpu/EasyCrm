@@ -584,12 +584,15 @@ class WaController extends Controller {
 		return new JSONResponse(['rows' => $rows, 'total' => $this->wa->count($this->scope(), $box, $q, $user), 'limit' => $lim]);
 	}
 	#[NoAdminRequired]
+	#[NoCSRFRequired]
 	public function counters(): JSONResponse {
 		if (!$this->a->can('view')) { return $this->deny(); }
 		$sc = $this->scope();
 		// commercial : ses messages non lus ; superviseur / admin / lecture : messages non lus de la file d'attente
-		return new JSONResponse(['unread' => $sc === null ? $this->wa->unread(null, 'queue') : $this->wa->unread($sc, 'all'),
-			'queue' => $sc === null ? $this->wa->count(null, 'queue') : 0]);
+		$unread = $this->wa->unreadSnapshot($sc, $sc === null ? 'queue' : 'all');
+		$response = new JSONResponse($unread + ['queue' => $sc === null ? $this->wa->count(null, 'queue') : 0]);
+		$response->addHeader('Cache-Control', 'private, no-store');
+		return $response;
 	}
 	#[NoAdminRequired]
 	public function show(int $id): JSONResponse {

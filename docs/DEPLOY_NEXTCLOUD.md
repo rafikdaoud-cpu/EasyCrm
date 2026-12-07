@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.44** étend le compteur WhatsApp privé utilisé par Android avec l’heure du dernier message entrant parmi les conversations non lues. La lecture utilise l’authentification Nextcloud et les droits de la boîte. L’application **WhatsApp CSM 1.2** utilise ce compteur pour les vérifications périodiques Android et ajoute l’enregistrement et l’écoute des vocaux. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
+
 **Call CRM 0.61.43** ajoute la page WhatsApp dédiée pour l’application Android **WhatsApp CSM**. Elle utilise les conversations du CRM, l’identification Nextcloud et les autorisations existantes. L’interface affiche la messagerie, la recherche, les pièces jointes et les actions sur les conversations selon les droits. Déployer Call CRM seul. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
 
 **Call CRM 0.61.42** place la disponibilité juste après le produit et affiche la quantité CSM pour les admins dans l’onglet Produits et la recherche produit de la fiche. Les valeurs absentes sont signalées comme « Non renseignée ». Le serveur vérifie le rôle avant de renvoyer les quantités. Aucune migration. Modification réalisée par **Codex (OpenAI)**.

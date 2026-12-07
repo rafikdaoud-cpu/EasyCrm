@@ -133,10 +133,17 @@ class Wa {
 	}
 	/** Somme des messages non lus des conversations visibles */
 	public function unread(?string $uid, string $box = 'all'): int {
+		return $this->unreadSnapshot($uid, $box)['unread'];
+	}
+	public function unreadSnapshot(?string $uid, string $box = 'all'): array {
 		$qb = $this->db->getQueryBuilder();
-		$qb->select($qb->func()->sum('c.unread'))->from('callcrm_wa_conv', 'c')->leftJoin('c', 'callcrm_prospects', 'p', $qb->expr()->eq('c.prospect_id', 'p.id'));
+		$qb->selectAlias($qb->func()->sum('c.unread'), 'unread')
+			->selectAlias($qb->func()->max('c.last_in_at'), 'latest_unread')
+			->from('callcrm_wa_conv', 'c')->leftJoin('c', 'callcrm_prospects', 'p', $qb->expr()->eq('c.prospect_id', 'p.id'));
 		$this->filter($qb, $uid, $box, '', '');
-		return (int)$qb->executeQuery()->fetchOne();
+		$qb->andWhere($qb->expr()->gt('c.unread', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)));
+		$row = $qb->executeQuery()->fetchAssociative();
+		return ['unread' => (int)($row['unread'] ?? 0), 'latest_unread' => (int)($row['latest_unread'] ?? 0)];
 	}
 	public function messages(int $convId, int $limit = 300): array {
 		$qb = $this->db->getQueryBuilder();

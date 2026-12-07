@@ -1,6 +1,11 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
 
+### Call CRM 0.61.44 · Notifications et vocaux Android
+
+Codex (OpenAI) a ajouté un marqueur de dernier entrant non lu à la lecture du compteur WhatsApp, avec la portée d’accès existante. Android authentifie ses vérifications planifiées par le mot de passe d’application Nextcloud. Les notifications sont génériques et leur délai dépend de JobScheduler. Les vocaux natifs utilisent le point d’envoi WhatsApp habituel.
+
+
 ### Call CRM 0.61.43 · Application WhatsApp CSM
 
 Codex (OpenAI) a ajouté la route /whatsapp dédiée à la messagerie, utilisée par la variante Android indépendante. Les droits WhatsApp restent ceux du compte CRM. Les commerciaux continuent à suivre l’état de présence, y compris la reprise après une pause. Le module ouvre la boîte WhatsApp sans les menus CRM ou Nextcloud.
