@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.47** accepte les horodatages Google Sheets du type `2026/10/28 9:10:48 PM GMT+1`. Pour rattraper des réponses antérieures au curseur, sélectionner la source concernée, enregistrer une date de départ antérieure et relancer son import. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
+
 **Call CRM 0.61.46** étend **Vider le catalogue** aux produits ajoutés aux fiches clients. Le récapitulatif indique le nombre de produits du catalogue et le nombre de retraits des fiches. La chronologie conserve la désignation, la référence, la marque, la famille, la date d’ajout et son auteur. Le nouveau fichier Excel peut ensuite être publié. Aucune migration.
 
 **Call CRM 0.61.45** ajoute **Vider le catalogue** dans Administration → Produits · Publication et import. Seuls les administrateurs peuvent confirmer le vidage. Les produits historisés restent sur leurs fiches clients. Le dernier état du catalogue peut être téléchargé après l’opération depuis le même panneau. Le vidage conserve le fichier Excel déjà sélectionné, prêt à être importé.

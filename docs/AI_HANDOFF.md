@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.47 · Horodatages Google Sheets
+
+Codex (OpenAI) a étendu le parseur au format année/mois/jour avec AM/PM et décalage GMT. La date est convertie en heure d’Alger avant la comparaison avec le curseur par source. Le format historique reste accepté. Cas couverts dans `tests/gsheet-import.php`.
+
 ### Call CRM 0.61.46 · Historique des produits retirés
 
 Codex (OpenAI) a étendu le vidage à tous les événements produits actifs, y compris lorsque le catalogue a déjà été vidé. Le traitement marque les événements comme archivés. Le filtre Produits de la chronologie inclut ces traces et la liste active de la fiche les exclut. La trace expose uniquement l’identité du produit. La commande d’ajout peut recréer une entrée active pour la même référence.

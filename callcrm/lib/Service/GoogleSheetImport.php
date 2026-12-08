@@ -127,10 +127,17 @@ class GoogleSheetImport {
 		return (string)($t['access_token'] ?? '');
 	}
 
-	/** « 12/4/2026 10:52:27 » (format du formulaire, mois/jour/année) → « 2026-12-04 10:52:27 » ; '' si illisible. */
+	/** Normalise les horodatages du formulaire à l’heure d’Alger ; chaîne vide si illisible. */
 	public static function stamp(string $v): string {
 		if (preg_match('#^(\d{1,2})/(\d{1,2})/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?#', trim($v), $m)) {
 			return sprintf('%04d-%02d-%02d %02d:%02d:%02d', $m[3], $m[1], $m[2], $m[4], $m[5], $m[6] ?? 0);
+		}
+		if (preg_match('#^(\d{4})/(\d{1,2})/(\d{1,2})\s+(0?[1-9]|1[0-2]):([0-5]\d):([0-5]\d)\s+(AM|PM)\s+GMT([+-])(0?\d|1[0-4])(?::([0-5]\d))?$#iD', trim($v), $m)
+			&& checkdate((int)$m[2], (int)$m[3], (int)$m[1])) {
+			$hour = (int)$m[4] % 12 + (strtoupper($m[7]) === 'PM' ? 12 : 0);
+			$stamp = sprintf('%04d-%02d-%02d %02d:%02d:%02d%s%02d:%02d',
+				$m[1], $m[2], $m[3], $hour, $m[5], $m[6], $m[8], $m[9], $m[10] ?? 0);
+			return (new \DateTimeImmutable($stamp))->setTimezone(new \DateTimeZone('Africa/Algiers'))->format('Y-m-d H:i:s');
 		}
 		return '';
 	}
