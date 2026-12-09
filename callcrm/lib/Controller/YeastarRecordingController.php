@@ -15,12 +15,20 @@ class YeastarRecordingController extends Controller {
     private function manager(): bool { return in_array($this->access->role(),['admin','superviseur'],true); }
     private function visible(int $pid): bool {
         $p=$this->store->get($pid);
-        return $p && ($this->manager() || ($this->access->role()==='commercial' && $p['assigned_to']===$this->access->uid()));
+        return $p && self::mayListen($this->access->role(),$this->access->uid(),['prospect_id'=>$pid,'user_id'=>''],$p,$this->store->hasSharedAccess($pid,$this->access->uid()),false);
     }
     private function allowed(array $r): bool {
-        // Service qualité : écoute tous les appels enregistrés pour les évaluer.
-        if ($this->access->can('quality')) return true;
-        return $r['prospect_id'] ? $this->visible((int)$r['prospect_id']) : $this->manager();
+        $p=$r['prospect_id'] ? $this->store->get((int)$r['prospect_id']) : null;
+        $shared=$p ? $this->store->hasSharedAccess((int)$r['prospect_id'],$this->access->uid()) : false;
+        return self::mayListen($this->access->role(),$this->access->uid(),$r,$p,$shared,$this->access->can('quality'));
+    }
+    /** Écoute d'un enregistrement : service qualité (tout), responsables (tout), chacun ses propres appels (évaluations comprises, même
+     *  sur la fiche d'un collègue ou sans fiche), commercial les appels de ses clients et des clients partagés avec lui. */
+    public static function mayListen(string $role, string $uid, array $r, ?array $p, bool $shared, bool $quality): bool {
+        if ($role==='none') return false;
+        if ($quality || in_array($role,['admin','superviseur'],true)) return true;
+        if ((string)($r['user_id'] ?? '')!=='' && $r['user_id']===$uid) return true;
+        return $role==='commercial' && $p!==null && ($p['assigned_to']===$uid || $shared);
     }
     private function recordingList(?int $pid, bool $qualityOnly = false): JSONResponse {
         $result = $this->recordings->list($pid,max(0,(int)$this->request->getParam('offset',0)));

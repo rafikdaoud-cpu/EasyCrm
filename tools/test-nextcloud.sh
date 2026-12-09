@@ -37,6 +37,7 @@ node --test tests/callcrm-analytics-ui.cjs
 "$PHP_BIN" tests/sms-bulk.php
 "$PHP_BIN" tests/yeastar-routing.php
 "$PHP_BIN" tests/short-calls.php
+"$PHP_BIN" tests/recording-access.php
 "$PHP_BIN" tests/yeastar-cdr.php
 "$PHP_BIN" tests/yeastar-teams.php
 "$PHP_BIN" tests/call-dashboard-selection.php
