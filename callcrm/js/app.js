@@ -2591,7 +2591,8 @@ function pilotagePage() {
   }
   const columns=[['name','Commercial'],['status','Disponibilité CRM'],['incoming','Décrochés'],['outgoing','Sortants'],
     ['outgoing_answered','Sortants aboutis'],['outgoing_no_answer','Sortants sans réponse'],
-    ['assigned','Prospects affectés'],['pending','À traiter'],['processed','Traités'],['late','Rappels en retard']];
+    ['assigned','Prospects affectés'],['pending','À traiter'],['processed','Traités'],['late','Rappels en retard'],
+    ['online','Temps en poste',true],['pause','Pause',true],['lunch','Déjeuner',true]];  // true : colonne ajoutable (menu « Colonnes »)
   const table=h('div',{class:'scroll'});
   function drawTable() {
     const ordered=[...report.rows].sort((a,b)=>{
@@ -2599,12 +2600,12 @@ function pilotagePage() {
       return direction*delta || a.name.localeCompare(b.name,'fr');
     });
     if(!ordered.length){table.replaceChildren(h('p',{class:'muted'},'Aucun commercial pour cette sélection.'));return;}
-    const headings=columns.map(([key,label])=>h('th',{scope:'col','aria-sort':key===sort?(direction===1?'ascending':'descending'):'none'},
+    const headings=columns.map(([key,label,optional])=>h('th',{scope:'col','data-optional':optional?'1':null,'aria-sort':key===sort?(direction===1?'ascending':'descending'):'none'},
       h('button',{type:'button',class:'sort-heading',onclick:()=>{direction=sort===key?-direction:1;sort=key;drawTable();}},
         label+(key===sort?(direction===1?' ↑':' ↓'):''))));
     const rows=ordered.map(row=>h('tr',{},h('th',{scope:'row'},row.name),
       h('td',{},h('span',{class:'pilotage-status '+row.status},statuses[row.status]||'Inconnu')),
-      ['incoming','outgoing','outgoing_answered','outgoing_no_answer','pending','processed','late'].map(key=>h('td',{},String(row[key]??0)))));
+      columns.slice(2).map(([key,,optional])=>h('td',{},optional?duration(row[key]||0):String(row[key]??0)))));
     table.replaceChildren(h('table',{class:'t'},h('thead',{},h('tr',{},headings)),h('tbody',{},rows)));
   }
   function draw() {
