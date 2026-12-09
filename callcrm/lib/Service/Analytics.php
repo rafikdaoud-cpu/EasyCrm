@@ -229,7 +229,7 @@ class Analytics {
 		$fixed = ['direction' => ['inbound' => 'Entrant', 'outbound' => 'Sortant'], 'outcome' => ['answered' => 'Répondu', 'lost' => 'Perdu (ouverture)', 'closed' => 'Établissement fermé'],
 			'sender' => ['client' => 'Client', 'agent' => 'Conseiller', 'bot' => 'Robot'], 'sms_kind' => ['manual' => 'Par un commercial', 'bulk' => 'Envoi groupé', 'auto' => 'Automatique'],
 			'kind' => ['call' => 'Appel', 'wa' => 'WhatsApp'],
-			'source' => ['import' => 'Import', 'formulaire' => 'Formulaire du site', 'appel' => 'Appel entrant', 'manuel' => 'Saisie manuelle', 'whatsapp' => 'WhatsApp']];
+			'source' => ['import' => 'Import', 'formulaire' => 'Formulaire du site', 'appel' => 'Appel entrant', 'manuel' => 'Saisie manuelle', 'whatsapp' => 'WhatsApp', 'gsheet' => 'Import auto (Google Sheets)']];
 		return $fixed[$d][$v] ?? ($v === '' ? 'Non renseigné' : $v);
 	}
 

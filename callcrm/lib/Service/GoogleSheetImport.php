@@ -200,11 +200,11 @@ class GoogleSheetImport {
 			$rem = trim($row[7] . ($why ? ' [Formulaire, valeur non reconnue — ' . implode(' ; ', $why) . ']' : ''));
 			$to = ($s['assign'] ?? 'none') === 'team' && $cat !== '' ? $this->owner($cat) : null;
 			$created = (new \DateTimeImmutable($at, new \DateTimeZone('Africa/Algiers')))->getTimestamp();
-			$id = $this->store->insert('callcrm_prospects', ['source' => 'formulaire', 'extra' => null, 'lastname' => mb_substr($row[1] ?: 'Client ' . $phone, 0, 255),
+			$id = $this->store->insert('callcrm_prospects', ['source' => 'gsheet', 'extra' => null, 'lastname' => mb_substr($row[1] ?: 'Client ' . $phone, 0, 255),
 				'firstname' => '', 'email' => '', 'phone' => $phone, 'c1' => '', 'c2' => $cat, 'c3' => $job, 'c4' => Lookup::latin($row[5]), 'c5' => $wil,
 				'remarque' => mb_substr($rem, 0, 4000), 'assigned_to' => $to, 'status' => 'nouveau', 'created_at' => min($created, time()),
 				'last_note' => $s['label'] . ' · réponse du ' . $at]);
-			$this->store->assignedAtCreation($id, 'formulaire', $to, 'formulaire');
+			$this->store->assignedAtCreation($id, 'gsheet', $to, 'gsheet');
 			$n++;
 		}
 		$s['since'] = $last; $s['last_run'] = date('c'); $s['last_error'] = '';

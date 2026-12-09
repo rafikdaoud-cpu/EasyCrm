@@ -322,7 +322,7 @@ class DailyReport {
 		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">SMS envoyés</h2>' . $bars(array_filter(['Par les commerciaux' => $s['manual'] ?? 0, 'Envoi groupé' => $s['bulk'] ?? 0,
 			'Automatiques hors horaires' => $s['auto_closed'] ?? 0, 'Automatiques après appel manqué' => $s['auto_missed'] ?? 0]), '#0891b2');
 		$h .= self::qualityHtml($c['quality'] ?? [], $name, $bars);
-		$srcLabels = ['import' => 'Import', 'formulaire' => 'Formulaire du site', 'appel' => 'Appel entrant', 'manuel' => 'Saisie manuelle', 'whatsapp' => 'WhatsApp', '' => 'Non renseignée'];
+		$srcLabels = ['import' => 'Import', 'formulaire' => 'Formulaire du site', 'appel' => 'Appel entrant', 'manuel' => 'Saisie manuelle', 'whatsapp' => 'WhatsApp', 'gsheet' => 'Import auto (Google Sheets)', '' => 'Non renseignée'];
 		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">Par source</h2><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:#f3f4f6"><th style="text-align:left;padding:6px">Source</th><th style="padding:6px">Nouveaux dossiers</th><th style="padding:6px">Intéressés</th><th style="padding:6px">Qualifiés</th></tr>';
 		foreach ($c['sources'] as $s => $v) $h .= '<tr><td style="padding:6px;border-top:1px solid #e5e7eb">' . $e($srcLabels[$s] ?? $s) . '</td><td style="text-align:center;border-top:1px solid #e5e7eb">' . (int)($v['created'] ?? 0) . '</td><td style="text-align:center;border-top:1px solid #e5e7eb">' . (int)($v['interested'] ?? 0) . '</td><td style="text-align:center;border-top:1px solid #e5e7eb">' . (int)($v['qualified'] ?? 0) . '</td></tr>';
 		$h .= '</table>';

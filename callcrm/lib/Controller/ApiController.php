@@ -290,7 +290,7 @@ class ApiController extends Controller {
 				$r['assigned_to_name'] = $owner === '' ? null : ($names[$owner] ??= ($this->um->getDisplayName($owner) ?: $owner));
 				$a = (string)($r['assigned_by'] ?? '');
 				if ($a === '' && !empty($r['assigned_to'])) {  // fiche attribuée à sa création, avant que la création soit tracée
-					$r['assigned_by_name'] = 'À la création · ' . (['import' => 'import', 'formulaire' => 'formulaire', 'appel' => 'appel entrant', 'manuel' => 'saisie manuelle', 'whatsapp' => 'WhatsApp'][ClientActivity::sourceOf($r)] ?? 'origine inconnue');
+					$r['assigned_by_name'] = 'À la création · ' . (['import' => 'import', 'formulaire' => 'formulaire', 'appel' => 'appel entrant', 'manuel' => 'saisie manuelle', 'whatsapp' => 'WhatsApp', 'gsheet' => 'import auto Google Sheets'][ClientActivity::sourceOf($r)] ?? 'origine inconnue');
 					$r['assigned_at'] = $r['created_at'];
 					continue;
 				}
@@ -317,7 +317,7 @@ class ApiController extends Controller {
 			'Statut','Motifs de réponse','Source','Commercial','Traité par','Inscrit le','Dernier appel','Dernière modification','Rappel prévu'],
 			$filters['archived']?['Archivé le']:[],$phone?['Commentaire']:[])];
 		$labels = Statuses::labels();
-		$sources = ['formulaire'=>'Formulaire réseaux sociaux','appel'=>'Appel téléphonique','import'=>'Import Excel','manuel'=>'Saisie manuelle','whatsapp'=>'WhatsApp'];
+		$sources = ['formulaire'=>'Formulaire réseaux sociaux','appel'=>'Appel téléphonique','import'=>'Import Excel','manuel'=>'Saisie manuelle','whatsapp'=>'WhatsApp','gsheet'=>'Import auto (Google Sheets)'];
 		$tz = new \DateTimeZone(Prefs::all()['tz']);
 		$date = static fn($value)=>$value?(new \DateTimeImmutable('@'.(int)$value))->setTimezone($tz)->format('d/m/Y H:i'):'';
 		$user = function (?string $uid) use (&$names): string {

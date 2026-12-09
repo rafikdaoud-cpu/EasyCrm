@@ -41,7 +41,7 @@ const h = (t, a = {}, ...c) => {
   return e;
 };
 /** Origine du prospect : libellés et pastille, partagés par la liste des dossiers, la fiche et « À relancer ». */
-const SOURCES = {formulaire:'Formulaire réseaux sociaux', appel:'Appel téléphonique', import:'Import Excel', manuel:'Saisie manuelle', whatsapp:'WhatsApp'};
+const SOURCES = {formulaire:'Formulaire réseaux sociaux', appel:'Appel téléphonique', import:'Import Excel', manuel:'Saisie manuelle', whatsapp:'WhatsApp', gsheet:'Import auto (Google Sheets)'};
 const sourceOf = r => r.source || (r.c1 === 'Facebook /prospects' ? 'formulaire' : '');
 const srcBadge = r => { const k = sourceOf(r); return k ? h('span', {class:'crm-source crm-source-' + k, title:'Source du prospect'}, SOURCES[k] || k) : ''; };
 /* SMS ICOSNET : comptage identique au serveur (GSM 160/153, Unicode 70/67) et fenêtre de rédaction. */
@@ -2749,7 +2749,7 @@ function callDashboardCard() {
 }
 
 /** Clients par source et par commercial pour un statut (Qualifié par défaut) : mêmes filtres que « Dossiers par statut ». */
-const SOURCE_LABELS = {import:'Import', formulaire:'Formulaire du site', appel:'Appel entrant', manuel:'Saisie manuelle', whatsapp:'WhatsApp', '':'Non renseignée'};
+const SOURCE_LABELS = {import:'Import', formulaire:'Formulaire du site', appel:'Appel entrant', manuel:'Saisie manuelle', whatsapp:'WhatsApp', gsheet:'Import auto (Google Sheets)', '':'Non renseignée'};
 function sourceStats(rows, nameOf) {
   const keys = Object.keys(STD).filter(k => STD[k].active !== false);
   const def = keys.find(k => /qualifi/i.test(ST[k] || '')) || (keys.includes('interesse') ? 'interesse' : keys[0]);
