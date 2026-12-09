@@ -43,6 +43,42 @@ const h = (t, a = {}, ...c) => {
 /** Origine du prospect : libellés et pastille, partagés par la liste des dossiers, la fiche et « À relancer ». */
 const SOURCES = {formulaire:'Formulaire réseaux sociaux', appel:'Appel téléphonique', import:'Import Excel', manuel:'Saisie manuelle', whatsapp:'WhatsApp', gsheet:'Import auto (Google Sheets)'};
 const sourceOf = r => r.source || (r.c1 === 'Facebook /prospects' ? 'formulaire' : '');
+// Explication de chaque indicateur, affichée au survol de sa carte.
+const TIPS = {  // explication affichée au survol de chaque carte
+      'Total des appels':'Appels reçus + appels sortants sur la période.',
+      'Appels reçus':'Tous les appels entrants, y compris hors horaires et abandons au menu d’accueil.',
+      'Taux de réponse':'Part des appels entrants (pendant l’ouverture) décrochés par un commercial.',
+      'Appels manqués':'Le poste ou la file a sonné 4 secondes ou plus, puis personne n’a décroché. Le commercial avait le temps de répondre : à rappeler en priorité.',
+      'Manqués rappelés':'Appels manqués dont le numéro a ensuite été rappelé par un commercial (même après la période affichée).',
+      'Appels perdus':'Le client a raccroché avant la sonnerie ou après moins de 4 secondes : presque pas le temps de décrocher.',
+      'Perdus rappelés':'Appels perdus dont le numéro a ensuite été rappelé par un commercial.',
+      'Abandons au menu d’accueil':'Le client a raccroché pendant le message d’accueil, avant d’arriver à un commercial ou à la file : aucun poste n’a sonné. Un chiffre élevé signale un menu vocal trop long ou peu clair.',
+      'Hors horaires':'Appels reçus quand l’établissement est fermé (vendredi, avant l’ouverture ou après la fermeture).',
+      'Appels sortants':'Tous les appels passés par les commerciaux.',
+      'Sortants aboutis':'Appels sortants où le client a décroché.',
+      'Sortants sans réponse':'Appels sortants où le client n’a pas décroché.',
+      'Sortants occupés ou en échec':'Ligne occupée, numéro injoignable ou appel annulé.',
+      'Prospects affectés':'Prospects attribués aux commerciaux sur la période.',
+      'Dossiers traités':'Dossiers classés (traités) par les commerciaux sur la période.',
+      'Numéros en appel manqué':'Numéros distincts qui ont appelé sans être décrochés (manqué ou perdu) sur la période.',
+      'En attente':'Appels manqués pas encore rappelés ni classés : à rappeler.',
+      'Clos':'Appels manqués réglés : rappelés par un commercial, client qui a rappelé, ou résultat saisi sur sa fiche.',
+      'Délai moyen avant rappel':'Temps moyen entre l’appel manqué et le premier rappel d’un commercial.',
+      'Appels':'Appels saisis dans le CRM (résultat enregistré sur une fiche) sur la période.',
+      'Contacts':'Appels où le client a été joint. Taux de contact = contacts ÷ appels.',
+      'Intéressés':'Contacts qui se sont montrés intéressés. Taux d’intérêt = intéressés ÷ contacts.',
+      'À rappeler':'Fiches dont le dernier résultat est « sans réponse » ou « à rappeler ».',
+      'Faux numéros':'Appels classés « faux numéro » : numéro erroné ou qui n’appartient pas au client.',
+      'Aujourd’hui':'Appels saisis dans le CRM aujourd’hui, comparés à l’objectif du jour s’il y en a un.',
+      'Temps en poste':'Temps connecté au CRM aujourd’hui, hors pauses et déjeuner.',
+      'Appels saisis aujourd’hui':'Appels dont le résultat a été enregistré aujourd’hui, comparés à l’objectif du jour.',
+      'Cette semaine':'Appels saisis depuis lundi, comparés à l’objectif de la semaine.',
+      'Rappels en retard':'Rappels programmés dont la date est dépassée : à traiter en premier.',
+      'Dossiers traités aujourd’hui':'Dossiers classés (traités) aujourd’hui.',
+      'Enquêtes envoyées':'Enquêtes de satisfaction envoyées aux clients sur la période.',
+      'Réponses':'Enquêtes auxquelles le client a répondu.',
+      'Note moyenne':'Moyenne des notes données par les clients qui ont répondu.'};
+const tip = label => TIPS[label] ?? TIPS[String(label).split(' · ')[0]] ?? '';
 const srcBadge = r => { const k = sourceOf(r); return k ? h('span', {class:'crm-source crm-source-' + k, title:'Source du prospect'}, SOURCES[k] || k) : ''; };
 /* SMS ICOSNET : comptage identique au serveur (GSM 160/153, Unicode 70/67) et fenêtre de rédaction. */
 const SMS_GSM='@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà',SMS_EXT='^{}\\[~]|€';
@@ -1791,7 +1827,7 @@ function missedPage() {
   show(h('div', {class:'crm-page-head'}, h('div', {}, h('h2', {}, 'Appels manqués'), h('p', {class:'muted'}, 'Appels entrants sans réponse d’une personne, regroupés par numéro. Les appels récents (4 h) sont confiés automatiquement au commercial du client ou au commercial en poste le moins chargé ; les autres sont à répartir.'))),
     h('div', {class:'bar crm-filters'}, per, who), kpis, card);
 }
-function kpi(label, value, hint = '', tone = '') { return h('div', {class:'crm-kpi' + (tone ? ' ' + tone : '')}, h('span', {class:'crm-kpi-label'}, label), h('strong', {}, String(value ?? '—')), hint ? h('small', {class:'muted'}, hint) : ''); }
+function kpi(label, value, hint = '', tone = '') { return h('div', {class:'crm-kpi' + (tone ? ' ' + tone : ''), title:tip(label)}, h('span', {class:'crm-kpi-label'}, label), h('strong', {}, String(value ?? '—')), hint ? h('small', {class:'muted'}, hint) : ''); }
 function progress(n, goal) { const pc = goal ? Math.min(100, Math.round(100 * n / goal)) : 0; return h('span', {class:'crm-progress' + (goal && n >= goal ? ' done' : '')}, h('span', {style:'width:' + pc + '%'})); }
 
 /** Session d'appels : enchaîne appels manqués (avec fiche), rappels en retard puis nouveaux dossiers. */
@@ -2559,24 +2595,8 @@ function pilotagePage() {
   function draw() {
     const {answered,missed,lost=0,menu=0,unknown=0,closed=0,missed_called_back=0,lost_called_back=0,series,objective,range}=report;
     const total=answered+missed+lost, peak=Math.max(1,...series.flatMap(slot=>[slot.answered,slot.missed,slot.lost||0]));
-    const tips={  // explication affichée au survol de chaque carte
-      'Total des appels':'Appels reçus + appels sortants sur la période.',
-      'Appels reçus':'Tous les appels entrants, y compris hors horaires et abandons au menu d’accueil.',
-      'Taux de réponse':'Part des appels entrants (pendant l’ouverture) décrochés par un commercial.',
-      'Appels manqués':'Le poste ou la file a sonné 4 secondes ou plus, puis personne n’a décroché. Le commercial avait le temps de répondre : à rappeler en priorité.',
-      'Manqués rappelés':'Appels manqués dont le numéro a ensuite été rappelé par un commercial (même après la période affichée).',
-      'Appels perdus':'Le client a raccroché avant la sonnerie ou après moins de 4 secondes : presque pas le temps de décrocher.',
-      'Perdus rappelés':'Appels perdus dont le numéro a ensuite été rappelé par un commercial.',
-      'Abandons au menu d’accueil':'Le client a raccroché pendant le message d’accueil, avant d’arriver à un commercial ou à la file : aucun poste n’a sonné. Un chiffre élevé signale un menu vocal trop long ou peu clair.',
-      'Hors horaires':'Appels reçus quand l’établissement est fermé (vendredi, avant l’ouverture ou après la fermeture).',
-      'Appels sortants':'Tous les appels passés par les commerciaux.',
-      'Sortants aboutis':'Appels sortants où le client a décroché.',
-      'Sortants sans réponse':'Appels sortants où le client n’a pas décroché.',
-      'Sortants occupés ou en échec':'Ligne occupée, numéro injoignable ou appel annulé.',
-      'Prospects affectés':'Prospects attribués aux commerciaux sur la période.',
-      'Dossiers traités':'Dossiers classés (traités) par les commerciaux sur la période.'};
     const metric=(label,value,tone='',kind='')=>h(kind?'button':'div', {
-      class:'card pilotage-metric '+tone, title:tips[label]??tips[label.split(' · ')[0]]??'', ...(kind?{type:'button',onclick:e=>openDetails(kind,0,e.currentTarget)}:{})
+      class:'card pilotage-metric '+tone, title:tip(label), ...(kind?{type:'button',onclick:e=>openDetails(kind,0,e.currentTarget)}:{})
     },h('span',{},label),h('strong',{},String(value)));
     const chart=h('div',{class:'pilotage-chart-scroll'},h('div',{class:'pilotage-chart',role:'list','aria-label':'Appels par créneau'},
       series.map(slot=>{
@@ -2890,7 +2910,7 @@ async function stats() {
       const totals = Object.values(perf).reduce((a, o) => ({n:a.n + o.n, ct:a.ct + o.ct, it:a.it + o.it}), {n:0, ct:0, it:0});
       const byResult = {}; s.calls.forEach(c => { byResult[c.result] = (byResult[c.result] || 0) + Number(c.n); });
       const callbacks = [...cbk].reduce((a, k) => a + (byResult[k] || 0), 0);
-      const kpi = (label, value, note, tone = '') => h('div', {class:'stats-kpi' + (tone ? ' ' + tone : '')}, h('span', {}, label), h('strong', {}, String(value)), note ? h('small', {}, note) : '');
+      const kpi = (label, value, note, tone = '') => h('div', {class:'stats-kpi' + (tone ? ' ' + tone : ''), title:tip(label)}, h('span', {}, label), h('strong', {}, String(value)), note ? h('small', {}, note) : '');
       const todayAll = Object.values(s.today || {}).reduce((a, n) => a + Number(n), 0);
       kpis.replaceChildren(
         kpi('Appels', totals.n, 'sur la période'),
@@ -3218,16 +3238,16 @@ async function refreshMyDay() {
     const [report, counters] = await Promise.all([api('/presence/mine?period=day'),api('/counters')]);
     if (box !== dayBox || !box.isConnected || tab !== 'journee') return;
     const totals = report.totals.selected, goal = counters.goal || 0, wgoal = counters.week_goal || 0;
-    const tile = (cls, label, value, extra = '') => h('div', {class:'crm-kpi ' + cls}, h('span', {class:'crm-kpi-label'}, label), h('strong', {}, value), extra);
+    const tile = (cls, label, value, extra = '') => h('div', {class:'crm-kpi ' + cls, title:tip(label)}, h('span', {class:'crm-kpi-label'}, label), h('strong', {}, value), extra);
     box.replaceChildren(
       h('div', {class:'crm-kpis day-kpis'},
-        h('div', {class:'crm-kpi day-session'}, h('span', {class:'crm-kpi-label'}, 'Temps en poste'), h('strong', {class:'day-work-time'}, duration(totals.online)),
+        h('div', {class:'crm-kpi day-session', title:tip('Temps en poste')}, h('span', {class:'crm-kpi-label'}, 'Temps en poste'), h('strong', {class:'day-work-time'}, duration(totals.online)),
           h('small', {class:'muted'}, duration(totals.pause) + ' de pause · ' + duration(totals.lunch) + ' de déjeuner')),
         tile('day-calls', 'Appels saisis aujourd’hui', String(counters.today || 0) + (goal ? ' / ' + goal : ''), goal ? progress(counters.today || 0, goal) : h('small', {class:'muted'}, 'Pas d’objectif du jour')),
         counters.week !== undefined ? tile('day-week', 'Cette semaine', String(counters.week || 0) + (wgoal ? ' / ' + wgoal : ''), wgoal ? progress(counters.week || 0, wgoal) : h('small', {class:'muted'}, 'Appels saisis depuis lundi')) : '',
-        h('div', {class:'crm-kpi day-priority' + (counters.overdue ? ' warn' : '')}, h('span', {class:'crm-kpi-label'}, 'Rappels en retard'), h('strong', {}, String(counters.overdue || 0)),
+        h('div', {class:'crm-kpi day-priority' + (counters.overdue ? ' warn' : ''), title:tip('Rappels en retard')}, h('span', {class:'crm-kpi-label'}, 'Rappels en retard'), h('strong', {}, String(counters.overdue || 0)),
           h('button', {class:'crm-link', onclick:() => go(KINDS.rappels ? 'rappels' : 'dossiers')}, 'Consulter')),
-        h('div', {class:'crm-kpi day-priority'}, h('span', {class:'crm-kpi-label'}, 'Dossiers traités aujourd’hui'), h('strong', {}, String(report.processed)),
+        h('div', {class:'crm-kpi day-priority', title:tip('Dossiers traités aujourd’hui')}, h('span', {class:'crm-kpi-label'}, 'Dossiers traités aujourd’hui'), h('strong', {}, String(report.processed)),
           h('button', {class:'crm-link day-start', onclick:() => go('dossiers')}, 'Ouvrir mes dossiers à traiter'))),
       h('div', {class:'day-grid'}, dayMissed || '',
         h('section', {class:'card day-results'}, h('h3', {}, 'Mes résultats du jour'), dossierResults(report.by_result,true),
@@ -5929,7 +5949,7 @@ async function qualitySurveyTab(){
     qs,h('button',{type:'button',onclick:()=>{if(qs.children.length<3)addQ();}},'+ Ajouter une question (3 au plus)'),
     h('h4',{},'Remerciement après la dernière réponse'),h('label',{},'Français ',thFr),h('label',{},'Arabe ',thAr),
     h('div',{class:'bar'},h('button',{type:'submit',class:'primary'},'Enregistrer')),msg);
-   const kpi=(label,value)=>h('div',{class:'card'},h('div',{class:'muted'},label),h('strong',{style:'font-size:1.4em'},value));
+   const kpi=(label,value)=>h('div',{class:'card',title:label==='Taux de réponse'?'Part des enquêtes envoyées auxquelles le client a répondu.':tip(label)},h('div',{class:'muted'},label),h('strong',{style:'font-size:1.4em'},value));
    const rate=res.sent?Math.round(100*res.answered/res.sent)+' %':'—';
    out.replaceChildren(form,h('div',{class:'card'},h('h3',{},'Résultats'),h('div',{class:'bar'},h('label',{},'Du ',from),h('label',{},'Au ',to)),
     h('div',{class:'bar'},kpi('Enquêtes envoyées',String(res.sent)),kpi('Réponses',String(res.answered)),kpi('Taux de réponse',rate),kpi('Note moyenne',stars(res.avg))),
