@@ -93,6 +93,11 @@ class YeastarEvents {
      $p = $this->match($row['phone']);
      if ($answered && $p && !empty($p['assigned_to']) && $p['assigned_to'] !== $mapping['uid']) {
       (new Store($this->db))->grantSharedAccess((int)$p['id'], $mapping['uid'], $row['call_id']);
+      // Le commercial de la fiche est prévenu qu'un collègue a parlé à son client (une notification par fiche, remplacée au prochain appel).
+      $colleague = '';
+      try { $colleague = (string)(\OCP\Server::get(\OCP\IUserManager::class)->getDisplayName($mapping['uid']) ?: $mapping['uid']); } catch (\Throwable $e) { $colleague = $mapping['uid']; }
+      ClientNotify::send((string)$p['assigned_to'], 'colleague_call', 'colleague_call', (string)$p['id'],
+       ['name' => trim(($p['lastname'] ?? '') . ' ' . ($p['firstname'] ?? '')) ?: $row['phone'], 'colleague' => $colleague, 'at' => date('H:i')]);
      }
      $this->record($hash, $row['call_id'], $mapping['uid'], $row['phone'], $row['direction'], $row['state'], $p ? (int)$p['id'] : null);
     }
