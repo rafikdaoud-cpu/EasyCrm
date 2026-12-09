@@ -2559,8 +2559,24 @@ function pilotagePage() {
   function draw() {
     const {answered,missed,lost=0,menu=0,unknown=0,closed=0,missed_called_back=0,lost_called_back=0,series,objective,range}=report;
     const total=answered+missed+lost, peak=Math.max(1,...series.flatMap(slot=>[slot.answered,slot.missed,slot.lost||0]));
+    const tips={  // explication affichée au survol de chaque carte
+      'Total des appels':'Appels reçus + appels sortants sur la période.',
+      'Appels reçus':'Tous les appels entrants, y compris hors horaires et abandons au menu d’accueil.',
+      'Taux de réponse':'Part des appels entrants (pendant l’ouverture) décrochés par un commercial.',
+      'Appels manqués':'Le poste ou la file a sonné 4 secondes ou plus, puis personne n’a décroché. Le commercial avait le temps de répondre : à rappeler en priorité.',
+      'Manqués rappelés':'Appels manqués dont le numéro a ensuite été rappelé par un commercial (même après la période affichée).',
+      'Appels perdus':'Le client a raccroché avant la sonnerie ou après moins de 4 secondes : presque pas le temps de décrocher.',
+      'Perdus rappelés':'Appels perdus dont le numéro a ensuite été rappelé par un commercial.',
+      'Abandons au menu d’accueil':'Le client a raccroché pendant le message d’accueil, avant d’arriver à un commercial ou à la file : aucun poste n’a sonné. Un chiffre élevé signale un menu vocal trop long ou peu clair.',
+      'Hors horaires':'Appels reçus quand l’établissement est fermé (vendredi, avant l’ouverture ou après la fermeture).',
+      'Appels sortants':'Tous les appels passés par les commerciaux.',
+      'Sortants aboutis':'Appels sortants où le client a décroché.',
+      'Sortants sans réponse':'Appels sortants où le client n’a pas décroché.',
+      'Sortants occupés ou en échec':'Ligne occupée, numéro injoignable ou appel annulé.',
+      'Prospects affectés':'Prospects attribués aux commerciaux sur la période.',
+      'Dossiers traités':'Dossiers classés (traités) par les commerciaux sur la période.'};
     const metric=(label,value,tone='',kind='')=>h(kind?'button':'div', {
-      class:'card pilotage-metric '+tone, ...(kind?{type:'button',onclick:e=>openDetails(kind,0,e.currentTarget)}:{})
+      class:'card pilotage-metric '+tone, title:tips[label]??tips[label.split(' · ')[0]]??'', ...(kind?{type:'button',onclick:e=>openDetails(kind,0,e.currentTarget)}:{})
     },h('span',{},label),h('strong',{},String(value)));
     const chart=h('div',{class:'pilotage-chart-scroll'},h('div',{class:'pilotage-chart',role:'list','aria-label':'Appels par créneau'},
       series.map(slot=>{
