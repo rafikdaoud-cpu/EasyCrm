@@ -51,7 +51,7 @@ class DashboardController extends Controller {
         $detail = $this->request->getParam('detail', '');
         $rawSlot = $this->request->getParam('slot');
         $slot = $rawSlot === null ? null : filter_var($rawSlot,FILTER_VALIDATE_INT);
-        if (!is_string($team) || !is_string($agent) || !in_array($detail,['','answered','missed','lost','menu','missed_called_back','lost_called_back','closed','closure_window','processed','inbound','outbound','outgoing_answered','outgoing_no_answer','outgoing_other'],true)
+        if (!is_string($team) || !is_string($agent) || !in_array($detail,['','answered','missed','lost','menu','missed_called_back','lost_called_back','closed','closure_window','processed','assigned','inbound','outbound','outgoing_answered','outgoing_no_answer','outgoing_other'],true)
             || $slot === false || ($slot !== null && !in_array($detail,['answered','missed','lost','menu'],true))) return new JSONResponse(['error'=>'Filtre invalide'],400);
         $scope = \OCA\CallCrm\Service\TeamScope::users();
         $users = [];
@@ -95,11 +95,11 @@ class DashboardController extends Controller {
                 $detail = 'inbound';
             }
             if ($detail !== '') {
-                $items = $detail==='processed' ? $this->processedRows($uids,$range,$now) : $this->dashboard->activity($range,$uids,$global,$zone,$detail,$slot);
+                $items = $detail==='processed' ? $this->processedRows($uids,$range,$now) : ($detail==='assigned' ? $this->assignedRows($uids,$range) : $this->dashboard->activity($range,$uids,$global,$zone,$detail,$slot));
                 $offset = max(0,(int)$this->request->getParam('offset',0));
                 $sort = $this->request->getParam('sort','at');
                 $direction = $this->request->getParam('dir','desc');
-                $labelFields = ['client','caller','agent','callback_state','answered_by'];
+                $labelFields = ['client','caller','agent','callback_state','answered_by','by','previous'];
                 $fields = array_merge(['at','phone','ring_seconds','total_seconds','outcome','result','reason','called_back_at'],$labelFields);
                 if (!in_array($sort,$fields,true) || !in_array($direction,['asc','desc'],true)) {
                     throw new \InvalidArgumentException('Tri invalide.');
@@ -113,7 +113,7 @@ class DashboardController extends Controller {
                     }
                     $items = $labeled;
                 }
-                $key = $sort==='at' && $detail==='processed' ? 'created_at' : $sort;
+                $key = $sort==='at' && in_array($detail,['processed','assigned'],true) ? 'created_at' : $sort;
                 $this->sortPilotage($items,$key,$direction);
                 if ($this->request->getParam('export','')==='1') {
                     if (!$this->access->can('export')) return new JSONResponse(['error'=>'Export non autorisé'],403);
@@ -167,6 +167,7 @@ class DashboardController extends Controller {
 
     private function pilotageLabels(array $rows, array $users, string $detail): array {
         if ($detail==='processed') return $this->processedLabels($rows,$users);
+        if ($detail==='assigned') return $this->assignedLabels($rows,$users);
         if ($detail==='missed') $rows = $this->callbackLabels($rows,$users);
         return $this->callLabels($rows,$users);
     }
@@ -209,6 +210,44 @@ class DashboardController extends Controller {
             return ['at'=>(int)$row['created_at'],'agent'=>$users[$row['user_id']],'result'=>$row['result'],
                 'prospect_id'=>$visible?(int)$client['id']:null,
                 'client'=>$visible?trim($client['firstname'].' '.$client['lastname']):'Dossier indisponible'];
+        },$rows);
+    }
+
+    /** Affectations de la période vers les commerciaux sélectionnés : qui a affecté, à qui, et le commercial d'avant. */
+    private function assignedRows(array $uids, array $range): array {
+        if (!$uids) return [];
+        $q = $this->db->getQueryBuilder();
+        $events = $q->select('id','prospect_id','user_id','body','created_at')->from('callcrm_client_events')
+            ->where($q->expr()->eq('kind',$q->createNamedParameter('assign')))
+            ->andWhere($q->expr()->gte('created_at',$q->createNamedParameter($range['start'])))
+            ->andWhere($q->expr()->lt('created_at',$q->createNamedParameter($range['end'])))->executeQuery()->fetchAll();
+        $wanted = array_flip(array_map('strval',$uids));
+        $rows = [];
+        foreach ($events as $e) {
+            $body = json_decode((string)$e['body'],true);
+            $to = is_array($body) ? (string)($body['to'] ?? '') : '';
+            if ($to==='' || !isset($wanted[$to])) continue;
+            $rows[] = ['id'=>(int)$e['id'],'prospect_id'=>(int)$e['prospect_id'],'created_at'=>(int)$e['created_at'],'to'=>$to,
+                'from'=>(string)($body['from'] ?? ''),'user_id'=>(string)$e['user_id']];
+        }
+        usort($rows,fn($a,$b)=>$b['created_at']<=>$a['created_at'] ?: $b['id']<=>$a['id']);
+        return $rows;
+    }
+
+    private function assignedLabels(array $rows, array $users): array {
+        if (!$rows) return [];
+        $clients = $this->clients(array_column($rows,'prospect_id'));
+        $um = \OCP\Server::get(\OCP\IUserManager::class);
+        $name = function (string $uid) use (&$users,$um): string {
+            if ($uid==='') return '';
+            if ($uid==='chatbot') return 'Robot WhatsApp';
+            if (in_array($uid,['system','auto'],true)) return 'Automatique';
+            return $users[$uid] ??= ($um->getDisplayName($uid) ?: $uid);
+        };
+        return array_map(function ($row) use ($clients,$name) {
+            $client = $clients[$row['prospect_id']] ?? null;
+            return ['at'=>$row['created_at'],'agent'=>$name($row['to']),'by'=>$name($row['user_id']) ?: 'Inconnu','previous'=>$name($row['from']),
+                'prospect_id'=>$client?(int)$client['id']:null,'client'=>$client?trim($client['firstname'].' '.$client['lastname']):'Dossier indisponible'];
         },$rows);
     }
 

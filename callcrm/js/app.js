@@ -58,7 +58,7 @@ const TIPS = {  // explication affichée au survol de chaque carte
       'Sortants aboutis':'Appels sortants où le client a décroché.',
       'Sortants sans réponse':'Appels sortants où le client n’a pas décroché.',
       'Sortants occupés ou en échec':'Ligne occupée, numéro injoignable ou appel annulé.',
-      'Prospects affectés':'Prospects attribués aux commerciaux sur la période.',
+      'Prospects affectés':'Prospects attribués aux commerciaux sur la période. Cliquez pour voir qui a affecté quel dossier à qui.',
       'Dossiers traités':'Dossiers classés (traités) par les commerciaux sur la période.',
       'Numéros en appel manqué':'Numéros distincts qui ont appelé sans être décrochés (manqué ou perdu) sur la période.',
       'En attente':'Appels manqués pas encore rappelés ni classés : à rappeler.',
@@ -2451,7 +2451,7 @@ function pilotagePage() {
   let report, appliedQuery, selection=0, detailOpen=false, trigger;
   const details = h('section',{class:'card crm-pilotage-details',hidden:true});
   const names={answered:'Appels décrochés',missed:'Appels manqués',lost:'Appels perdus',menu:'Abandons au menu d’accueil',
-    missed_called_back:'Appels manqués rappelés',lost_called_back:'Appels perdus rappelés',closed:'Appels hors horaires',closure_window:'Appels entrants hors horaires',processed:'Dossiers traités',
+    missed_called_back:'Appels manqués rappelés',lost_called_back:'Appels perdus rappelés',closed:'Appels hors horaires',closure_window:'Appels entrants hors horaires',processed:'Dossiers traités',assigned:'Prospects affectés',
     inbound:'Appels reçus',outbound:'Appels sortants',outgoing_answered:'Sortants aboutis',outgoing_no_answer:'Sortants sans réponse',outgoing_other:'Sortants occupés ou en échec'};
 
   const outcomes={answered:'Décroché',missed:'Manqué',lost:'Perdu',menu:'Abandon au menu d’accueil',unknown:'Indéterminé',closed:'Hors horaires',
@@ -2462,6 +2462,7 @@ function pilotagePage() {
     const outgoing=['outbound','outgoing_answered','outgoing_no_answer','outgoing_other'].includes(kind);
     const headings=[['at','Date']];
     if(kind==='processed')return headings.concat([['client','Dossier'],['agent','Commercial'],['result','Dernier résultat']]);
+    if(kind==='assigned')return [['at','Date d’affectation']].concat([['client','Dossier'],['agent','Affecté à'],['by','Affecté par'],['previous','Commercial précédent']]);
     headings.push(['phone','Numéro']);
     if(!outgoing)headings.push(['ring_seconds','Sonnerie au poste']);
     headings.push(['total_seconds','Durée totale']);
@@ -2523,7 +2524,7 @@ function pilotagePage() {
   }
   async function openDetails(kind, offset=0, button=null, slot=null, label='', sort='at', dir='desc') {
     if(button)trigger=button;
-    const request=++selection, processed=kind==='processed';
+    const request=++selection, processed=kind==='processed', assigned=kind==='assigned';
     const showResponder=['inbound','answered','closure_window'].includes(kind);
     const outgoing=['outbound','outgoing_answered','outgoing_no_answer','outgoing_other'].includes(kind);
     const callbacks=['missed','lost','missed_called_back','lost_called_back'].includes(kind);
@@ -2553,6 +2554,7 @@ function pilotagePage() {
       const headings=listColumns(kind);
       const client=row=>row.prospect_id?h('button',{type:'button',onclick:()=>detail(row.prospect_id)},row.client||'Ouvrir la fiche'):row.client||'—';
       const body=data.rows.map(row=>{
+        if(assigned)return h('tr',{},h('td',{},fmt(row.at)),h('td',{},client(row)),h('td',{},row.agent||'—'),h('td',{},row.by||'—'),h('td',{},row.previous||'Aucun (nouveau)'));
         const cells=processed?[h('td',{},client(row)),h('td',{},row.agent),h('td',{},ST[row.result]||row.result)]
           :[h('td',{},row.prospect_id?h('button',{type:'button',onclick:()=>detail(row.prospect_id)},row.phone):row.phone),
             ...(outgoing?[]:[h('td',{},seconds(row.ring_seconds))]),h('td',{},seconds(row.total_seconds))];
@@ -2625,7 +2627,7 @@ function pilotagePage() {
       metric('Sortants aboutis',report.outgoing_answered??0,'outbound','outgoing_answered'),
       metric('Sortants sans réponse',report.outgoing_no_answer??0,'outbound','outgoing_no_answer'),
       metric('Sortants occupés ou en échec',report.outgoing_other??0,'outbound','outgoing_other'),
-      metric('Prospects affectés',report.rows.reduce((sum,r)=>sum+(r.assigned||0),0),'team'),
+      metric('Prospects affectés',report.rows.reduce((sum,r)=>sum+(r.assigned||0),0),'team','assigned'),
       metric('Dossiers traités',report.rows.reduce((sum,r)=>sum+r.processed,0),'team','processed')),details,
       h('div',{class:'pilotage-charts'},
         h('section',{class:'card'},h('h3',{},'Activité téléphonique'),chart,
