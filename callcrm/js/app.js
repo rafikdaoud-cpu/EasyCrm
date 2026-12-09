@@ -43,6 +43,16 @@ const h = (t, a = {}, ...c) => {
 /** Origine du prospect : libellés et pastille, partagés par la liste des dossiers, la fiche et « À relancer ». */
 const SOURCES = {formulaire:'Formulaire réseaux sociaux', appel:'Appel téléphonique', import:'Import Excel', manuel:'Saisie manuelle', whatsapp:'WhatsApp', gsheet:'Import auto (Google Sheets)'};
 const sourceOf = r => r.source || (r.c1 === 'Facebook /prospects' ? 'formulaire' : '');
+// Colonnes « fiche client » ajoutables aux listes de rapports (menu « Colonnes ») ; masquées par défaut.
+const FICHE_COLS = [['p_phone','Téléphone de la fiche'],['p_email','E-mail'],['p_wilaya','Wilaya'],['p_source','Source'],['p_product','Produit demandé'],
+  ['p_status','Statut du dossier'],['p_employment','Type d’emploi'],['p_salary','Salaire'],['p_owner','Commercial actuel'],['p_team','Équipe'],
+  ['p_created_at','Inscrit le'],['p_assigned_by','Assigné par'],['p_assigned_at','Assigné le'],['p_last_call_at','Dernier appel'],['p_callback_at','Rappel prévu']];
+const ficheText = (key, row) => { const v = row[key];
+  if (v === null || v === undefined || v === '') return '';
+  if (/_at$/.test(key)) return fmt(v);
+  if (key === 'p_status') return ST[v] || v;
+  if (key === 'p_source') return SOURCES[v] || v;
+  return String(v); };
 // Explication de chaque indicateur, affichée au survol de sa carte.
 const TIPS = {  // explication affichée au survol de chaque carte
       'Total des appels':'Appels reçus + appels sortants sur la période.',
@@ -2458,7 +2468,8 @@ function pilotagePage() {
     outgoing_answered:'Abouti',outgoing_no_answer:'Sans réponse',outgoing_other:'Occupé ou échec'};
   const callbackStatus={open:'À rappeler',attempted:'Rappel tenté',done:'Traité'};
   const reason={before_ring:'Raccroché avant la sonnerie',short_ring:'Sonnerie de moins de 4 s'};
-  function listColumns(kind) {
+  function listColumns(kind) { return baseColumns(kind).concat(FICHE_COLS); }
+  function baseColumns(kind) {
     const outgoing=['outbound','outgoing_answered','outgoing_no_answer','outgoing_other'].includes(kind);
     const headings=[['at','Date']];
     if(kind==='processed')return headings.concat([['client','Dossier'],['agent','Commercial'],['result','Dernier résultat']]);
@@ -2476,6 +2487,7 @@ function pilotagePage() {
   }
   function excelCell(kind,key,row) {
     const value=row[key];
+    if(key.startsWith('p_'))return ficheText(key,row);
     if(key==='at'||key==='called_back_at')return value?fmt(value):(key==='called_back_at'?'Pas encore':'');
     if(key==='ring_seconds'||key==='total_seconds')return value==null?'':Number(value);
     if(key==='outcome')return outcomes[value]||'';
@@ -2554,7 +2566,8 @@ function pilotagePage() {
       const headings=listColumns(kind);
       const client=row=>row.prospect_id?h('button',{type:'button',onclick:()=>detail(row.prospect_id)},row.client||'Ouvrir la fiche'):row.client||'—';
       const body=data.rows.map(row=>{
-        if(assigned)return h('tr',{},h('td',{},fmt(row.at)),h('td',{},client(row)),h('td',{},row.agent||'—'),h('td',{},row.by||'—'),h('td',{},row.previous||'Aucun (nouveau)'));
+        const fiche=FICHE_COLS.map(([key])=>h('td',{},ficheText(key,row)||'—'));
+        if(assigned)return h('tr',{},h('td',{},fmt(row.at)),h('td',{},client(row)),h('td',{},row.agent||'—'),h('td',{},row.by||'—'),h('td',{},row.previous||'Aucun (nouveau)'),fiche);
         const cells=processed?[h('td',{},client(row)),h('td',{},row.agent),h('td',{},ST[row.result]||row.result)]
           :[h('td',{},row.prospect_id?h('button',{type:'button',onclick:()=>detail(row.prospect_id)},row.phone):row.phone),
             ...(outgoing?[]:[h('td',{},seconds(row.ring_seconds))]),h('td',{},seconds(row.total_seconds))];
@@ -2565,11 +2578,11 @@ function pilotagePage() {
           h('td',{},callbackStatus[row.callback_state]||'Suivi non disponible'));
         if(kind==='lost')cells.push(h('td',{},reason[row.reason]||'—'));
         if(callbacks)cells.push(h('td',{},row.called_back_at?fmt(row.called_back_at):'Pas encore'));
-        return h('tr',{},h('td',{},fmt(row.at)),cells);
+        return h('tr',{},h('td',{},fmt(row.at)),cells,fiche);
       });
-      details.append(h('div',{class:'scroll'},h('table',{class:'t'},
+      details.append(h('div',{class:'scroll'},h('table',{class:'t','data-server-paged':'1'},
         h('thead',{},h('tr',{},headings.map(([key,heading])=>h('th',{
-          scope:'col','aria-sort':key===sort?(dir==='asc'?'ascending':'descending'):'none'
+          scope:'col','data-optional':key.startsWith('p_')?'1':null,'aria-sort':key===sort?(dir==='asc'?'ascending':'descending'):'none'
         },h('button',{type:'button',class:'sort-heading',onclick:()=>openDetails(kind,0,null,slot,label,key,key===sort&&dir==='asc'?'desc':'asc')},
           heading+(key===sort?(dir==='asc'?' ↑':' ↓'):'')))))),h('tbody',{},body))),
         h('div',{class:'bar'},h('button',{type:'button',disabled:offset===0,onclick:()=>openDetails(kind,Math.max(0,offset-50),null,slot,label,sort,dir)},'Précédent'),
@@ -5273,7 +5286,7 @@ function enhanceTable(table) {
   table.dataset.tblDone = '1';
   const ths = [...head.cells], labels = ths.map(tblLabel);
   const key = 'k' + labels.join('|').slice(0, 300).split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0);
-  let st = tblStore.get(key, {hidden: [], widths: {}, size: 10});
+  let st = tblStore.get(key, {hidden: ths.filter(th => th.dataset.optional).map(tblLabel), widths: {}, size: 10});
   const save = () => tblStore.set(key, st);
   const apply = () => {
     const visible = [];
