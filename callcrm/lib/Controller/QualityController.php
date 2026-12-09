@@ -108,7 +108,7 @@ class QualityController extends Controller {
 		if (!$rec || !TeamScope::canTarget((string)$rec['user_id'])) return $this->deny();
 		$previous = $this->quality->forRecording($id);
 		if ($previous && (!$this->access->can('quality_scope') || !TeamScope::canTarget((string)$previous['agent_uid']))) return $this->deny();
-		$values = $this->request->getParam('values', []);
+		$values = self::withNotes($this->request->getParam('values', []), $this->request->getParam('notes', []));
 		$canInternal = $this->access->can('quality_internal');
 		$internal = $this->request->getParam('internal_comment');
 		if ($internal !== null && !$canInternal) return $this->deny();
@@ -142,6 +142,14 @@ class QualityController extends Controller {
 		return new JSONResponse($this->quality->grid($this->kind()));
 	}
 
+	/** Notes de la grille avec le commentaire de chaque critère : [i => ['value' => 2|'na', 'note' => '…']]. */
+	private static function withNotes($values, $notes): array {
+		if (!is_array($values)) return [];
+		$notes = is_array($notes) ? $notes : [];
+		$out = [];
+		foreach ($values as $i => $v) $out[$i] = ['value' => is_scalar($v) ? $v : 0, 'note' => is_scalar($notes[$i] ?? '') ? (string)($notes[$i] ?? '') : ''];
+		return $out;
+	}
 	private function kind(): string { return $this->request->getParam('kind', '') === 'wa' ? 'wa' : 'call'; }
 
 	private function agents(): array {
@@ -201,7 +209,7 @@ class QualityController extends Controller {
 		$id = (int)$this->request->getParam('id', 0);
 		if (($id || $this->quality->waEvaluation($conv, $agent, (int)$this->request->getParam('from', 0))) && !$this->access->can('quality_scope')) return $this->deny();
 		$internal = $this->access->can('quality_internal') ? (string)$this->request->getParam('internal_comment', '') : null;
-		$values = $this->request->getParam('values', []);
+		$values = self::withNotes($this->request->getParam('values', []), $this->request->getParam('notes', []));
 		try {
 			$e = $this->quality->evaluateWa($conv, $agent, (int)$this->request->getParam('from', 0), (int)$this->request->getParam('to', 0), $this->access->uid(),
 				is_array($values) ? $values : [], (string)$this->request->getParam('comment', ''), $internal, $id);

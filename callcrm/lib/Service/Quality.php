@@ -164,14 +164,19 @@ class Quality {
 		return $this->find($id);
 	}
 
-	/** Points par critère, note sur 100 (0 si un critère éliminatoire est relevé). */
+	/** Points par critère, note sur 100 (0 si un critère éliminatoire est relevé). Un critère noté « NA » (non applicable) est
+	 *  retiré du calcul : ni ses points ni son maximum ne comptent. Chaque critère peut porter un commentaire (500 caractères). */
 	public static function score(array $criteria, array $values): array {
 		$scores = []; $total = 0; $max = 0; $elim = false;
 		foreach ($criteria as $i => $c) {
-			$v = (int)($values[$i] ?? $values[(string)$i] ?? 0);
+			$raw = $values[$i] ?? $values[(string)$i] ?? 0;
+			$note = is_array($raw) ? mb_substr(trim((string)($raw['note'] ?? '')), 0, 500) : '';
+			$raw = is_array($raw) ? ($raw['value'] ?? 0) : $raw;
+			$na = !$c['eliminatory'] && strtolower((string)$raw) === 'na';
+			$v = $na ? null : (int)$raw;
 			if ($c['eliminatory']) { $v = $v ? 1 : 0; $elim = $elim || $v === 1; }
-			else { $v = max(0, min((int)$c['max'], $v)); $total += $v; $max += (int)$c['max']; }
-			$scores[] = $c + ['value' => $v];
+			elseif (!$na) { $v = max(0, min((int)$c['max'], $v)); $total += $v; $max += (int)$c['max']; }
+			$scores[] = $c + ['value' => $v] + ($na ? ['na' => true] : []) + ($note !== '' ? ['note' => $note] : []);
 		}
 		return [$scores, $elim || !$max ? 0 : (int)round(100 * $total / $max), $elim];
 	}
@@ -363,7 +368,8 @@ class Quality {
 			foreach (json_decode((string)($r['scores'] ?? '[]'), true) ?: [] as $c) {
 				$k = (string)($c['label'] ?? ''); if ($k === '') continue;
 				$c2 = &$crit[$k];
-				$c2 ??= ['label' => $k, 'eliminatory' => !empty($c['eliminatory']), 'n' => 0, 'got' => 0, 'max' => 0];
+				$c2 ??= ['label' => $k, 'eliminatory' => !empty($c['eliminatory']), 'n' => 0, 'got' => 0, 'max' => 0, 'na' => 0];
+				if (!empty($c['na'])) { $c2['na']++; unset($c2); continue; }  // non applicable : hors statistiques du critère
 				$c2['n']++; $c2['got'] += (int)($c['value'] ?? 0); $c2['max'] += (int)($c['max'] ?? 0);
 				unset($c2);
 			}

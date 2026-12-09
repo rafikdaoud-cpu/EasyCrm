@@ -5670,6 +5670,16 @@ function guidesSettingsCard(){
 const qDur=s=>{s=Number(s)||0;return Math.floor(s/60)+' min '+String(s%60).padStart(2,'0');};
 const qWho=r=>[r.firstname,r.lastname].filter(Boolean).join(' ')||r.phone||'';
 const qAck=a=>Number(a)===2?h('span',{class:'crm-q-ack','data-ack':'2'},'✋ Contestée'):Number(a)===1?h('span',{class:'crm-q-ack','data-ack':'1'},'✔ Comprise'):'';
+/** Critères de la grille qualité : note (ou « NA », non applicable : hors calcul) et commentaire par critère. */
+function qCriteriaInputs(grid,cur){
+ const old=Object.fromEntries(((cur&&cur.scores)||[]).map(c=>[c.label,c]));
+ return grid.criteria.map(c=>{const prev=old[c.label]||{};const note=h('input',{type:'text',maxlength:500,class:'crm-q-note',placeholder:'Commentaire sur ce critère (facultatif)','aria-label':'Commentaire · '+c.label,value:prev.note||''});
+  if(c.eliminatory){const b=h('input',{type:'checkbox',checked:!!prev.value});return {c,el:h('div',{class:'crm-q-crit crm-q-elim'},h('label',{},b,' ⛔ '+c.label),note),get:()=>b.checked?1:0,note:()=>note.value,on:f=>b.addEventListener('change',f)};}
+  const sel=h('select',{'aria-label':c.label},[h('option',{value:'na',selected:!!prev.na},'NA (non applicable)'),...Array.from({length:c.max+1},(_,n)=>h('option',{value:n,selected:!prev.na&&n===Number(prev.value??0)},n+' / '+c.max))]);
+  return {c,el:h('div',{class:'crm-q-crit'},h('label',{},h('span',{},c.label),sel),note),get:()=>sel.value==='na'?'na':Number(sel.value),note:()=>note.value,on:f=>sel.addEventListener('change',f)};});
+}
+function qCalc(inputs,total){let t=0,m=0,e=false,na=0;inputs.forEach(x=>{const v=x.get();if(x.c.eliminatory)e=e||v===1;else if(v==='na')na++;else{t+=v;m+=x.c.max;}});
+ const sc=e||!m?0:Math.round(100*t/m);total.replaceChildren('Note : ',qBadge(sc,e),e?' · critère éliminatoire':' · '+t+' / '+m+' points'+(na?' · '+na+' critère(s) NA hors calcul':''));}
 const qBadge=(score,elim)=>h('span',{class:'crm-q-score','data-level':elim?'bad':score>=80?'good':score>=60?'mid':'bad'},(elim?'0':score)+'/100');
 const qClientName=r=>[r.firstname,r.lastname].filter(Boolean).join(' ');
 function qualityDossier(recordingId,prospectId,inline=false,full=false){
@@ -5757,11 +5767,8 @@ async function qualityEval(r,grid,done){
  const audio=recAudio({controls:true,preload:'metadata',src:API+'/yeastar/recordings/'+r.id+'/audio','aria-label':'Enregistrement de l’appel'});
  const speed=h('select',{'aria-label':'Vitesse',onchange:()=>{audio.playbackRate=Number(speed.value);}},['1','1.25','1.5','2'].map(v=>h('option',{value:v},'×'+v)));
  const total=h('p',{class:'crm-q-total'}),msg=h('p',{class:'err',role:'status'});
- const inputs=grid.criteria.map((c,i)=>{const v=old[c.label]??0;
-   if(c.eliminatory){const b=h('input',{type:'checkbox',checked:!!v});return {c,el:h('label',{class:'crm-q-crit crm-q-elim'},b,' ⛔ '+c.label),get:()=>b.checked?1:0,on:f=>b.addEventListener('change',f)};}
-   const sel=h('select',{'aria-label':c.label},Array.from({length:c.max+1},(_,n)=>h('option',{value:n,selected:n===Number(v)},n+' / '+c.max)));
-   return {c,el:h('label',{class:'crm-q-crit'},h('span',{},c.label),sel),get:()=>Number(sel.value),on:f=>sel.addEventListener('change',f)};});
- const calc=()=>{let t=0,m=0,e=false;inputs.forEach(x=>{if(x.c.eliminatory)e=e||x.get()===1;else{t+=x.get();m+=x.c.max;}});const sc=e||!m?0:Math.round(100*t/m);total.replaceChildren('Note : ',qBadge(sc,e),e?' · critère éliminatoire':' · '+t+' / '+m+' points');};
+ const inputs=qCriteriaInputs(grid,cur);
+ const calc=()=>qCalc(inputs,total);
  inputs.forEach(x=>x.on(calc));calc();
  const comment=h('textarea',{rows:4,maxlength:4000,placeholder:'Commentaire pour le commercial : points forts, axes de progrès, moment de l’appel (ex. à 2 min 10 s)…','aria-label':'Commentaire'},cur?.comment||'');
  const internal=me.can.quality_internal?h('textarea',{rows:4,maxlength:4000},cur?.internal_comment||''):null;
@@ -5770,7 +5777,7 @@ async function qualityEval(r,grid,done){
   h('h3',{},'Évaluation · '+(r.agent_name||'')),h('p',{class:'muted'},(r.direction==='inbound'?'Appel entrant':'Appel sortant')+' · '+(r.started_at||'')+' · '+qDur(r.talk_duration)+' · '+qWho(r)),
   qualityDossier(r.id,r.prospect_id,true,r.full_dossier),h('div',{class:'bar'},audio,speed),recTranscript(r.id),cur&&Number(cur.ack)?h('p',{class:'crm-q-comment'},qAck(cur.ack),' Réponse du commercial le '+fmt(Number(cur.ack_at))+(cur.ack_comment?' : '+cur.ack_comment:'')):'',...inputs.map(x=>x.el),total,h('label',{},'Commentaire pour le commercial',comment),
   internal?h('label',{},'Commentaire interne',internal):'',msg,
-  h('div',{class:'bar'},h('button',{class:'primary',onclick:async()=>{try{await api('/quality/'+r.id,{method:'POST',body:{values:inputs.map(x=>x.get()),comment:comment.value,...(internal?{internal_comment:internal.value}:{})}});close();done&&done();}catch(e){msg.textContent=e.message;}}},'Enregistrer l’évaluation'),h('button',{onclick:close},'Annuler'))));
+  h('div',{class:'bar'},h('button',{class:'primary',onclick:async()=>{try{await api('/quality/'+r.id,{method:'POST',body:{values:inputs.map(x=>x.get()),notes:inputs.map(x=>x.note()),comment:comment.value,...(internal?{internal_comment:internal.value}:{})}});close();done&&done();}catch(e){msg.textContent=e.message;}}},'Enregistrer l’évaluation'),h('button',{onclick:close},'Annuler'))));
  root.append(dlg);
 }
 const fmtDay=ts=>ts?new Date(ts*1000).toLocaleDateString('fr-FR'):'—';
@@ -5799,12 +5806,9 @@ async function qualityEvalWa(r,done){
  let x;try{x=await api('/quality/wa/'+r.conv_id+'?'+new URLSearchParams({agent:r.user_id||r.agent_uid,from:r.first_at||r.period_from,to:r.last_at||r.period_to,...(r.eval_id?{id:r.eval_id}:{})}));}catch(e){alert(e.message);return;}
  const cur=x.evaluation,grid=x.grid,old=cur?Object.fromEntries((cur.scores||[]).map(c=>[c.label,c.value])):{};
  const total=h('p',{class:'crm-q-total'}),msg=h('p',{class:'err',role:'status'});
- const inputs=grid.criteria.map(c=>{const v=old[c.label]??0;
-   if(c.eliminatory){const b=h('input',{type:'checkbox',checked:!!v});return {c,el:h('label',{class:'crm-q-crit crm-q-elim'},b,' ⛔ '+c.label),get:()=>b.checked?1:0,on:f=>b.addEventListener('change',f)};}
-   const sel=h('select',{'aria-label':c.label},Array.from({length:c.max+1},(_,n)=>h('option',{value:n,selected:n===Number(v)},n+' / '+c.max)));
-   return {c,el:h('label',{class:'crm-q-crit'},h('span',{},c.label),sel),get:()=>Number(sel.value),on:f=>sel.addEventListener('change',f)};});
- const calc=()=>{let t=0,m=0,e=false;inputs.forEach(i=>{if(i.c.eliminatory)e=e||i.get()===1;else{t+=i.get();m+=i.c.max;}});const sc=e||!m?0:Math.round(100*t/m);total.replaceChildren('Note : ',qBadge(sc,e),e?' · critère éliminatoire':' · '+t+' / '+m+' points');};
- inputs.forEach(i=>i.on(calc));calc();
+ const inputs=qCriteriaInputs(grid,cur);
+ const calc=()=>qCalc(inputs,total);
+ inputs.forEach(x=>x.on(calc));calc();
  const c=x.conversation,who=[c.firstname,c.lastname].filter(Boolean).join(' ')||c.name||c.phone||'Client';
  const thread=h('div',{class:'crm-q-thread',style:'max-height:45vh;overflow:auto'},x.messages.map(m=>h('div',{class:'crm-q-msg '+(m.direction==='in'?'is-in':'is-out')+(m.user_id===x.agent?' is-agent':''),
    style:'margin:6px 0;padding:6px 8px;border-radius:8px;'+(m.direction==='in'?'background:var(--color-background-dark)':'margin-left:15%;background:var(--color-primary-element-light)')+(m.user_id===x.agent?';outline:2px solid var(--color-primary-element)':'')},
@@ -5817,7 +5821,7 @@ async function qualityEvalWa(r,done){
   h('h3',{},'Évaluation WhatsApp · '+x.agent_name),h('p',{class:'muted'},who+' · messages du '+fmtDay(x.from)+' au '+fmtDay(x.to)+' (et la veille pour le contexte). Les messages du commercial évalué sont encadrés.'),
   thread,cur&&Number(cur.ack)?h('p',{class:'crm-q-comment'},qAck(cur.ack),' Réponse du commercial le '+fmt(Number(cur.ack_at))+(cur.ack_comment?' : '+cur.ack_comment:'')):'',...inputs.map(i=>i.el),total,
   h('label',{},'Commentaire pour le commercial',comment),internal?h('label',{},'Commentaire interne',internal):'',msg,
-  h('div',{class:'bar'},h('button',{class:'primary',onclick:async()=>{try{await api('/quality/wa/'+r.conv_id,{method:'POST',body:{agent:x.agent,from:x.from,to:x.to,id:cur?.id||0,values:inputs.map(i=>i.get()),comment:comment.value,...(internal?{internal_comment:internal.value}:{})}});close();done&&done();}catch(e){msg.textContent=e.message;}}},'Enregistrer l’évaluation'),h('button',{onclick:close},'Annuler'))));
+  h('div',{class:'bar'},h('button',{class:'primary',onclick:async()=>{try{await api('/quality/wa/'+r.conv_id,{method:'POST',body:{agent:x.agent,from:x.from,to:x.to,id:cur?.id||0,values:inputs.map(i=>i.get()),notes:inputs.map(i=>i.note()),comment:comment.value,...(internal?{internal_comment:internal.value}:{})}});close();done&&done();}catch(e){msg.textContent=e.message;}}},'Enregistrer l’évaluation'),h('button',{onclick:close},'Annuler'))));
  root.append(dlg);
 }
 /** Objectifs d'évaluation de la semaine (dimanche → samedi) : fait / à faire par commercial, pour les appels et WhatsApp. */
@@ -6311,7 +6315,7 @@ function myEvaluationsPage(focus){
     h('summary',{},qBadge(Number(x.score),Number(x.eliminated)),' ',x.kind==='wa'?'Conversation WhatsApp avec '+(x.wa_name||x.wa_phone||'un client')+' · du '+fmtDay(Number(x.period_from))+' au '+fmtDay(Number(x.period_to))
       :(x.direction==='inbound'?'Appel entrant':'Appel sortant')+' du '+(x.started_at||'')+' · '+qWho(x),Number(x.read_at)?'':h('strong',{class:'crm-q-new'},' · nouveau')),
     x.kind==='wa'?h('a',{href:'#wa='+x.conv_id},'Ouvrir la conversation'):recAudio({controls:true,preload:'none',src:API+'/yeastar/recordings/'+x.recording_id+'/audio'}),
-    h('ul',{class:'crm-q-detail'},(x.scores||[]).map(c=>h('li',{},c.eliminatory?(c.value?'⛔ '+c.label:''):c.label+' : '+c.value+' / '+c.max)).filter(li=>li.textContent)),
+    h('ul',{class:'crm-q-detail'},(x.scores||[]).map(c=>h('li',{},c.eliminatory?(c.value?'⛔ '+c.label+(c.note?' — '+c.note:''):''):c.label+' : '+(c.na?'NA':c.value+' / '+c.max)+(c.note?' — '+c.note:''))).filter(li=>li.textContent)),
     x.comment?h('p',{class:'crm-q-comment'},x.comment):'',h('small',{class:'muted'},'Évalué par '+(x.evaluator_name||'le service qualité')+' le '+fmt(Number(x.updated_at))),qAckBox(x));
    det.addEventListener('toggle',()=>{if(det.open&&!Number(x.read_at)){x.read_at=1;det.classList.remove('is-new');det.querySelector('.crm-q-new')?.remove();api('/quality/'+x.id+'/read',{method:'POST'}).catch(()=>{});}});
    if(det.open)det.dispatchEvent(new Event('toggle'));return det;}));}).catch(e=>{msg.textContent=e.message;});
@@ -6402,11 +6406,11 @@ function qualityStatsCard(){
    add('Évaluations',[['ID évaluation',...fields.map(([,label])=>label)],
     ...r.rows.map(row=>[Number(row.id),...fields.map(([, ,value])=>value(row))])]);
    add('Notes détaillées',[
-    ['ID évaluation','Date','Commercial','Qualiticien','N° dossier','Client','Wilaya','Produit demandé','Critère','Points obtenus','Points maximum','Éliminatoire relevé'],
+    ['ID évaluation','Date','Commercial','Qualiticien','N° dossier','Client','Wilaya','Produit demandé','Critère','Points obtenus','Points maximum','Éliminatoire relevé','Commentaire du critère'],
     ...r.rows.flatMap(row=>(row.criteria_scores||[]).map(criterion=>[
      Number(row.id),fmt(Number(row.updated_at)),row.agent_name,row.evaluator_name,row.prospect_id?Number(row.prospect_id):'',qClientName(row),row.wilaya||'',row.product||'',criterion.label,
-     criterion.eliminatory?null:Number(criterion.value),criterion.eliminatory?null:Number(criterion.max),
-     criterion.eliminatory?(Number(criterion.value)?'Oui':'Non'):''
+     criterion.eliminatory?null:(criterion.na?'NA':Number(criterion.value)),criterion.eliminatory?null:Number(criterion.max),
+     criterion.eliminatory?(Number(criterion.value)?'Oui':'Non'):'',criterion.note||''
     ]))
    ]);
    const filename='callcrm_evaluations_'+r.from+'_'+r.to+'.xlsx';

@@ -1003,10 +1003,12 @@ body[data-themes*="dark"] #callcrm .footer-guide,body[data-theme-dark] #callcrm 
 #callcrm .crm-q-score[data-level="bad"]{background:#fee2e2;color:#991b1b}
 #callcrm .crm-q-dialog{width:min(680px,100%)}
 #callcrm .crm-q-dialog audio{flex:1;min-width:240px}
-#callcrm .crm-dialog .crm-q-crit{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0;padding:6px 0;border-bottom:1px solid var(--color-border,#e5e7eb)}
+#callcrm .crm-dialog .crm-q-crit{display:flex;flex-direction:column;gap:4px;margin:6px 0;padding:6px 0;border-bottom:1px solid var(--color-border,#e5e7eb)}
+#callcrm .crm-dialog .crm-q-crit>label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0}
 #callcrm .crm-dialog .crm-q-crit select{width:auto;margin:0}
-#callcrm .crm-dialog .crm-q-elim{justify-content:flex-start;color:#b91c1c}
-#callcrm .crm-dialog .crm-q-elim input{display:inline-block;width:auto;margin:0}
+#callcrm .crm-dialog .crm-q-crit .crm-q-note{width:100%;margin:0;font-size:.9em}
+#callcrm .crm-dialog .crm-q-elim>label{justify-content:flex-start;color:#b91c1c}
+#callcrm .crm-dialog .crm-q-elim input[type=checkbox]{display:inline-block;width:auto;margin:0}
 #callcrm .crm-q-total{font-weight:600;margin:10px 0}
 #callcrm .crm-q-mine{display:block}
 #callcrm .crm-q-mine summary{cursor:pointer}
