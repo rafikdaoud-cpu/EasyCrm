@@ -2398,7 +2398,7 @@ function pilotagePage() {
   pilotagePage.saved=saved;
   const choose = (label, options) => h('select', {'aria-label':label},
     options.map(([value,text]) => h('option',{value},text)));
-  const period = choose('Période',[['day','Aujourd’hui'],['week','Cette semaine'],['month','Ce mois'],['custom','Période personnalisée']]);
+  const period = choose('Période',[['day','Aujourd’hui'],['yesterday','Hier'],['week','Cette semaine'],['month','Ce mois'],['custom','Période personnalisée']]);
   const team = choose('Équipe',[['','Toutes les équipes']]);
   const agent = choose('Commercial',[['','Tous les commerciaux']]);
   const from = h('input',{type:'date',required:true}), to = h('input',{type:'date',required:true});
@@ -2416,7 +2416,7 @@ function pilotagePage() {
   const details = h('section',{class:'card crm-pilotage-details',hidden:true});
   const names={answered:'Appels décrochés',missed:'Appels manqués',lost:'Appels perdus',menu:'Abandons au menu d’accueil',
     missed_called_back:'Appels manqués rappelés',lost_called_back:'Appels perdus rappelés',closed:'Appels hors horaires',closure_window:'Appels entrants hors horaires',processed:'Dossiers traités',
-    inbound:'Appels entrants',outbound:'Appels sortants',outgoing_answered:'Sortants aboutis',outgoing_no_answer:'Sortants sans réponse',outgoing_other:'Sortants occupés ou en échec'};
+    inbound:'Appels reçus',outbound:'Appels sortants',outgoing_answered:'Sortants aboutis',outgoing_no_answer:'Sortants sans réponse',outgoing_other:'Sortants occupés ou en échec'};
 
   const outcomes={answered:'Décroché',missed:'Manqué',lost:'Perdu',menu:'Abandon au menu d’accueil',unknown:'Indéterminé',closed:'Hors horaires',
     outgoing_answered:'Abouti',outgoing_no_answer:'Sans réponse',outgoing_other:'Occupé ou échec'};
@@ -2574,13 +2574,15 @@ function pilotagePage() {
           h('small',{},label));
       })));
     const progress=objective.target ? h('progress',{value:Math.min(objective.current,objective.target),max:objective.target,'aria-label':'Progression de l’objectif'}) : '';
+    const received=report.inbound??total+menu+unknown+closed;
     content.replaceChildren(h('div',{class:'pilotage-kpis'},
+      metric('Total des appels',received+(report.outbound??0)),metric('Appels reçus',received,'','inbound'),
       metric('Taux de réponse',total?Math.round(100*answered/total)+' %':'—'),
       metric('Appels manqués',missed,'negative','missed'),metric('Appels perdus',lost,'','lost'),
       metric('Manqués rappelés',missed_called_back+' / '+missed,'','missed_called_back'),metric('Perdus rappelés',lost_called_back+' / '+lost,'','lost_called_back'),
       metric('Abandons au menu d’accueil',menu,'','menu'),
       metric('Dossiers traités',report.rows.reduce((sum,r)=>sum+r.processed,0),'','processed'),
-      metric('Appels entrants',report.inbound??total+menu+unknown+closed,'','inbound'),metric('Appels sortants',report.outbound??0,'','outbound'),
+      metric('Appels sortants',report.outbound??0,'','outbound'),
       metric('Sortants aboutis',report.outgoing_answered??0,'','outgoing_answered'),
       metric('Sortants sans réponse',report.outgoing_no_answer??0,'','outgoing_no_answer'),
       metric('Sortants occupés ou en échec',report.outgoing_other??0,'','outgoing_other'),

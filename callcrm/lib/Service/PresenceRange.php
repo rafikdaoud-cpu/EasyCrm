@@ -11,7 +11,7 @@ class PresenceRange {
  public static function resolve(array $filter, \DateTimeZone $zone, int $now): array {
   $today = (new \DateTimeImmutable('@'.$now))->setTimezone($zone)->setTime(0,0);
   $preset = $filter['period'] ?? 'day';
-  if (!is_string($preset) || !in_array($preset,['day','week','month','custom'],true)) { throw new \InvalidArgumentException('Période invalide.'); }
+  if (!is_string($preset) || !in_array($preset,['day','yesterday','week','month','custom'],true)) { throw new \InvalidArgumentException('Période invalide.'); }
   if ($preset === 'custom') {
    $parse = function ($v) use ($zone) {
     if (!is_string($v) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D',$v)) { throw new \InvalidArgumentException('Renseignez les dates Du et Au au format AAAA-MM-JJ.'); }
@@ -21,6 +21,8 @@ class PresenceRange {
    };
    $start = $parse($filter['from'] ?? null); $last = $parse($filter['to'] ?? null);
    if ($start > $last) { throw new \InvalidArgumentException('La date Du doit précéder ou être égale à la date Au.'); }
+  } elseif ($preset === 'yesterday') {
+   $start = $last = $today->modify('-1 day');
   } else {
    $start = match ($preset) {
     'week' => self::weekStart($today),

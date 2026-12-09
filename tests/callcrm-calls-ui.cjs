@@ -315,9 +315,11 @@ test('pilotage renders calls, progress and a sortable workload with team and per
   await tick();
   assert.equal(queries.at(-1).get('from'),'2026-11-01');
   assert.equal(queries.at(-1).get('to'),'2026-11-03');
+  assert.ok([...root.querySelectorAll('.pilotage-kpis .pilotage-metric')].some(card=>card.textContent.startsWith('Total des appels')),'total des appels affiché');
+  assert.ok([...root.querySelectorAll('.crm-pilotage-filters option')].some(o=>o.value==='yesterday'&&o.textContent==='Hier'),'filtre Hier');
   for(const [label,kind,expected] of [
     ['Appels manqués','missed','4 s'],['Appels perdus','lost','2 s'],['Dossiers traités','processed','Dossier de test'],
-    ['Appels entrants','inbound','Décroché'],['Appels sortants','outbound','Occupé ou échec'],
+    ['Appels reçus','inbound','Décroché'],['Appels sortants','outbound','Occupé ou échec'],
     ['Sortants aboutis','outgoing_answered','Abouti'],['Sortants sans réponse','outgoing_no_answer','Sans réponse'],
     ['Sortants occupés ou en échec','outgoing_other','Occupé ou échec']
   ]) {

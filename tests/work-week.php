@@ -14,6 +14,8 @@ $z=new DateTimeZone('Africa/Algiers');$at=fn($s)=>(new DateTimeImmutable($s,$z))
 foreach (['2026-11-22'=>'2026-11-22','2026-11-26'=>'2026-11-22','2026-11-27'=>'2026-11-22','2026-11-28'=>'2026-11-22','2026-11-29'=>'2026-11-29'] as $day=>$start)
   ok(PresenceRange::weekStart(new DateTimeImmutable($day.' 15:00',$z))->format('Y-m-d')===$start,"semaine de $day commence le $start");
 ok(PresenceRange::weekStart(new DateTime('2026-11-25 09:00',$z))->format('Y-m-d H:i')==='2026-11-22 00:00','DateTime mutable accepté');
+$y=PresenceRange::resolve(['period'=>'yesterday'],$z,$at('2026-12-01 00:30'));
+ok($y['from']==='2026-11-30'&&$y['to']==='2026-11-30'&&$y['end']-$y['start']===86400,'période « Hier » : toute la journée précédente');
 $r=PresenceRange::resolve(['period'=>'week'],$z,$at('2026-11-28 10:00'));
 ok($r['from']==='2026-11-22','période « Cette semaine » depuis dimanche');
 $w=[$at('2026-11-22 00:00'),$at('2026-11-29 00:00')];
