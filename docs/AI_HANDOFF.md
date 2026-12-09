@@ -2,71 +2,71 @@
 
 ### Call CRM 0.61.47 · Horodatages Google Sheets
 
-Codex (OpenAI) a étendu le parseur au format année/mois/jour avec AM/PM et décalage GMT. La date est convertie en heure d’Alger avant la comparaison avec le curseur par source. Le format historique reste accepté. Cas couverts dans `tests/gsheet-import.php`.
+Nous avons étendu le parseur au format année/mois/jour avec AM/PM et décalage GMT. La date est convertie en heure d’Alger avant la comparaison avec le curseur par source. Le format historique reste accepté. Cas couverts dans `tests/gsheet-import.php`.
 
 ### Call CRM 0.61.46 · Historique des produits retirés
 
-Codex (OpenAI) a étendu le vidage à tous les événements produits actifs, y compris lorsque le catalogue a déjà été vidé. Le traitement marque les événements comme archivés. Le filtre Produits de la chronologie inclut ces traces et la liste active de la fiche les exclut. La trace expose uniquement l’identité du produit. La commande d’ajout peut recréer une entrée active pour la même référence.
+Nous avons étendu le vidage à tous les événements produits actifs, y compris lorsque le catalogue a déjà été vidé. Le traitement marque les événements comme archivés. Le filtre Produits de la chronologie inclut ces traces et la liste active de la fiche les exclut. La trace expose uniquement l’identité du produit. La commande d’ajout peut recréer une entrée active pour la même référence.
 
 ### Call CRM 0.61.45 · Vidage du catalogue
 
-Codex (OpenAI) a ajouté un aperçu et une confirmation liés à l’état du listing. Le serveur contrôle le rôle administrateur et le CSRF, conserve la sauvegarde privée et journalise le vidage. Seul le listing de produits est vidé. Les fiches conservent leurs événements produits et les règles de publication existantes restent configurées. Le scénario de vidage puis de réimport est couvert dans `tests/catalogue-replacement.php`.
+Nous avons ajouté un aperçu et une confirmation liés à l’état du listing. Le serveur contrôle le rôle administrateur et le CSRF, conserve la sauvegarde privée et journalise le vidage. Seul le listing de produits est vidé. Les fiches conservent leurs événements produits et les règles de publication existantes restent configurées. Le scénario de vidage puis de réimport est couvert dans `tests/catalogue-replacement.php`.
 
 ### Call CRM 0.61.44 · Notifications et vocaux Android
 
-Codex (OpenAI) a ajouté un marqueur de dernier entrant non lu à la lecture du compteur WhatsApp, avec la portée d’accès existante. Android authentifie ses vérifications planifiées par le mot de passe d’application Nextcloud. Les notifications sont génériques et leur délai dépend de JobScheduler. Les vocaux natifs utilisent le point d’envoi WhatsApp habituel.
+Nous avons ajouté un marqueur de dernier entrant non lu à la lecture du compteur WhatsApp, avec la portée d’accès existante. Android authentifie ses vérifications planifiées par le mot de passe d’application Nextcloud. Les notifications sont génériques et leur délai dépend de JobScheduler. Les vocaux natifs utilisent le point d’envoi WhatsApp habituel.
 
 
 ### Call CRM 0.61.43 · Application WhatsApp CSM
 
-Codex (OpenAI) a ajouté la route /whatsapp dédiée à la messagerie, utilisée par la variante Android indépendante. Les droits WhatsApp restent ceux du compte CRM. Les commerciaux continuent à suivre l’état de présence, y compris la reprise après une pause. Le module ouvre la boîte WhatsApp sans les menus CRM ou Nextcloud.
+Nous avons ajouté la route /whatsapp dédiée à la messagerie, utilisée par la variante Android indépendante. Les droits WhatsApp restent ceux du compte CRM. Les commerciaux continuent à suivre l’état de présence, y compris la reprise après une pause. Le module ouvre la boîte WhatsApp sans les menus CRM ou Nextcloud.
 
 
 ### Call CRM 0.61.42 · Disponibilité et quantités dans la liste
 
-Codex (OpenAI) a placé la disponibilité immédiatement après le nom. Le catalogue standard et la recherche de produits dans une fiche demandent la quantité quand le compte est administrateur. Le serveur contrôle ce droit avant de renvoyer la quantité.
+Nous avons placé la disponibilité immédiatement après le nom. Le catalogue standard et la recherche de produits dans une fiche demandent la quantité quand le compte est administrateur. Le serveur contrôle ce droit avant de renvoyer la quantité.
 
 ### Call CRM 0.61.41 · Tarification du catalogue
 
-Codex (OpenAI) a limité la réponse du catalogue commercial aux mensualités calculées par le simulateur. Les prix d’achat et de vente ainsi que le détail des mensualités importées restent dans la vue de gestion admin. La clé utilisée par les fiches et le simulateur est conservée.
+Nous avons limité la réponse du catalogue commercial aux mensualités calculées par le simulateur. Les prix d’achat et de vente ainsi que le détail des mensualités importées restent dans la vue de gestion admin. La clé utilisée par les fiches et le simulateur est conservée.
 
 
 ### Call CRM 0.61.40 · Visibilité des stocks
 
-Codex (OpenAI) a réservé les quantités exactes et les emplacements détaillés à l’administration des produits. Le catalogue commercial, les fiches clients et le chatbot reçoivent la disponibilité calculée par la même logique serveur.
+Nous avons réservé les quantités exactes et les emplacements détaillés à l’administration des produits. Le catalogue commercial, les fiches clients et le chatbot reçoivent la disponibilité calculée par la même logique serveur.
 
 
 ### Call CRM 0.61.39 · Remplacement du catalogue
 
-Codex (OpenAI) a ajouté la prévisualisation et le remplacement du catalogue Excel via l’API admin existante. Le jeton d’aperçu lie le fichier au catalogue courant. L’état précédent reste en configuration privée et peut être téléchargé par un administrateur. L’ID des produits correspondants est préservé pour les fiches clients et les masques de publication. Voir [le déploiement](DEPLOY_NEXTCLOUD.md).
+Nous avons ajouté la prévisualisation et le remplacement du catalogue Excel via l’API admin existante. Le jeton d’aperçu lie le fichier au catalogue courant. L’état précédent reste en configuration privée et peut être téléchargé par un administrateur. L’ID des produits correspondants est préservé pour les fiches clients et les masques de publication. Voir [le déploiement](DEPLOY_NEXTCLOUD.md).
 
 ### Call CRM 0.61.36 · CRM CSM Android 1.1
 
-Codex (OpenAI) a raccordé les appels sortants Android à Linkus Mobile. Le client Android vérifie la présence de Linkus avant le POST Yeastar et l’ouvre après acceptation. Le compte CRM et Linkus doivent utiliser la même extension Yeastar. Vérifier sur un téléphone le décrochage et le numéro présenté par le trunk. Voir [Déploiement Nextcloud](DEPLOY_NEXTCLOUD.md).
+Nous avons raccordé les appels sortants Android à Linkus Mobile. Le client Android vérifie la présence de Linkus avant le POST Yeastar et l’ouvre après acceptation. Le compte CRM et Linkus doivent utiliser la même extension Yeastar. Vérifier sur un téléphone le décrochage et le numéro présenté par le trunk. Voir [Déploiement Nextcloud](DEPLOY_NEXTCLOUD.md).
 
 ## Filtre des motifs de réponse — Call CRM 0.61.35
 
-Modification réalisée par **Codex (OpenAI)**. Le filtre de Dossiers clients propose les motifs configurés, la présence ou l’absence d’un motif. Il utilise le motif du dernier classement et s’applique au compteur, à la pagination et à l’export.
+Le filtre de Dossiers clients propose les motifs configurés, la présence ou l’absence d’un motif. Il utilise le motif du dernier classement et s’applique au compteur, à la pagination et à l’export.
 
 ## Motifs de réponse dans Dossiers clients — Call CRM 0.61.34
 
-Modification réalisée par **Codex (OpenAI)**. La colonne affiche le motif du dernier classement, selon la date puis l’identifiant. Le tri et l’export réutilisent cette valeur. Le catalogue de motifs reste éditable dans Réponses d’appel / statuts.
+La colonne affiche le motif du dernier classement, selon la date puis l’identifiant. Le tri et l’export réutilisent cette valeur. Le catalogue de motifs reste éditable dans Réponses d’appel / statuts.
 
 ## Tri des colonnes — Call CRM 0.61.33
 
-Modification réalisée par **Codex (OpenAI)**. Les tableaux HTML sans tri propre ont des en-têtes triables par texte, nombre ou date, avec valeurs manquantes à la fin. Le tri local traite les lignes chargées et conserve la pagination côté navigateur. Produits, Historique des appels, Journal d’activité et Dossiers clients conservent ou utilisent le tri serveur. Le tri de l’historique sur les évaluations et les qualifications est limité à 20 000 appels sur une période donnée, comme l’export.
+Les tableaux HTML sans tri propre ont des en-têtes triables par texte, nombre ou date, avec valeurs manquantes à la fin. Le tri local traite les lignes chargées et conserve la pagination côté navigateur. Produits, Historique des appels, Journal d’activité et Dossiers clients conservent ou utilisent le tri serveur. Le tri de l’historique sur les évaluations et les qualifications est limité à 20 000 appels sur une période donnée, comme l’export.
 
 ## Tri des dossiers par titulaire — Call CRM 0.61.32
 
-Modification réalisée par **Codex (OpenAI)**. Le tri « Assigné à » ordonne les noms visibles avant pagination et s’applique aussi à l’export filtré. Les fiches sans titulaire restent à la fin dans les deux sens. Le bouton de tri demeure visible sur smartphone.
+Le tri « Assigné à » ordonne les noms visibles avant pagination et s’applique aussi à l’export filtré. Les fiches sans titulaire restent à la fin dans les deux sens. Le bouton de tri demeure visible sur smartphone.
 
 ## Affichage des affectations dans Dossiers clients — Call CRM 0.61.31
 
-Modification réalisée par **Codex (OpenAI)**. La présence de `assigned_to` détermine l’affectation. Si le nom manque dans la réponse, la liste utilise les noms chargés dans la session, puis l’identifiant en dernier recours.
+La présence de `assigned_to` détermine l’affectation. Si le nom manque dans la réponse, la liste utilise les noms chargés dans la session, puis l’identifiant en dernier recours.
 
 ## Commercial assigné dans Dossiers clients — Call CRM 0.61.30
 
-Modification réalisée par **Codex (OpenAI)**. L’API paginée fournit le nom d’affichage du titulaire de la fiche. « Assigné à » est affiché par défaut dans les onglets de Dossiers clients et peut être masqué via les réglages de colonnes.
+L’API paginée fournit le nom d’affichage du titulaire de la fiche. « Assigné à » est affiché par défaut dans les onglets de Dossiers clients et peut être masqué via les réglages de colonnes.
 
 ## Import Google Sheets multisource — Call CRM 0.61.28
 
@@ -199,7 +199,7 @@ du secret, la topologie sans VPN choisie et le problème de certificat connu.
 Aucune migration SQL, aucune intervention sur le VPS. Tests ajoutés au script
 commun : tests/yeastar-settings.php et tests/yeastar-settings-ui.cjs.
 
-Updated 2026-11-02 (Africa/Algiers). User-facing specifications and technical decisions are recorded here so Claude, Codex or another maintainer can continue without the chat.
+Updated 2026-11-02 (Africa/Algiers). User-facing specifications and technical decisions are recorded here so any maintainer can continue without the chat.
 
 ## Repository and delivery
 

@@ -35,7 +35,7 @@ def build(path,title,sub,content):
     doc.build(st,onFirstPage=deco,onLaterPages=deco)
 
 # ---------------- 1. Résumé
-build('/home/claude/docs/1_Resume_applications_Nextcloud.pdf','Résumé des applications','Call CRM et Réclamations, hébergées sur CsmCloud (Nextcloud)',[
+build('docs/1_Resume_applications_Nextcloud.pdf','Résumé des applications','Call CRM et Réclamations, hébergées sur CsmCloud (Nextcloud)',[
 ('h1','Vue d’ensemble'),
 ('p','Deux applications maison, intégrées à Nextcloud (cloud.csmtaksit.dz), donc sans licence supplémentaire. Elles utilisent les comptes de l’entreprise (Active Directory, connexion unique SSO via ADFS) et fonctionnent sur PC comme sur smartphone.'),
 ('table',([['','Call CRM (callcrm)','Réclamations (reclamations)'],
@@ -68,7 +68,7 @@ build('/home/claude/docs/1_Resume_applications_Nextcloud.pdf','Résumé des appl
 ])
 
 # ---------------- 2. Installation
-build('/home/claude/docs/2_Guide_installation.pdf','Guide d’installation','Call CRM 0.17.1 et Réclamations 1.2.0 sur Nextcloud (cPanel / AlmaLinux)',[
+build('docs/2_Guide_installation.pdf','Guide d’installation','Call CRM 0.17.1 et Réclamations 1.2.0 sur Nextcloud (cPanel / AlmaLinux)',[
 ('h1','Prérequis'),
 ('ul',['Nextcloud 28 à 40 (installé : 35). PHP 8.5 pour ce site (<b>ea-php85</b>).','Accès root SSH au VPS. Le dossier Nextcloud est <b>/home/csmtak11/cloud.csmtaksit.dz</b>, propriétaire <b>csmtak11</b>.','Les fichiers <b>callcrm.zip</b> et <b>reclamations.zip</b> transférés sur le serveur (par exemple dans /root).']),
 ('h1','1. Installer ou mettre à jour une application'),
@@ -123,7 +123,7 @@ tail -n 20 /home/csmtak11/wa-nextcloud/app.log'''),
 ])
 
 # ---------------- 3. Utilisation
-build('/home/claude/docs/3_Guide_utilisation.pdf','Guide d’utilisation','Call CRM et Réclamations : le quotidien, pas à pas',[
+build('docs/3_Guide_utilisation.pdf','Guide d’utilisation','Call CRM et Réclamations : le quotidien, pas à pas',[
 ('h1','Call CRM : le quotidien d’un commercial'),
 ('h2','La barre d’onglets'),
 ('p','En haut : <b>À traiter</b> (nouveaux prospects), <b>À rappeler</b> (avec une pastille rouge pour les retards), un onglet par résultat (Intéressé, Pas intéressé, etc.), puis <b>Tous</b>, <b>WhatsApp</b>, <b>Statistiques</b> et <b>Administration</b> selon vos droits. Quand il y a beaucoup d’onglets, des flèches ‹ et › apparaissent sur PC pour les faire défiler ; sur téléphone, faites glisser le doigt. À droite, votre objectif du jour s’affiche avec sa barre de progression.'),
