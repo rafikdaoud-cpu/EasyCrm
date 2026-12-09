@@ -2460,7 +2460,9 @@ function pilotagePage() {
       const periodText=report.range.label||report.range.from+' au '+report.range.to;
       const filters=[['Période',periodText],['Équipe',team.selectedOptions[0]?.textContent||''],['Commercial',agent.selectedOptions[0]?.textContent||''],[]];
       api_.utils.book_append_sheet(book,api_.utils.aoa_to_sheet([...filters,['Indicateur','Valeur'],...cards]),'Synthèse');
-      const keys=['incoming','outgoing','outgoing_answered','outgoing_no_answer','pending','processed','late'];
+      const keys=['incoming','outgoing','outgoing_answered','outgoing_no_answer','assigned','pending','processed','late'];
+      if((report.assignment_days||[]).length)api_.utils.book_append_sheet(book,api_.utils.aoa_to_sheet([['Commercial',...report.assignment_days,'Total'],
+        ...report.rows.map(r=>[r.name,...report.assignment_days.map(d=>Number((r.assigned_days||{})[d]||0)),Number(r.assigned||0)])]),'Affectations par jour');
       api_.utils.book_append_sheet(book,api_.utils.aoa_to_sheet([columns.map(([,label])=>label),
         ...report.rows.map(row=>[row.name,statuses[row.status]||'Inconnu',...keys.map(key=>Number(row[key]??0))])]),'Par commercial');
       let note='';
@@ -2538,7 +2540,7 @@ function pilotagePage() {
   }
   const columns=[['name','Commercial'],['status','Disponibilité CRM'],['incoming','Décrochés'],['outgoing','Sortants'],
     ['outgoing_answered','Sortants aboutis'],['outgoing_no_answer','Sortants sans réponse'],
-    ['pending','À traiter'],['processed','Traités'],['late','Rappels en retard']];
+    ['assigned','Prospects affectés'],['pending','À traiter'],['processed','Traités'],['late','Rappels en retard']];
   const table=h('div',{class:'scroll'});
   function drawTable() {
     const ordered=[...report.rows].sort((a,b)=>{
@@ -2582,6 +2584,7 @@ function pilotagePage() {
       metric('Manqués rappelés',missed_called_back+' / '+missed,'','missed_called_back'),metric('Perdus rappelés',lost_called_back+' / '+lost,'','lost_called_back'),
       metric('Abandons au menu d’accueil',menu,'','menu'),
       metric('Dossiers traités',report.rows.reduce((sum,r)=>sum+r.processed,0),'','processed'),
+      metric('Prospects affectés',report.rows.reduce((sum,r)=>sum+(r.assigned||0),0)),
       metric('Appels sortants',report.outbound??0,'','outbound'),
       metric('Sortants aboutis',report.outgoing_answered??0,'','outgoing_answered'),
       metric('Sortants sans réponse',report.outgoing_no_answer??0,'','outgoing_no_answer'),
@@ -2596,8 +2599,23 @@ function pilotagePage() {
           h('p',{},h('strong',{},objective.current+' / '+(objective.target||'—')),' appels consignés'),
           progress,h('p',{class:'muted'},'Période précédente : '+objective.previous+' appels consignés'))),
       h('section',{class:'card'},h('h3',{},'Charge par commercial'),
-        h('p',{class:'muted'},'Disponibilité, dossiers à traiter et rappels en retard au moment de la consultation. Les appels occupés, échoués ou annulés restent dans le total des sortants.'),table));
+        h('p',{class:'muted'},'Disponibilité, dossiers à traiter et rappels en retard au moment de la consultation. Les appels occupés, échoués ou annulés restent dans le total des sortants.'),table),
+      assignmentsTable());
     drawTable();
+  }
+  // Prospects affectés à chaque commercial, jour par jour (une fiche compte une fois par jour et par commercial).
+  function assignmentsTable() {
+    const days=report.assignment_days||[];
+    if(!days.length)return '';
+    const short=d=>d.slice(8,10)+'/'+d.slice(5,7);
+    const totals=days.map(d=>report.rows.reduce((s,r)=>s+((r.assigned_days||{})[d]||0),0));
+    return h('section',{class:'card'},h('h3',{},'Prospects affectés par jour'),
+      h('p',{class:'muted'},'Fiches confiées à chaque commercial : attributions manuelles ou en masse, imports, formulaires, WhatsApp et Google Sheets.'),
+      h('div',{class:'crm-table-wrap'},h('table',{class:'t crm-assign-days'},
+        h('thead',{},h('tr',{},h('th',{},'Commercial'),...days.map(d=>h('th',{title:d},short(d))),h('th',{},'Total'))),
+        h('tbody',{},...[...report.rows].sort((a,b)=>(b.assigned||0)-(a.assigned||0)||a.name.localeCompare(b.name)).map(r=>h('tr',{},h('td',{},r.name),
+          ...days.map(d=>h('td',{class:'num'},String((r.assigned_days||{})[d]||0))),h('td',{class:'num'},h('strong',{},String(r.assigned||0))))),
+          h('tr',{},h('th',{},'Total'),...totals.map(n=>h('th',{class:'num'},String(n))),h('th',{class:'num'},String(totals.reduce((a,b)=>a+b,0))))))));
   }
   function setOptions(select, all, options) {
     const value=select.value;

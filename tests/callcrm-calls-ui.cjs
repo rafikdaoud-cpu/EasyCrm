@@ -249,7 +249,7 @@ test('pilotage exports summary, workload and the full open list to Excel', async
   assert.equal(queries.at(-1).get('detail'),'outgoing_answered');
   const same=(a,b)=>assert.equal(JSON.stringify(a),JSON.stringify(b));
   same(sheets['Synthèse'].find(row=>row[0]==='Sortants aboutis'),['Sortants aboutis',60]);
-  same(sheets['Par commercial'][1],['Alice','Connecté au CRM',2,5,3,1,3,4,2]);
+  same(sheets['Par commercial'][1],['Alice','Connecté au CRM',2,5,3,1,0,3,4,2]);
   const list=sheets['Sortants aboutis'];
   assert.equal(list.length,61);
   assert.ok(!list[0].includes('Numéro'));

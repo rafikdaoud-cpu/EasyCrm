@@ -148,18 +148,20 @@ class DashboardController extends Controller {
         $current = $this->loggedCalls($uids,$range['start'],min($now+1,$range['end']));
         $goal = 0;
         $rows = [];
+        $assigned = $this->assignments($uids,$range,$zone);
         foreach ($selected as $uid=>$name) {
             $g = Prefs::goalFor((string)$uid);
             $goal += $range['period']==='week' && $g['week']>0 ? $g['week'] : $g['day']*$this->workDays((string)$uid,$range['start'],min($now+1,$range['end']),$zone);
             $rows[] = ['uid'=>(string)$uid,'name'=>$name,'status'=>$presence[$uid]['status'],
-                'processed'=>$presence[$uid]['processed'],'pending'=>$load[$uid]['pending']??0,'late'=>$load[$uid]['late']??0]
+                'processed'=>$presence[$uid]['processed'],'pending'=>$load[$uid]['pending']??0,'late'=>$load[$uid]['late']??0,
+                'assigned'=>$assigned['agents'][(string)$uid]['total']??0,'assigned_days'=>$assigned['agents'][(string)$uid]['days']??[]]
                 + $activity['agents'][$uid];
         }
         $agents = [];
         foreach ($available as $uid=>$name) $agents[] = ['uid'=>(string)$uid,'name'=>$name];
         unset($activity['agents'], $activity['days']);
         return new JSONResponse($activity + ['teams'=>$teams,'agents'=>$agents,'rows'=>$rows,'range'=>$range,'timezone'=>$zone->getName(),
-            'closure_window'=>['count'=>$closure,'range'=>$closureRange],
+            'closure_window'=>['count'=>$closure,'range'=>$closureRange],'assignment_days'=>$assigned['days'],
             'objective'=>['current'=>$current,'target'=>$goal,'previous'=>$previous]]);
     }
 
@@ -291,6 +293,35 @@ class DashboardController extends Controller {
             ->andWhere($q->expr()->gte('created_at',$q->createNamedParameter($from)))->andWhere($q->expr()->lt('created_at',$q->createNamedParameter($to)))
             ->executeQuery()->fetchAll(\PDO::FETCH_COLUMN);
         return CallDashboard::workDays($from, $to, $zone, array_map('intval', $at));
+    }
+
+    /** Prospects affectés à chaque commercial, jour par jour (journal des affectations : manuelles, en masse, imports,
+     *  formulaires, WhatsApp, Google Sheets). Une fiche compte une fois par commercial et par jour. */
+    private function assignments(array $uids, array $range, \DateTimeZone $zone): array {
+        $events = [];
+        if ($uids) {
+            $q = $this->db->getQueryBuilder();
+            $events = $q->select('prospect_id','body','created_at')->from('callcrm_client_events')
+                ->where($q->expr()->eq('kind',$q->createNamedParameter('assign')))
+                ->andWhere($q->expr()->gte('created_at',$q->createNamedParameter($range['start'])))
+                ->andWhere($q->expr()->lt('created_at',$q->createNamedParameter($range['end'])))->executeQuery()->fetchAll();
+        }
+        return self::assignmentsByDay($events,$uids,$zone,$range['from'],$range['to']);
+    }
+    public static function assignmentsByDay(array $events, array $uids, \DateTimeZone $zone, string $from, string $to): array {
+        $days = [];
+        for ($d = new \DateTimeImmutable($from,$zone); $d->format('Y-m-d') <= $to; $d = $d->modify('+1 day')) $days[] = $d->format('Y-m-d');
+        $wanted = array_flip(array_map('strval',$uids)); $seen = []; $agents = [];
+        foreach ($events as $e) {
+            $to_ = (string)(json_decode((string)$e['body'],true)['to'] ?? '');
+            if ($to_ === '' || !isset($wanted[$to_])) continue;
+            $day = (new \DateTimeImmutable('@'.(int)$e['created_at']))->setTimezone($zone)->format('Y-m-d');
+            if (isset($seen[$to_][$day][(int)$e['prospect_id']])) continue;
+            $seen[$to_][$day][(int)$e['prospect_id']] = true;
+            $agents[$to_]['days'][$day] = ($agents[$to_]['days'][$day] ?? 0) + 1;
+            $agents[$to_]['total'] = ($agents[$to_]['total'] ?? 0) + 1;
+        }
+        return ['days'=>$days,'agents'=>$agents];
     }
 
     private function loggedCalls(array $uids, int $from, int $to): int {
