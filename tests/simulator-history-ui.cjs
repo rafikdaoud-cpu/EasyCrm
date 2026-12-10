@@ -55,3 +55,12 @@ test('simCalc gives the same total as Sim.php on the workbook example (U kitchen
  const r=vm.runInContext("simCalc("+JSON.stringify({models:[{name:'Classique',price:37000}],high_pct:100,extras:[],col_width:0.6,col_price:48000,equip:[],angle_low:0.6,angle_high:0.35,misc:0,calib:1.05,depth:0.65,m2:17000,labour:15000,plinth:5000,wt_deduct:0.6,coef:1.3,sink:15000,range:2,round:1000,vat:19,loans:[{months:60,rate:8.5}],wilayas:[{name:'Alger',transport:10000,handling:0}]})+",{shape:'U',w:3.27,l:1.84,u:0.52,hl:true,col:true,eq:{},model:'Classique',extras:{},sink:false,wilaya:'Alger',transport:true,handling:false})",x.ctx);
  assert.ok(Math.abs(r.total-467052.95)<0.01,String(r.total));assert.equal(r.warn.length,0);
 });
+test('catalogBar links the furniture catalogue and pre-fills WhatsApp with the client number',()=>{
+ const source=fs.readFileSync('callcrm/js/app.js','utf8'),dom=new JSDOM('<body>');
+ const ctx=vm.createContext({document:dom.window.document,Node:dom.window.Node});
+ vm.runInContext(source.slice(source.indexOf('const h ='),source.indexOf('async function api('))+source.slice(source.indexOf('const waNum'),source.indexOf('\n',source.indexOf('const waNum')))+source.slice(source.indexOf('const CATALOG_MEUBLES'),source.indexOf('function productsCard(')),ctx);
+ const links=[...vm.runInContext("catalogBar({phone:'0555 12 34 56'})",ctx).querySelectorAll('a')];
+ assert.equal(links[0].href,'https://cloud.csmtaksit.dz/catalogue/meubles/');
+ assert.match(links[1].href,/^https:\/\/wa\.me\/213555123456\?text=.*catalogue%2Fmeubles/);
+ assert.match(vm.runInContext('catalogBar()',ctx).querySelectorAll('a')[1].href,/^https:\/\/wa\.me\/\?text=/);
+});

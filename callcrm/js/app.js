@@ -1136,7 +1136,7 @@ function nav() {
       h('span', {}, h('strong', {}, who), h('small', {class:'muted'}, role))),
     h('div', {class:'crm-credit muted'}, 'By Rafik DAOUD'));
 }
-function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='priorities'){prioritiesPage();return;} if(k==='gsheet-monitor'){gsheetMonitorPage();return;} if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='analyses'){analysesPage();return;} if(k==='mon-tableau'){analysesPage('board');return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
+function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='priorities'){prioritiesPage();return;} if(k==='gsheet-monitor'){gsheetMonitorPage();return;} if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='analyses'){analysesPage();return;} if(k==='mon-tableau'){analysesPage('board');return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),catalogBar(),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
 /** Onglets des états de dossiers (au-dessus de la liste). */
 function dossierTabs() {
   const states = TABS.slice(); if (me.can.all) states.push(['tous','Tous']);
@@ -3890,6 +3890,15 @@ function productLinkActions(row, client, status) {
   return h('div',{class:'bar'},site,share);
 }
 
+// Catalogue meubles public (cloud.csmtaksit.dz/catalogue/meubles/) : ouverture et envoi du lien par WhatsApp (au client de la fiche, sinon au contact choisi dans WhatsApp).
+const CATALOG_MEUBLES='https://cloud.csmtaksit.dz/catalogue/meubles/';
+function catalogBar(client){
+  const text='Bonjour, voici le catalogue des meubles CSM TAKSIT, payables par mensualités : '+CATALOG_MEUBLES;
+  const to=client&&client.phone?waNum(client.phone):'';
+  return h('div',{class:'bar crm-catalog-bar'},
+    h('a',{class:'crm-btn',href:CATALOG_MEUBLES,target:'_blank',rel:'noopener'},'📖 Catalogue meubles'),
+    h('a',{class:'crm-btn crm-btn-wa',href:'https://wa.me/'+to+'?text='+encodeURIComponent(text),target:'_blank',rel:'noopener'},to?'Envoyer le catalogue au client (WhatsApp)':'Envoyer le lien par WhatsApp'));
+}
 function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,manage=false}={}){
 
   const search=h('input',{type:'search',placeholder:'Rechercher un modèle, une référence ou une marque…','aria-label':'Rechercher un produit'});
@@ -4074,7 +4083,7 @@ function prospectProductsCard(client,canAdd){
   };
   load();
   const search=productsCard({client,onAdd:canAdd?add:null,onSimulate:canUseBankLoan()?row=>bankLoanPage(client,row):null,searchRequired:true});
-  return h('section',{class:'card crm-noenhance','data-client-products':true},search,
+  return h('section',{class:'card crm-noenhance','data-client-products':true},catalogBar(client),search,
     h('h3',{},'Produits de la fiche'),tableRegion,message,more);
 }
 
