@@ -95,7 +95,7 @@ class GoogleSheetImport {
 	}
 
 	/** Fiches créées par jour (heure d'Alger) sur les $days derniers jours, du plus récent au plus ancien : total de toutes les feuilles
-	 * (d'après la date de réponse au formulaire) et détail par feuille (compteur tenu à chaque import, depuis le 10/12/2026). */
+	 * et détail par feuille, les deux par jour de réponse au formulaire. */
 	public function daily(int $days = 30): array {
 		$tz = new \DateTimeZone('Africa/Algiers');
 		$from = (new \DateTimeImmutable('today', $tz))->modify('-' . ($days - 1) . ' days');
@@ -115,6 +115,46 @@ class GoogleSheetImport {
 		return array_map(fn($k) => ['day'=>$k] + $out[$k], array_keys($out));
 	}
 
+	private static function day(int $ts): string {
+		return (new \DateTimeImmutable('@' . $ts))->setTimezone(new \DateTimeZone('Africa/Algiers'))->format('Y-m-d');
+	}
+
+	/** Ajoute des fiches créées au compteur par jour de réponse d'une feuille (gardé 62 jours). */
+	private function addDaily(string $source, array $byDay, bool $replace = false): void {
+		$daily = $replace ? [] : $this->dailyCounts($source);
+		foreach ($byDay as $k => $n) $daily[$k] = ($daily[$k] ?? 0) + $n;
+		krsort($daily);
+		$this->config->setAppValue('callcrm', $this->sourceKey('gsheet_daily', $source), json_encode(array_slice($daily, 0, 62, true), JSON_THROW_ON_ERROR));
+	}
+
+	/** Recalcule les compteurs par feuille depuis les fiches existantes : une fiche est rattachée à la feuille dont une réponse
+	 * a le même numéro et la même heure (heure de création = heure de réponse). Renvoie [rattachées, non rattachées]. */
+	public function rebuildDaily(): array {
+		$owner = [];
+		foreach ($this->sources() as ['id'=>$id]) {
+			$s = $this->settings($id);
+			$data = self::http('https://sheets.googleapis.com/v4/spreadsheets/' . rawurlencode($s['sheet']) . '/values/' . rawurlencode($s['range']),
+				[CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->token()]]);
+			foreach (array_slice($data['values'] ?? [], 1) as $row) {
+				$row = array_pad(array_map(fn($v) => trim((string)$v), $row), 3, '');
+				$at = self::stamp($row[0]); $phone = self::phone($row[2]);
+				if ($at === '' || $phone === null) continue;
+				$owner[$phone . '|' . (new \DateTimeImmutable($at, new \DateTimeZone('Africa/Algiers')))->getTimestamp()] ??= $id;
+			}
+		}
+		$counts = []; $miss = 0;
+		$q = $this->db->getQueryBuilder();
+		$r = $q->select('phone', 'created_at')->from('callcrm_prospects')->where($q->expr()->eq('source', $q->createNamedParameter('gsheet')))->executeQuery();
+		while ($p = $r->fetch()) {
+			$id = $owner[$p['phone'] . '|' . (int)$p['created_at']] ?? null;
+			if ($id === null) { $miss++; continue; }
+			$k = self::day((int)$p['created_at']); $counts[$id][$k] = ($counts[$id][$k] ?? 0) + 1;
+		}
+		$r->closeCursor();
+		foreach ($this->sources() as ['id'=>$id]) $this->addDaily($id, $counts[$id] ?? [], true);
+		return [array_sum(array_map('array_sum', $counts)), $miss];
+	}
+
 	private function dailyCounts(string $source): array {
 		$v = json_decode($this->config->getAppValue('callcrm', $this->sourceKey('gsheet_daily', $source), ''), true);
 		return is_array($v) ? $v : [];
@@ -122,13 +162,6 @@ class GoogleSheetImport {
 
 	private function logRun(array $entry, string $source): void {
 		$entry+=['at'=>time()];
-		if ($entry['success'] && !empty($entry['imported'])) {  // compteur du jour par feuille, gardé 62 jours
-			$daily = $this->dailyCounts($source);
-			$k = (new \DateTimeImmutable('now', new \DateTimeZone('Africa/Algiers')))->format('Y-m-d');
-			$daily[$k] = ($daily[$k] ?? 0) + (int)$entry['imported'];
-			krsort($daily);
-			$this->config->setAppValue('callcrm', $this->sourceKey('gsheet_daily', $source), json_encode(array_slice($daily, 0, 62, true), JSON_THROW_ON_ERROR));
-		}
 		if ($entry['success']) {
 			$this->config->setAppValue('callcrm',$this->sourceKey('gsheet_last_success', $source),json_encode($entry,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
 		}
@@ -211,7 +244,7 @@ class GoogleSheetImport {
 			[CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->token()]]);
 		$rows = array_slice($data['values'] ?? [], 1);
 		$cursor = (string)$s['since']; $last = $cursor; $n = $dup = $bad = 0;
-		$issues=[];
+		$issues=[]; $byDay=[];
 		$first=preg_match('/![A-Z]+(\d+)/i',(string)($data['range']??$s['range']),$range)?(int)$range[1]:1;
 		foreach ($rows as $index=>$row) {
 			$row = array_pad(array_map(fn($v) => trim((string)$v), $row), 8, '');
@@ -238,8 +271,10 @@ class GoogleSheetImport {
 				'remarque' => mb_substr($rem, 0, 4000), 'assigned_to' => $to, 'status' => 'nouveau', 'created_at' => min($created, time()),
 				'last_note' => $s['label'] . ' · réponse du ' . $at]);
 			$this->store->assignedAtCreation($id, 'gsheet', $to, 'gsheet');
+			$day = self::day(min($created, time())); $byDay[$day] = ($byDay[$day] ?? 0) + 1;
 			$n++;
 		}
+		if ($byDay) $this->addDaily($source, $byDay);
 		$s['since'] = $last; $s['last_run'] = date('c'); $s['last_error'] = '';
 		$s['last_result'] = "$n importée(s), $dup doublon(s), $bad numéro(s) invalide(s)";
 		$this->save($s, $source);

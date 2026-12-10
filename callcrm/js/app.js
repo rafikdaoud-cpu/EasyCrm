@@ -413,7 +413,7 @@ function gsheetMonitorPage() {
        h('td',{'data-sort':d.day},new Date(d.day+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit'})),
        data.sources.map(item=>h('td',{class:'crm-num','data-sort':String(d.sources[item.id]??-1)},String(d.sources[item.id]??'—'))),
        h('td',{class:'crm-num','data-sort':String(d.total)},h('strong',{},String(d.total)))))))),
-     h('p',{class:'muted'},'Total : fiches Google Sheets créées ce jour-là, toutes feuilles confondues (date de réponse au formulaire). Détail par feuille : compté à chaque import depuis le 10/12/2026.')),
+     h('p',{class:'muted'},'Fiches créées dans le Call CRM, par jour de réponse au formulaire. Les doublons (numéro déjà connu) et les numéros invalides ne sont pas comptés.')),
     h('section',{class:'card'},h('h3',{},'Historique des imports'), data.history.length?
      priorityTable(['Heure','Résultat','Créées','Doublons','À corriger'],data.history.map(r=>[
        fmt(r.at),r.success?(r.invalid?'Terminé avec remarques':'Terminé'):'Échec',r.imported??'—',r.duplicates??'—',r.invalid??'—'])):
