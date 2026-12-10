@@ -804,7 +804,7 @@ function callHistoryPage() {
   // Détail par appel (03/12/2026) : type de demande, qualification et note du commercial, note qualité et évaluateur ; résumé par commercial.
   const columns = [['date','Date'],...(manager?[['agent','Commercial']]:[]),['client','Client'],
     ['phone','Téléphone'],['direction','Sens'],['status','Statut'],['duration','Durée parlée'],['category','Type de demande'],
-    ['result','Qualification'],['note','Note de l’appel'],['quality','Qualité'],['evaluator','Évalué par']];
+    ['result','Qualification'],['note','Note de l’appel'],['quality','Qualité'],['evaluator','Évalué par'],...FICHE_COLS];
   const quality = r => r.quality ? (r.quality.eliminated ? 'Éliminatoire' : (r.quality.score==null?'—':String(r.quality.score).replace('.',',')+' %')) : '';
   const resultLabel = r => r.result ? (ST[r.result]||r.result)+(r.reason?' · '+r.reason:'') : '';
   const talk = s => { s=Number(s)||0; const hh=Math.floor(s/3600), mm=Math.floor(s%3600/60), ss=s%60; return (hh?hh+' h ':'')+(hh||mm?mm+' min ':'')+ss+' s'; };
@@ -857,13 +857,14 @@ function callHistoryPage() {
     exportStatus.textContent='Préparation de l’export…';
     try {
       const data = await api('/yeastar/call-history?'+new URLSearchParams({...applied,sort,dir,export:'1'}));
-      const visibleColumns=columns.filter(([key])=>key!=='phone'||data.export_phone);
+      const visibleColumns=columns.filter(([key])=>!['phone','p_phone','p_email'].includes(key)||data.export_phone);
       const values=row=>({
         date:excelDate(row.started_at),agent:row.user_name||names.get(row.user_id)||row.user_id||'',
         client:[row.lastname,row.firstname].filter(Boolean).join(' '),phone:String(row.phone??''),
         direction:row.direction==='inbound'?'Entrant':'Sortant',status:statusLabel(row),
         duration:row.talk_duration==null?'':Number(row.talk_duration),category:row.c2||'',result:resultLabel(row),note:row.note||'',
-        quality:quality(row),evaluator:row.quality?row.quality.evaluator:''
+        quality:quality(row),evaluator:row.quality?row.quality.evaluator:'',
+        ...Object.fromEntries(FICHE_COLS.map(([key])=>[key,ficheText(key,row)]))
       });
       const sheet=workbookApi.utils.aoa_to_sheet([
         visibleColumns.map(([key,label])=>key==='duration'?label+' (s)':label),
@@ -902,7 +903,7 @@ function callHistoryPage() {
           ...data.agents.map(agent=>h('option',{value:agent.uid},agent.name)));
         user.value=current;
       }
-      const header=columns.map(([key,label])=>h('th',{scope:'col','aria-sort':key===sort?(dir==='asc'?'ascending':'descending'):'none'},
+      const header=columns.map(([key,label])=>h('th',{scope:'col','data-optional':key.startsWith('p_')?'1':null,'aria-sort':key===sort?(dir==='asc'?'ascending':'descending'):'none'},
         h('button',{onclick:()=>{dir=sort===key&&dir==='asc'?'desc':'asc';sort=key;load(0);}},label+(key===sort?(dir==='asc'?' ↑':' ↓'):''))));
       const rows=data.rows.map(r=>{
         const name=[r.lastname,r.firstname].filter(Boolean).join(' ');
@@ -911,7 +912,8 @@ function callHistoryPage() {
           h('td',{},r.prospect_id?h('button',{onclick:()=>detail(r.prospect_id)},name||'Ouvrir la fiche'):'—'),
           h('td',{},r.phone),h('td',{},r.direction==='inbound'?'Entrant':'Sortant'),
           h('td',{},statusLabel(r)||'—'),h('td',{},r.talk_duration+' s'),h('td',{},r.c2||'—'),h('td',{},resultLabel(r)||'—'),
-          h('td',{class:'call-history-note'},r.note||'—'),h('td',{},quality(r)||'—'),h('td',{},r.quality?r.quality.evaluator:'—'));
+          h('td',{class:'call-history-note'},r.note||'—'),h('td',{},quality(r)||'—'),h('td',{},r.quality?r.quality.evaluator:'—'),
+          FICHE_COLS.map(([key])=>h('td',{},ficheText(key,r)||'—')));
       });
       if(rows.length)table.append(h('table',{'data-server-paged':'1'},h('thead',{},h('tr',{},header)),h('tbody',{},rows)));
       feedback.textContent=rows.length?'Appels '+(page+1)+' à '+(page+rows.length)+'.':'Aucun appel sur cette page.';

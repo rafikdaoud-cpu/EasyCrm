@@ -102,12 +102,13 @@ class YeastarRecordingController extends Controller {
             }
         }
         $offset = $export ? 0 : max(0, (int)$this->request->getParam('offset', 0));
-        $derivedSort = in_array($filters['sort'], ['result','note','quality','evaluator'], true);
+        $fiche = \OCA\CallCrm\Service\FicheColumns::class;
+        $derivedSort = in_array($filters['sort'], ['result','note','quality','evaluator',...$fiche::KEYS], true);
         $result = $this->recordings->callHistory($uid, $filters, $derivedSort ? 0 : $offset, $names, $export || $derivedSort ? 20000 : 50);
         if (($export || $derivedSort) && $result['has_more']) {
             return new JSONResponse(['error'=>'Plus de 20 000 appels correspondent. Choisissez une période plus courte.'],400);
         }
-        $result['rows'] = $this->recordings->enrichHistory($result['rows'], $uid === null);
+        $result['rows'] = $fiche::add($this->recordings->enrichHistory($result['rows'], $uid === null));
         $summaryRows = null;
         if ($derivedSort) {
             $column = $filters['sort'];
@@ -116,14 +117,15 @@ class YeastarRecordingController extends Controller {
             $value = static fn(array $row) => match ($column) {
                 'quality' => $row['quality']['score'] ?? null,
                 'evaluator' => ($row['quality']['evaluator'] ?? '') ?: null,
+                'note' => $row['note'] ?: null,
                 'result' => $row['result'] === '' ? null : ($labels[$row['result']] ?? $row['result']) . ' ' . $row['reason'],
-                default => $row['note'] ?: null,
+                default => ($row[$column] ?? '') === '' ? null : $row[$column],
             };
-            usort($result['rows'], static function(array $a, array $b) use ($value, $direction, $column): int {
+            usort($result['rows'], static function(array $a, array $b) use ($value, $direction, $column, $fiche): int {
                 $left = $value($a);
                 $right = $value($b);
                 $missing = ($left === null) <=> ($right === null);
-                return $missing ?: ($left === null ? 0 : ($column === 'quality' ? $left <=> $right : strnatcasecmp($left, $right)) * $direction)
+                return $missing ?: ($left === null ? 0 : ($column === 'quality' || in_array($column, $fiche::DATES, true) ? $left <=> $right : strnatcasecmp((string)$left, (string)$right)) * $direction)
                     ?: ((int)$b['id'] <=> (int)$a['id']);
             });
             if (!$export) {
@@ -161,7 +163,7 @@ class YeastarRecordingController extends Controller {
         if ($export) {
             $withPhone = $this->access->can('export_phone');
             if (!$withPhone) {
-                foreach ($result['rows'] as &$row) unset($row['phone']);
+                foreach ($result['rows'] as &$row) unset($row['phone'], $row['p_phone'], $row['p_email']);
                 unset($row);
             }
             $result['export_phone'] = $withPhone;
