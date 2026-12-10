@@ -1118,7 +1118,7 @@ function nav() {
   if (me.can.report) t.push(['rapport','Rapport']);
   if (me.can.quality_mine) t.push(['evaluations','Mes évaluations']);
   if (['admin','superviseur'].includes(me.role)) t.push(['manques','Appels manqués'],['commerciaux','Commerciaux'],['documents','Pièces reçues'],['enregistrements','Enregistrements'],['annonce','Annonce']);
-  if (me.role==='superviseur'||me.can.report_settings) t.push(['gsheet-monitor','Suivi Google Sheets']);
+  if (me.role==='admin'||me.role==='superviseur'||me.can.report_settings) t.push(['gsheet-monitor','Suivi Google Sheets']);
   const SEC = {priorities:'Travail','gsheet-monitor':'Gestion',pilotage:'Pilotage','mon-tableau':'Pilotage',qualite:'Pilotage',rapport:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
   const items = []; let last = '';
   for (const [key, label] of t) { const sec = SEC[key] || 'Outils'; if (sec !== last) { items.push(h('div', {class:'crm-nav-sec'}, sec)); last = sec; }

@@ -44,7 +44,7 @@ class GoogleSheetController extends Controller {
 
 	#[NoAdminRequired]
 	public function monitor(): JSONResponse {
-		if (!$this->access->isSuperAdmin() && $this->access->role()!=='superviseur') return $this->deny();
+		if (!$this->access->isSuperAdmin() && !in_array($this->access->role(), ['admin','superviseur'], true)) return $this->deny();
 		$source = $this->source();
 		try {
 			return new JSONResponse(['source'=>$source,'sources'=>$this->import->sources(),
