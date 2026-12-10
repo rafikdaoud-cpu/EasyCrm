@@ -25,6 +25,8 @@ node tests/source-stats-ui.cjs
 "$PHP_BIN" tests/daily-report.php
 "$PHP_BIN" tests/transcripts.php
 node tests/admin-panels-ui.cjs
+node tests/catalogue-stats-ui.cjs
+"${WA_PYTHON:-python3}" tests/catalogue-stats.py
 node tests/callcrm-wall-ui.cjs
 node tests/yeastar-settings-ui.cjs
 node tests/callcrm-calls-ui.cjs

@@ -343,3 +343,10 @@ Déployer Call CRM seul. Avec un superviseur, ouvrir Administration → Fiches e
 ### WhatsApp · Affichage des chiffres en arabe
 
 Déployer wa-nextcloud seul. Demander une mensualité de TWISTER CORAL en arabe et vérifier sur le téléphone l’ordre des chiffres du montant, du téléphone de contact et des horaires.
+
+## Call CRM 0.61.75 · Pilotage → Catalogues (super administrateur)
+- Menu « Catalogues » (rubrique Pilotage), visible du seul super administrateur (`can.catalogue_stats`, contrôle serveur `isSuperAdmin()` dans `CatalogueStatsController`).
+- Données : `tools/catalogue_stats.py` lit les journaux Apache de cloud.csmtaksit.dz (fichier courant + archives mensuelles de `/home/csmtak11/logs`) et écrit `/home/csmtak11/.config/callcrm/catalogue-stats.json` (csmtak11, 0640). Exclut robots, serveur/Netbird, bureau (105.96.54.136) et toute adresse ayant utilisé une page connectée (Call CRM, fichiers, WebDAV, gestion) le même jour.
+- Cron VPS (hors dépôt) : `/etc/cron.d/catalogue-stats` → `7 * * * * root /usr/bin/python3.12 -I /root/easycrm/tools/catalogue_stats.py`.
+- Produits : les pages catalogues (script `catfx.py` du VPS) envoient `/catalogue/v.gif?c=…&t=vue|wa&n=…` à l’ouverture d’un produit et au clic WhatsApp ; aucun cookie. Relancer `catfx.py` après toute régénération des catalogues.
+- Tests : `tests/catalogue-stats.py` (calcul) et `tests/catalogue-stats-ui.cjs` (page).

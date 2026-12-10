@@ -1,5 +1,6 @@
 <?php
 return ['routes' => [
+	['name'=>'catalogue_stats#show','url'=>'/api/catalogue-stats','verb'=>'GET'],
 	['name'=>'yeastar_recording#list','url'=>'/api/prospects/{id}/yeastar-recordings','verb'=>'GET'],
 	['name'=>'yeastar_recording#reconcile','url'=>'/api/prospects/{id}/yeastar-recordings/reconcile','verb'=>'POST'],
 	['name'=>'yeastar_recording#callHistory','url'=>'/api/yeastar/call-history','verb'=>'GET'],

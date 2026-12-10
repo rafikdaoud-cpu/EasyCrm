@@ -1116,10 +1116,11 @@ function nav() {
   if (['admin','superviseur','commercial'].includes(me.role) && !me.can.mask) t.push(['call-history','Historique des appels']);
   if (me.can.quality || me.can.quality_scope || me.can.satisfaction) t.push(['qualite','Qualité']);
   if (me.can.report) t.push(['rapport','Rapport']);
+  if (me.can.catalogue_stats) t.push(['catalogues','Catalogues']);
   if (me.can.quality_mine) t.push(['evaluations','Mes évaluations']);
   if (['admin','superviseur'].includes(me.role)) t.push(['manques','Appels manqués'],['commerciaux','Commerciaux'],['documents','Pièces reçues'],['enregistrements','Enregistrements'],['annonce','Annonce']);
   if (me.role==='admin'||me.role==='superviseur'||me.can.report_settings) t.push(['gsheet-monitor','Suivi Google Sheets']);
-  const SEC = {priorities:'Travail','gsheet-monitor':'Gestion',pilotage:'Pilotage','mon-tableau':'Pilotage',qualite:'Pilotage',rapport:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
+  const SEC = {priorities:'Travail','gsheet-monitor':'Gestion',pilotage:'Pilotage',catalogues:'Pilotage','mon-tableau':'Pilotage',qualite:'Pilotage',rapport:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
   const items = []; let last = '';
   for (const [key, label] of t) { const sec = SEC[key] || 'Outils'; if (sec !== last) { items.push(h('div', {class:'crm-nav-sec'}, sec)); last = sec; }
     items.push(h('button', {class:(key === 'dossiers' ? inDossiers : tab === key) ? 'on' : '', 'data-k':key,
@@ -1136,7 +1137,7 @@ function nav() {
       h('span', {}, h('strong', {}, who), h('small', {class:'muted'}, role))),
     h('div', {class:'crm-credit muted'}, 'By Rafik DAOUD'));
 }
-function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='priorities'){prioritiesPage();return;} if(k==='gsheet-monitor'){gsheetMonitorPage();return;} if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='analyses'){analysesPage();return;} if(k==='mon-tableau'){analysesPage('board');return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),catalogBar(),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
+function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='priorities'){prioritiesPage();return;} if(k==='gsheet-monitor'){gsheetMonitorPage();return;} if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='catalogues'){catalogueStatsPage();return;} if(k==='analyses'){analysesPage();return;} if(k==='mon-tableau'){analysesPage('board');return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),catalogBar(),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
 /** Onglets des états de dossiers (au-dessus de la liste). */
 function dossierTabs() {
   const states = TABS.slice(); if (me.can.all) states.push(['tous','Tous']);
@@ -6423,6 +6424,39 @@ function anaBoard(cat, saved, shared, board, query, saveBoard, toBuild) {
   return h('div', {}, h('div', {class:'bar'}, h('button', {type:'button', onclick: toBuild}, '+ Ajouter une analyse'),
     h('button', {type:'button', onclick: () => { try { anaPrint('Tableau de bord · Mes analyses', [...grid.querySelectorAll('.crm-ana-card')].map(el => [el.querySelector('header strong').textContent, el.querySelector('.crm-ana-card-body')])); } catch (e) { msg.textContent = e.message; } }}, '🖨 Tableau de bord en PDF')),
     h('p', {class:'muted'}, 'Faites glisser un graphique pour le déplacer, ou utilisez les flèches. Chaque graphique est recalculé à l’ouverture sur sa période (ex. « ce mois-ci »).'), msg, grid);
+}
+
+/** Pilotage → Catalogues (super administrateur) : visites des catalogues publics, produits consultés et clics WhatsApp (calcul horaire). */
+const CATALOGUES={electromenager:'Électroménager',electronique:'Électronique',meubles:'Meubles',motos:'Motos et quads',packs:'Packs électroménager'};
+function statTable(headers,rows,note){
+ return h('div',{},h('div',{class:'crm-table-wrap'},h('table',{class:'t'},
+  h('thead',{},h('tr',{},headers.map(label=>h('th',{scope:'col'},label)))),
+  h('tbody',{},rows.map(row=>h('tr',{},row.map(([text,sort,num])=>h('td',{class:num?'crm-num':null,'data-sort':String(sort??text)},String(text)))))))),
+  note?h('p',{class:'muted'},note):'');
+}
+async function catalogueStatsPage(){
+ const box=h('div',{},h('p',{class:'muted'},'Chargement…'));
+ show(h('h2',{},'Visites des catalogues'),box);
+ let d; try{d=await api('/catalogue-stats');}catch(error){box.replaceChildren(h('p',{class:'err'},error.message));return;}
+ if(tab!=='catalogues')return;
+ const n=v=>[Number(v||0).toLocaleString('fr-FR'),Number(v||0),true];
+ const day=j=>[new Date(j+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'}),j];
+ const cat=c=>[CATALOGUES[c]||c,CATALOGUES[c]||c];
+ const share=(rows,key)=>{const t=rows.reduce((a,r)=>a+r.vues,0)||1;return rows.map(r=>[[r[key]],n(r.vues),[Math.round(100*r.vues/t)+' %',r.vues,true]]);};
+ box.replaceChildren(
+  h('p',{class:'muted'},'Depuis le '+(d.since?new Date(d.since+'T12:00:00').toLocaleDateString('fr-FR'):'—')+' · mis à jour le '+fmt(Date.parse(d.generated_at)/1000)+' (chaque heure). Robots, appels du serveur et personnel (bureau, comptes connectés au cloud ou à la gestion le même jour) exclus.'),
+  priorityCards([['Pages vues',d.total.vues],['Visiteurs uniques',d.total.visiteurs],['Clics WhatsApp',d.total.whatsapp],['Vues du personnel exclues',d.total.exclus_personnel]]),
+  h('section',{class:'card'},h('h3',{},'Par catalogue'),statTable(['Catalogue','Pages vues','Visiteurs','Clics WhatsApp'],
+   d.catalogues.map(c=>[cat(c.catalogue),n(c.vues),n(c.visiteurs),n(c.whatsapp)]),'Un visiteur = un téléphone ou un ordinateur, compté une fois par catalogue.')),
+  h('section',{class:'card'},h('h3',{},'Par jour'),statTable(['Jour','Pages vues','Visiteurs',...Object.values(CATALOGUES)],
+   d.jours.map(r=>[day(r.jour),n(r.vues),n(r.visiteurs),...Object.keys(CATALOGUES).map(k=>n(r[k]))]))),
+  h('section',{class:'card'},h('h3',{},'Produits les plus consultés'),d.produits.length?statTable(['Produit','Catalogue','Fiches ouvertes','Clics WhatsApp'],
+   d.produits.map(p=>[[p.produit],cat(p.catalogue),n(p.vues),n(p.whatsapp)]),'Compté une fois par visiteur, par produit et par jour. Suivi des produits depuis le 11/12/2026.')
+   :h('p',{class:'muted'},'Aucun produit ouvert pour l’instant (suivi actif depuis le 11/12/2026).')),
+  h('section',{class:'card'},h('h3',{},'D’où viennent les visiteurs'),statTable(['Source','Pages vues','Part'],share(d.sources,'source'),
+   '« Lien direct » : lien ouvert depuis WhatsApp, un SMS ou un favori (l’application ne transmet pas sa provenance).')),
+  h('section',{class:'card'},h('h3',{},'Appareils et langue'),statTable(['Appareil','Pages vues','Part'],share(d.appareils,'appareil')),statTable(['Langue','Pages vues','Part'],share(d.langues,'langue'))),
+  h('section',{class:'card'},h('h3',{},'Heures de visite'),statTable(['Heure','Pages vues'],d.heures.filter(r=>r.vues).map(r=>[[String(r.heure).padStart(2,'0')+' h',r.heure],n(r.vues)]))));
 }
 
 /** Rapport d'activité : période au choix (du … au …), analyse et graphiques ; impression / PDF ; réglages de l'envoi automatique (heure, destinataires : droit report_settings). */
