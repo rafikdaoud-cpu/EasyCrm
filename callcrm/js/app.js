@@ -411,7 +411,7 @@ function gsheetMonitorPage() {
       h('thead',{},h('tr',{},['Jour',...data.sources.map(item=>item.label),'Total'].map(label=>h('th',{scope:'col'},label)))),
       h('tbody',{},(data.daily||[]).map(d=>h('tr',{},
        h('td',{'data-sort':d.day},new Date(d.day+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit'})),
-       data.sources.map(item=>h('td',{class:'crm-num','data-sort':String(d.sources[item.id]??-1)},String(d.sources[item.id]??'—'))),
+       data.sources.map(item=>h('td',{class:'crm-num','data-sort':String(d.sources[item.id]??0)},String(d.sources[item.id]??0))),
        h('td',{class:'crm-num','data-sort':String(d.total)},h('strong',{},String(d.total)))))))),
      h('p',{class:'muted'},'Fiches créées dans le Call CRM, par jour de réponse au formulaire. Les doublons (numéro déjà connu) et les numéros invalides ne sont pas comptés.')),
     h('section',{class:'card'},h('h3',{},'Historique des imports'), data.history.length?
