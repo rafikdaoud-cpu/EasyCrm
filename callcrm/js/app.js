@@ -1906,6 +1906,9 @@ function goalsCard() {
 
 /* ───────── Simulateur de devis « cuisine équipée » ───────── */
 let SIM = null;
+const WT_ZONE = ['alger', 'blida', 'boumerdes', 'tipaza'];
+const wilKey = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^\d+\s*[-–]?\s*/, '').trim();
+const wtZoneOk = w => WT_ZONE.includes(wilKey(w));
 const DA = n => Math.round(n).toLocaleString('fr-FR').replace(/[  ]/g, ' ') + ' DA';
 const mFmt = n => String(n).replace('.', ',') + ' m';
 async function simCfg(force) { if (!SIM || force) SIM = (await api('/sim')).cfg; return SIM; }
@@ -1926,11 +1929,20 @@ function simCalc(c, i) {
   let delivery = 0;
   if ((i.transport || i.handling) && !wil) warn.push('Choisissez la wilaya de livraison.');
   if (wil) [['transport', 'transport'], ['handling', 'manutention']].forEach(([k, lab]) => { if (!i[k]) return; if (!wil[k]) warn.push('Barème de ' + lab + ' à renseigner pour ' + wil.name + '.'); delivery += wil[k]; });
-  const total = kitchen + wt + delivery, lo = total * (1 - c.range / 100), hi = total * (1 + c.range / 100);
-  const ttc = hi * (1 + c.vat / 100), rd = c.round || 1000, r = x => Math.round(x / rd) * rd; // comme le classeur : TTC sur l'estimation haute
-  const loans = c.loans.map(l => { const m = l.rate / 1200; return {...l, monthly: m ? ttc * m / (1 - (1 + m) ** -l.months) : ttc / l.months}; });
-  return {low, high, furn, ex, column, kitchen, wt, delivery, total, lo: r(lo), hi: r(hi), ttc: r(ttc), loans, warn, noWilaya: (i.transport || i.handling) && !wil};
+  // Plan de travail en marbre : livrable seulement dans les wilayas de WT_ZONE, et seulement si le client le prend.
+  const wtZone = wtZoneOk(i.wilaya), withWt = wtZone && i.wt !== false, wtPart = withWt ? wt : 0;
+  const total = kitchen + wtPart + delivery, lo = total * (1 - c.range / 100), hi = total * (1 + c.range / 100);
+  const k = (1 + c.range / 100) * (1 + c.vat / 100), ttc = hi * (1 + c.vat / 100), rd = c.round || 1000, r = x => Math.round(x / rd) * rd; // comme le classeur : TTC sur l'estimation haute
+  const pay = (l, a) => { const m = l.rate / 1200; return m ? a * m / (1 - (1 + m) ** -l.months) : a / l.months; };
+  const loans = c.loans.map(l => ({...l, monthly: pay(l, ttc), furniture: pay(l, (kitchen + delivery) * k), worktop: pay(l, wtPart * k)}));
+  return {low, high, furn, ex, column, kitchen, wt: wtPart, delivery, total, lo: r(lo), hi: r(hi), ttc: r(ttc), loans, warn, wtZone, withWt, noWilaya: (i.transport || i.handling) && !wil};
 }
+/** Lignes de mensualités affichées : meubles, et si le plan est pris, plan de travail puis total. */
+function simMonthly(r) {
+  const col = k => r.loans.map(l => [l[k], l.months]);
+  return r.withWt ? [['Meubles', col('furniture')], ['Plan de travail', col('worktop')], ['Total', col('monthly')]] : [['Meubles', col('furniture')]];
+}
+const simWtNote = (r, i) => r.wtZone ? (r.withWt ? '' : 'Sans plan de travail (choix du client).') : (i.wilaya ? 'Plan de travail non proposé : marbre livré seulement à Alger, Blida, Boumerdès et Tipaza.' : 'Choisissez la wilaya du client : le plan de travail n’est proposé qu’à Alger, Blida, Boumerdès et Tipaza.');
 const SVGNS = 'http://www.w3.org/2000/svg';
 const sv = (t, a = {}, ...c) => { const e = document.createElementNS(SVGNS, t); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); c.flat().forEach(x => e.append(x)); return e; };
 /** Schéma vu de dessus : mur 1 (largeur) en haut, mur 2 (longueur) à gauche, 3e mur à droite pour une cuisine en U. */
@@ -2226,7 +2238,7 @@ function bankLoanPage(client = null, initialProduct = null) {
 async function openSim(p) {
   let c;
   try { c = await simCfg(true); } catch (e) { alert(e.message); return; }
-  const i = {shape: 'L', w: 4, l: 3, u: 2, hl: true, col: false, eq: {}, model: c.models[0].name, extras: {}, sink: false, wilaya: '', transport: false, handling: false};
+  const i = {shape: 'L', w: 4, l: 3, u: 2, hl: true, col: false, eq: {}, model: c.models[0].name, extras: {}, sink: false, wt: true, wilaya: (c.wilayas.find(x => p && wilKey(x.name) === wilKey(p.wilaya)) || {}).name || '', transport: false, handling: false};
   const initialSimulation=JSON.stringify(i);
   const num = (k, lab) => h('label', {}, lab, h('input', {type: 'number', inputmode: 'decimal', step: '0.05', min: '0.5', max: '20', value: i[k], oninput: e => { const v = parseFloat(String(e.target.value).replace(',', '.')); i[k] = isFinite(v) ? v : 0; upd(); }}));
   const yn = (k, lab, hint) => h('div', {class: 'sim-row'}, h('span', {}, lab, hint ? h('small', {class: 'muted'}, ' ' + hint) : ''), seg([[true, 'Oui'], [false, 'Non']], i[k], v => { i[k] = v; upd(); }));
@@ -2237,14 +2249,14 @@ async function openSim(p) {
   const extras = c.extras.map(e => { const n = h('output', {}, '0');
     const set = v => { i.extras[e.name] = Math.max(0, Math.min(20, v)); n.textContent = i.extras[e.name]; upd(); };
     return h('div', {class: 'sim-row'}, h('span', {}, e.name, h('small', {class: 'muted'}, ' +' + DA(e.price))), h('div', {class: 'step'}, h('button', {type: 'button', 'aria-label': 'Moins', onclick: () => set((i.extras[e.name] || 0) - 1)}, '−'), n, h('button', {type: 'button', 'aria-label': 'Plus', onclick: () => set((i.extras[e.name] || 0) + 1)}, '+'))); });
+  const wtRow = h('div', {}, yn('wt', 'Plan de travail (marbre)', 'Alger, Blida, Boumerdès, Tipaza'), yn('sink', 'Évier sous plan', '+' + DA(c.sink)));
   const plan = h('div', {class: 'sim-planbox'}), res = h('div', {class: 'sim-res'}), bar = h('div', {class: 'sim-bar', 'aria-live': 'polite'}), msg = h('div', {class: 'muted'});
   const U = () => i.shape === 'U';
   const summary = r => ['Cuisine équipée ' + (U() ? 'en U' : 'en L') + ' — modèle ' + i.model + (i.hl ? ', meubles hauts et bas' : ', meubles bas') + ' — ' + mFmt(i.w) + ' × ' + mFmt(i.l) + (U() ? ' × ' + mFmt(i.u) : ''),
-    [i.col ? 'Colonne' : '', ...c.equip.filter(e => i.eq[e.name]).map(e => e.name), i.sink ? 'Évier sous plan' : ''].filter(Boolean).join(', '),
+    [i.col ? 'Colonne' : '', ...c.equip.filter(e => i.eq[e.name]).map(e => e.name), i.sink && r.withWt ? 'Évier sous plan' : ''].filter(Boolean).join(', '),
     Object.entries(i.extras).filter(([, n]) => n).map(([k, n]) => n + ' × ' + k).join(', '),
     r.delivery ? 'Livraison ' + i.wilaya + ' : ' + DA(r.delivery) : '',
-    'Estimation HT : entre ' + DA(r.lo) + ' et ' + DA(r.hi), 'Prix de vente TTC : environ ' + DA(r.ttc),
-    r.loans.length ? 'Mensualités : ' + r.loans.map(l => DA(l.monthly) + ' × ' + l.months + ' mois').join(' ou ') : ''].filter(Boolean).join('\n');
+    ...simMonthly(r).map(([a, l]) => a + ' : ' + l.map(([m, n]) => DA(m) + ' × ' + n + ' mois').join(' ou ')), simWtNote(r, i)].filter(Boolean).join('\n');
   const clientNoteField = p ? root.querySelector('[data-k="remarque"]') : null;
   let saving = false, savedInput = '', target = p || null, searchId = 0;
   const targetPick = h('select', {'aria-label':'Client destinataire'}, h('option', {value:''}, '— Choisir le client —'));
@@ -2290,12 +2302,14 @@ async function openSim(p) {
     last = simCalc(c, i);
     if (last.noWilaya) saveButton.disabled = true;
     plan.replaceChildren(simPlan(i));
-    bar.replaceChildren(h('span', {}, 'Prix de vente TTC'), h('strong', {}, '≈ ' + DA(last.ttc)), h('small', {}, last.loans.map(l => DA(l.monthly) + ' × ' + l.months + ' mois').join(' · ')));
-    res.replaceChildren(h('table', {class: 't'}, h('tbody', {},
-        [['Meubles bas (' + mFmt(+last.low.toFixed(2)) + ') et hauts (' + mFmt(+last.high.toFixed(2)) + ')', last.furn], ['Colonne et suppléments', last.column + last.ex],
-         ['Meubles après coefficient (× ' + String(c.calib).replace('.', ',') + ')', last.kitchen], ['Plan de travail, pose, plinthe' + (i.sink ? ', évier' : ''), last.wt], ['Livraison', last.delivery],
-         ['Total HT', last.total], ['Fourchette HT (± ' + String(c.range).replace('.', ',') + ' %)', DA(last.lo) + ' – ' + DA(last.hi)]]
-          .map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {style: 'text-align:right;white-space:nowrap'}, typeof b === 'number' ? DA(b) : b))))),
+    wtRow.hidden = !last.wtZone;
+    const rows = simMonthly(last), main = rows[rows.length - 1];
+    bar.replaceChildren(h('span', {}, main[0]), h('strong', {}, main[1].map(([m, n]) => DA(m) + ' × ' + n + ' mois').join(' · ')));
+    res.replaceChildren(h('p', {class: 'muted'}, 'Meubles bas ' + mFmt(+last.low.toFixed(2)) + (i.hl ? ', hauts ' + mFmt(+last.high.toFixed(2)) : '')),
+      h('table', {class: 't'}, h('thead', {}, h('tr', {}, h('th', {}, 'Mensualité'), last.loans.map(l => h('th', {style: 'text-align:right'}, l.months + ' mois')))),
+        h('tbody', {}, rows.map(([a, l], n) => h('tr', {}, h('td', {}, n === rows.length - 1 && rows.length > 1 ? h('strong', {}, a) : a),
+          l.map(([m]) => h('td', {style: 'text-align:right;white-space:nowrap'}, n === rows.length - 1 && rows.length > 1 ? h('strong', {}, DA(m)) : DA(m))))))),
+      simWtNote(last, i) ? h('p', {class: 'muted'}, simWtNote(last, i)) : '',
       last.warn.map(w => h('p', {class: 'err'}, '⚠ ' + w)));
   }
   watchEdits('simulation','Simulation de cuisine non enregistrée',()=>bg.isConnected&&JSON.stringify(i)!==initialSimulation&&savedInput!==JSON.stringify([target?.id,i]));
@@ -2311,8 +2325,8 @@ async function openSim(p) {
           h('h3', {}, '2. Colonne et équipements'), yn('col', 'Colonne', '+' + DA(c.col_price)),
           ...c.equip.map(e => h('div', {class: 'sim-row'}, h('span', {}, e.name), seg([[true, 'Oui'], [false, 'Non']], false, v => { i.eq[e.name] = v; upd(); }))),
           h('h3', {}, '3. Modèle'), models,
-          h('h3', {}, '4. Suppléments'), ...extras, yn('sink', 'Évier sous plan', '+' + DA(c.sink)),
-          h('h3', {}, '5. Livraison'), h('label', {}, 'Wilaya', h('select', {onchange: e => { i.wilaya = e.target.value; upd(); }}, h('option', {value: ''}, '— Choisir —'), c.wilayas.map(x => h('option', {value: x.name}, x.name)))),
+          h('h3', {}, '4. Suppléments'), ...extras, wtRow,
+          h('h3', {}, '5. Wilaya du client et livraison'), h('label', {}, 'Wilaya', h('select', {onchange: e => { i.wilaya = e.target.value; upd(); }}, h('option', {value: ''}, '— Choisir —'), c.wilayas.map(x => h('option', {value: x.name, selected: x.name === i.wilaya}, x.name)))),
           yn('transport', 'Frais de transport'), yn('handling', 'Frais de manutention')),
         h('div', {class: 'sim-side'}, plan, res,
           !p && me.can.call ? h('div', {class:'sim-client-picker'}, clientSearch, targetPick, pickerMsg) : '',
@@ -2334,7 +2348,8 @@ function simHistory(sims) {
   return h('div', {}, h('h3', {}, 'Simulations de cuisine'), sims.map(s => {
     let d = {}; try { d = JSON.parse(s.detail) || {}; } catch (e) {}
     const i = d.in || {};
-    return h('div', {class: 'card'}, h('strong', {}, '≈ ' + DA(d.total || 0)), ' — ', fmt(Number(s.created_at)), ' — ', s.user_id,
+    const m = (d.monthly || [])[0], head = m ? (d.with_wt ? 'Mensualité ' + DA(m.total) + ' (meubles ' + DA(m.furniture) + ' + plan ' + DA(m.worktop) + ')' : 'Mensualité meubles ' + DA(m.furniture ?? m.total)) + ' × ' + m.months + ' mois' : 'Simulation';
+    return h('div', {class: 'card'}, h('strong', {}, head), ' — ', fmt(Number(s.created_at)), ' — ', s.user_id,
       h('div', {class: 'muted'}, [i.shape === 'U' ? 'en U' : 'en L', i.model, i.w && i.l ? mFmt(i.w) + ' × ' + mFmt(i.l) + (i.shape === 'U' && i.u ? ' × ' + mFmt(i.u) : '') : '', i.hl ? 'haut et bas' : 'bas'].filter(Boolean).join(' · ')));
   }));
 }

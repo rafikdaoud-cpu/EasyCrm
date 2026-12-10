@@ -1307,7 +1307,7 @@ class ApiController extends Controller {
 			$r = Sim::compute($cfg, $in);
 			$u = ($in['shape'] ?? 'L') === 'U';
 			$clean = ['shape'=>$u ? 'U' : 'L', 'w'=>(float)$in['w'], 'l'=>(float)$in['l'], 'u'=>$u ? (float)$in['u'] : 0, 'hl'=>!empty($in['hl']), 'col'=>!empty($in['col']),
-				'model'=>$in['model'], 'eq'=>[], 'extras'=>$r['extras_n'], 'sink'=>!empty($in['sink']), 'wilaya'=>$r['delivery'] ? (string)$in['wilaya'] : '',
+				'model'=>$in['model'], 'eq'=>[], 'extras'=>$r['extras_n'], 'sink'=>!empty($in['sink']), 'wt'=>$r['with_wt'], 'wilaya'=>in_array((string)($in['wilaya'] ?? ''), array_column($cfg['wilayas'], 'name'), true) ? (string)$in['wilaya'] : '',
 				'transport'=>!empty($in['transport']), 'handling'=>!empty($in['handling'])];
 			foreach ($cfg['equip'] as $e) { $clean['eq'][$e['name']] = !empty($in['eq'][$e['name']]); }
 			$note = Sim::summary($cfg, $clean, $r);

@@ -140,6 +140,17 @@ class Sim {
 		self::cfg()->setAppValue('callcrm', 'sim_cfg', json_encode($c, JSON_UNESCAPED_UNICODE));
 		return $c;
 	}
+	/** Wilayas où le plan de travail en marbre est livrable. */
+	public const WT_ZONE = ['alger', 'blida', 'boumerdes', 'tipaza'];
+	public static function wtZone(string $w): bool {
+		$k = strtolower(preg_replace('/^\d+\s*[-–]?\s*/u', '', trim(strtr($w, ['è' => 'e', 'é' => 'e', 'È' => 'E', 'É' => 'E']))));
+		return in_array($k, self::WT_ZONE, true);
+	}
+	/** Lignes de mensualités : meubles, puis plan de travail et total si le plan est pris. */
+	public static function monthlyLines(array $r): array {
+		$col = fn($k) => array_map(fn($l) => [$l[$k], $l['months']], $r['loans']);
+		return $r['with_wt'] ? ['Meubles' => $col('furniture'), 'Plan de travail' => $col('worktop'), 'Total' => $col('monthly')] : ['Meubles' => $col('furniture')];
+	}
 	/** Mensualité (formule PMT du tableur) ; taux annuel en %. */
 	public static function pmt(float $rate, int $months, float $amount): float {
 		$r = $rate / 1200;
@@ -153,10 +164,12 @@ class Sim {
 		$rounded = fn($n) => round($n / $step) * $step;
 		$equip = array_keys(array_filter($in['eq']));
 		if ($in['col']) { array_unshift($equip, 'Colonne'); }
-		if ($in['sink']) { $equip[] = 'Évier sous plan'; }
+		if ($in['sink'] && $r['with_wt']) { $equip[] = 'Évier sous plan'; }
 		$extras = [];
 		foreach ($r['extras_n'] as $name=>$count) { $extras[] = $count . ' × ' . $name; }
-		$loans = array_map(fn($l) => $money($l['monthly']) . ' × ' . $l['months'] . ' mois', $r['loans']);
+		$lines = [];
+		foreach (self::monthlyLines($r) as $label => $l) { $lines[] = 'Mensualité ' . ($label === 'Total' ? 'totale' : mb_strtolower($label)) . ' : ' . implode(' ou ', array_map(fn($x) => $money($x[0]) . ' × ' . $x[1] . ' mois', $l)); }
+		$wtNote = $r['wt_zone'] ? ($r['with_wt'] ? '' : 'Sans plan de travail (choix du client).') : 'Plan de travail non proposé : marbre livré seulement à Alger, Blida, Boumerdès et Tipaza.';
 		return '*' . implode("\n", array_filter([
 			'Cuisine équipée ' . ($in['shape'] === 'U' ? 'en U' : 'en L') . ' — modèle ' . $in['model'],
 			'Dimensions : ' . $metres($in['w']) . ' × ' . $metres($in['l']) . ($in['shape'] === 'U' ? ' × ' . $metres($in['u']) : ''),
@@ -164,9 +177,8 @@ class Sim {
 			'Équipements : ' . ($equip ? implode(', ', $equip) : 'Aucun'),
 			'Suppléments : ' . ($extras ? implode(', ', $extras) : 'Aucun'),
 			$r['delivery'] ? 'Livraison ' . $in['wilaya'] . ' : ' . $money($r['delivery']) : '',
-			'Estimation HT : entre ' . $money($rounded($r['lo'])) . ' et ' . $money($rounded($r['hi'])),
-			'Prix de vente TTC : environ ' . $money($rounded($r['ttc'])),
-			$loans ? 'Mensualités : ' . implode(' ou ', $loans) : '',
+			...$lines,
+			$wtNote,
 			'Estimation indicative, à confirmer après prise de mesures.'
 		])) . '*';
 	}
@@ -212,11 +224,16 @@ class Sim {
 				$delivery += $wil[$k];
 			}
 		}
+		// Plan de travail en marbre : seulement dans WT_ZONE et si le client le prend.
+		$wtZone = self::wtZone((string)($in['wilaya'] ?? '')); $withWt = $wtZone && ($in['wt'] ?? true) !== false;
+		$wt = $withWt ? $wt : 0;
 		$total = $kitchen + $wt + $delivery;
 		$lo = $total * (1 - $c['range'] / 100); $hi = $total * (1 + $c['range'] / 100);
 		$ttc = $hi * (1 + $c['vat'] / 100); // comme le classeur : prix de vente TTC sur l'estimation haute
-		$loans = array_map(fn($x) => ['months' => $x['months'], 'rate' => $x['rate'], 'monthly' => self::pmt($x['rate'], $x['months'], $ttc)], $c['loans']);
+		$k = (1 + $c['range'] / 100) * (1 + $c['vat'] / 100);
+		$loans = array_map(fn($x) => ['months' => $x['months'], 'rate' => $x['rate'], 'monthly' => self::pmt($x['rate'], $x['months'], $ttc),
+			'furniture' => self::pmt($x['rate'], $x['months'], ($kitchen + $delivery) * $k), 'worktop' => self::pmt($x['rate'], $x['months'], $wt * $k)], $c['loans']);
 		return ['low' => $low, 'high' => $high, 'furniture' => $furn, 'extras' => $ex, 'column' => $column, 'kitchen' => $kitchen, 'worktop' => $wt,
-			'delivery' => $delivery, 'total' => $total, 'lo' => $lo, 'hi' => $hi, 'ttc' => $ttc, 'loans' => $loans, 'warn' => $warn, 'extras_n' => $exl];
+			'delivery' => $delivery, 'total' => $total, 'lo' => $lo, 'hi' => $hi, 'ttc' => $ttc, 'loans' => $loans, 'warn' => $warn, 'extras_n' => $exl, 'wt_zone' => $wtZone, 'with_wt' => $withWt];
 	}
 }

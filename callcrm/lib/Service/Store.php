@@ -522,7 +522,7 @@ class Store {
 				->andWhere($assigned === null ? $q->expr()->isNull('assigned_to') : $q->expr()->eq('assigned_to', $q->createNamedParameter($assigned)));
 			if ($q->executeStatement() !== 1) { throw new \DomainException('La note a été modifiée entre-temps. Rouvrez le dossier avant d’enregistrer.'); }
 			$this->insert('callcrm_audit', ['created_at'=>time(), 'user_id'=>$uid, 'action'=>'sim', 'prospect_id'=>$id,
-				'detail'=>json_encode(['in'=>$in, 'total'=>$result['total']], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
+				'detail'=>json_encode(['in'=>$in, 'total'=>$result['total'], 'with_wt'=>$result['with_wt'] ?? true, 'monthly'=>array_map(fn($l)=>['months'=>$l['months'], 'furniture'=>$l['furniture'] ?? null, 'worktop'=>$l['worktop'] ?? null, 'total'=>$l['monthly']], $result['loans'] ?? [])], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
 			$this->db->commit();
 			return $text;
 		} catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
