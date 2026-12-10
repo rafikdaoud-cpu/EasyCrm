@@ -1911,28 +1911,41 @@ const mFmt = n => String(n).replace('.', ',') + ' m';
 async function simCfg(force) { if (!SIM || force) SIM = (await api('/sim')).cfg; return SIM; }
 /** Même calcul que lib/Service/Sim.php (le serveur recalcule à l'enregistrement). */
 function simCalc(c, i) {
-  const price = (c.models.find(m => m.name === i.model) || {price: 0}).price;
-  let ded = 0, eqp = 0;
-  c.equip.forEach(e => { const on = !!i.eq[e.name]; if ((e.when === 'yes') === on) ded += e.deduct; if (on) eqp += e.price; });
-  const net = Math.max(0, i.w + i.l - ded), furn = net * (i.hl ? c.hl_mult : 1) * price;
-  const ex = c.extras.reduce((s, e) => s + (i.extras[e.name] || 0) * e.price, 0);
-  const len = Math.max(0, i.w + i.l - c.wt_deduct);
-  const wt = (len * c.depth * c.m2 + c.labour + (c.plinth_ml ? c.plinth * len : c.plinth)) * c.coef;
-  const total = furn + ex + eqp + wt, rd = c.round || 1000, r = x => Math.round(x / rd) * rd;
-  return {net, furn, ex, eqp, wt, total, approx: r(total), lo: r(total * (1 - c.range / 100)), hi: r(total * (1 + c.range / 100))};
+  const price = (c.models.find(m => m.name === i.model) || {price: 0}).price, U = i.shape === 'U';
+  const walls = i.w + i.l + (U ? i.u : 0), angles = U ? 2 : 1, col = i.col ? c.col_width : 0;
+  let eqLow = 0, eqHigh = 0;
+  c.equip.forEach(e => { if (!i.eq[e.name]) return; if (e.low) eqLow += e.deduct; if (e.high) eqHigh += e.deduct; });
+  const low = Math.max(0, walls - c.angle_low * angles - col - eqLow), high = i.hl ? Math.max(0, walls - c.angle_high * angles - col - eqHigh) : 0;
+  const furn = low * price + high * price * c.high_pct / 100;
+  const ex = c.extras.reduce((s, e) => s + (i.extras[e.name] || 0) * e.price, 0), column = i.col ? c.col_price : 0;
+  const kitchen = (furn + ex + column + c.misc) * c.calib;
+  const len = Math.max(0, walls - c.wt_deduct * angles);
+  const wt = (len * c.depth * c.m2 + c.labour + c.plinth) * c.coef + (i.sink ? c.sink : 0);
+  const warn = [], wil = c.wilayas.find(x => x.name === i.wilaya);
+  if (!low || (i.hl && !high)) warn.push('Longueur nette nulle : colonne et équipements dépassent les murs.');
+  let delivery = 0;
+  if ((i.transport || i.handling) && !wil) warn.push('Choisissez la wilaya de livraison.');
+  if (wil) [['transport', 'transport'], ['handling', 'manutention']].forEach(([k, lab]) => { if (!i[k]) return; if (!wil[k]) warn.push('Barème de ' + lab + ' à renseigner pour ' + wil.name + '.'); delivery += wil[k]; });
+  const total = kitchen + wt + delivery, lo = total * (1 - c.range / 100), hi = total * (1 + c.range / 100);
+  const ttc = hi * (1 + c.vat / 100), rd = c.round || 1000, r = x => Math.round(x / rd) * rd; // comme le classeur : TTC sur l'estimation haute
+  const loans = c.loans.map(l => { const m = l.rate / 1200; return {...l, monthly: m ? ttc * m / (1 - (1 + m) ** -l.months) : ttc / l.months}; });
+  return {low, high, furn, ex, column, kitchen, wt, delivery, total, lo: r(lo), hi: r(hi), ttc: r(ttc), loans, warn, noWilaya: (i.transport || i.handling) && !wil};
 }
 const SVGNS = 'http://www.w3.org/2000/svg';
 const sv = (t, a = {}, ...c) => { const e = document.createElementNS(SVGNS, t); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); c.flat().forEach(x => e.append(x)); return e; };
-/** Schéma en L : le mur « largeur » en haut, le mur « longueur » à gauche. */
+/** Schéma vu de dessus : mur 1 (largeur) en haut, mur 2 (longueur) à gauche, 3e mur à droite pour une cuisine en U. */
 function simPlan(i) {
-  const W = 300, H = 210, pad = 34, s = Math.min((W - 2 * pad) / i.w, (H - 2 * pad) / i.l), d = Math.max(0.6 * s, 14);
-  const x = pad, y = pad, bw = i.w * s, bh = i.l * s, fill = 'var(--brand)', t = {fill: 'var(--color-text-maxcontrast,#666)', 'font-size': 12, 'font-family': 'Arial'};
-  const hi = i.hl ? sv('g', {opacity: .35}, sv('rect', {x: x, y: y, width: bw, height: d / 2, fill}), sv('rect', {x: x, y: y + d / 2, width: d / 2, height: bh - d / 2, fill})) : '';
-  return sv('svg', {viewBox: '0 0 ' + W + ' ' + H, class: 'sim-plan', role: 'img', 'aria-label': 'Schéma de la cuisine'},
+  const U = i.shape === 'U', side = Math.max(i.l, U ? i.u : 0), W = 300, H = 210, pad = 34, s = Math.min((W - 2 * pad) / i.w, (H - 2 * pad) / side), d = Math.max(0.6 * s, 14);
+  const x = pad, y = pad, bw = i.w * s, bh = i.l * s, bu = U ? i.u * s : 0, fill = 'var(--brand)', t = {fill: 'var(--color-text-maxcontrast,#666)', 'font-size': 12, 'font-family': 'Arial'};
+  const hi = i.hl ? sv('g', {opacity: .35}, sv('rect', {x: x, y: y, width: bw, height: d / 2, fill}), sv('rect', {x: x, y: y + d / 2, width: d / 2, height: bh - d / 2, fill}),
+    U ? sv('rect', {x: x + bw - d / 2, y: y + d / 2, width: d / 2, height: bu - d / 2, fill}) : '') : '';
+  return sv('svg', {viewBox: '0 0 ' + W + ' ' + H, class: 'sim-plan', role: 'img', 'aria-label': 'Schéma de la cuisine ' + (U ? 'en U' : 'en L')},
     sv('rect', {x: x, y: y, width: bw, height: d, rx: 3, fill}), sv('rect', {x: x, y: y + d, width: d, height: bh - d, rx: 3, fill}),
+    U ? sv('rect', {x: x + bw - d, y: y + d, width: d, height: bu - d, rx: 3, fill}) : '',
     hi,
     sv('text', {...t, x: x + bw / 2, y: y - 12, 'text-anchor': 'middle'}, mFmt(i.w)),
     sv('text', {...t, x: x - 12, y: y + bh / 2, 'text-anchor': 'middle', transform: 'rotate(-90 ' + (x - 12) + ' ' + (y + bh / 2) + ')'}, mFmt(i.l)),
+    U ? sv('text', {...t, x: x + bw + 12, y: y + bu / 2, 'text-anchor': 'middle', transform: 'rotate(90 ' + (x + bw + 12) + ' ' + (y + bu / 2) + ')'}, mFmt(i.u)) : '',
     sv('text', {...t, x: x + d + 12, y: y + d + 28}, i.hl ? 'Meubles hauts et bas' : 'Meubles bas'));
 }
 function seg(opts, val, on) {
@@ -2213,21 +2226,25 @@ function bankLoanPage(client = null, initialProduct = null) {
 async function openSim(p) {
   let c;
   try { c = await simCfg(true); } catch (e) { alert(e.message); return; }
-  const i = {w: 4, l: 3, hl: true, eq: {}, model: c.models[0].name, extras: {}};
+  const i = {shape: 'L', w: 4, l: 3, u: 2, hl: true, col: false, eq: {}, model: c.models[0].name, extras: {}, sink: false, wilaya: '', transport: false, handling: false};
   const initialSimulation=JSON.stringify(i);
   const num = (k, lab) => h('label', {}, lab, h('input', {type: 'number', inputmode: 'decimal', step: '0.05', min: '0.5', max: '20', value: i[k], oninput: e => { const v = parseFloat(String(e.target.value).replace(',', '.')); i[k] = isFinite(v) ? v : 0; upd(); }}));
   const yn = (k, lab, hint) => h('div', {class: 'sim-row'}, h('span', {}, lab, hint ? h('small', {class: 'muted'}, ' ' + hint) : ''), seg([[true, 'Oui'], [false, 'Non']], i[k], v => { i[k] = v; upd(); }));
   const models = h('div', {class: 'sim-models'});
   const paintModels = () => models.replaceChildren(...c.models.map(m => h('button', {type: 'button', class: m.name === i.model ? 'on' : '', 'aria-pressed': m.name === i.model ? 'true' : 'false', onclick: () => { i.model = m.name; paintModels(); upd(); }}, h('strong', {}, m.name), h('small', {class: 'muted'}, DA(m.price) + ' / ml'))));
   paintModels();
+  const third = num('u', '3e mur (m)');
   const extras = c.extras.map(e => { const n = h('output', {}, '0');
     const set = v => { i.extras[e.name] = Math.max(0, Math.min(20, v)); n.textContent = i.extras[e.name]; upd(); };
     return h('div', {class: 'sim-row'}, h('span', {}, e.name, h('small', {class: 'muted'}, ' +' + DA(e.price))), h('div', {class: 'step'}, h('button', {type: 'button', 'aria-label': 'Moins', onclick: () => set((i.extras[e.name] || 0) - 1)}, '−'), n, h('button', {type: 'button', 'aria-label': 'Plus', onclick: () => set((i.extras[e.name] || 0) + 1)}, '+'))); });
   const plan = h('div', {class: 'sim-planbox'}), res = h('div', {class: 'sim-res'}), bar = h('div', {class: 'sim-bar', 'aria-live': 'polite'}), msg = h('div', {class: 'muted'});
-  const summary = r => ['Cuisine équipée — modèle ' + i.model + (i.hl ? ', meubles hauts et bas' : ', meubles bas') + ' — ' + mFmt(i.w) + ' × ' + mFmt(i.l),
-    c.equip.filter(e => i.eq[e.name]).length ? 'Équipements : ' + c.equip.filter(e => i.eq[e.name]).map(e => e.name).join(', ') : '',
+  const U = () => i.shape === 'U';
+  const summary = r => ['Cuisine équipée ' + (U() ? 'en U' : 'en L') + ' — modèle ' + i.model + (i.hl ? ', meubles hauts et bas' : ', meubles bas') + ' — ' + mFmt(i.w) + ' × ' + mFmt(i.l) + (U() ? ' × ' + mFmt(i.u) : ''),
+    [i.col ? 'Colonne' : '', ...c.equip.filter(e => i.eq[e.name]).map(e => e.name), i.sink ? 'Évier sous plan' : ''].filter(Boolean).join(', '),
     Object.entries(i.extras).filter(([, n]) => n).map(([k, n]) => n + ' × ' + k).join(', '),
-    'Estimation : environ ' + DA(r.approx) + ' (entre ' + DA(r.lo) + ' et ' + DA(r.hi) + ')'].filter(Boolean).join('\n');
+    r.delivery ? 'Livraison ' + i.wilaya + ' : ' + DA(r.delivery) : '',
+    'Estimation HT : entre ' + DA(r.lo) + ' et ' + DA(r.hi), 'Prix de vente TTC : environ ' + DA(r.ttc),
+    r.loans.length ? 'Mensualités : ' + r.loans.map(l => DA(l.monthly) + ' × ' + l.months + ' mois').join(' ou ') : ''].filter(Boolean).join('\n');
   const clientNoteField = p ? root.querySelector('[data-k="remarque"]') : null;
   let saving = false, savedInput = '', target = p || null, searchId = 0;
   const targetPick = h('select', {'aria-label':'Client destinataire'}, h('option', {value:''}, '— Choisir le client —'));
@@ -2266,14 +2283,20 @@ async function openSim(p) {
   }}, 'Enregistrer dans la note du client');
   let last;
   function upd() {
-    const ok = i.w >= 0.5 && i.l >= 0.5 && i.w <= 20 && i.l <= 20;
+    const ok = (U() ? [i.w, i.l, i.u] : [i.w, i.l]).every(m => m >= 0.5 && m <= 20);
+    third.hidden = !U();
     saveButton.disabled = !ok || !target || saving || savedInput === JSON.stringify([target?.id, i]);
-    if (!ok) { last = null; bar.replaceChildren(h('span', {class: 'err'}, 'Largeur et longueur : entre 0,5 et 20 m.')); return; }
+    if (!ok) { last = null; bar.replaceChildren(h('span', {class: 'err'}, 'Chaque mur : entre 0,5 et 20 m.')); return; }
     last = simCalc(c, i);
+    if (last.noWilaya) saveButton.disabled = true;
     plan.replaceChildren(simPlan(i));
-    bar.replaceChildren(h('span', {}, 'Estimation'), h('strong', {}, '≈ ' + DA(last.approx)), h('small', {}, 'entre ' + DA(last.lo) + ' et ' + DA(last.hi)));
+    bar.replaceChildren(h('span', {}, 'Prix de vente TTC'), h('strong', {}, '≈ ' + DA(last.ttc)), h('small', {}, last.loans.map(l => DA(l.monthly) + ' × ' + l.months + ' mois').join(' · ')));
     res.replaceChildren(h('table', {class: 't'}, h('tbody', {},
-        [['Meubles (' + last.net.toFixed(2).replace('.', ',') + ' ml utiles)', last.furn], ['Suppléments et équipements', last.ex + last.eqp], ['Plan de travail, pose et plinthe', last.wt]].map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {style: 'text-align:right;white-space:nowrap'}, DA(b)))))));
+        [['Meubles bas (' + mFmt(+last.low.toFixed(2)) + ') et hauts (' + mFmt(+last.high.toFixed(2)) + ')', last.furn], ['Colonne et suppléments', last.column + last.ex],
+         ['Meubles après coefficient (× ' + String(c.calib).replace('.', ',') + ')', last.kitchen], ['Plan de travail, pose, plinthe' + (i.sink ? ', évier' : ''), last.wt], ['Livraison', last.delivery],
+         ['Total HT', last.total], ['Fourchette HT (± ' + String(c.range).replace('.', ',') + ' %)', DA(last.lo) + ' – ' + DA(last.hi)]]
+          .map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {style: 'text-align:right;white-space:nowrap'}, typeof b === 'number' ? DA(b) : b))))),
+      last.warn.map(w => h('p', {class: 'err'}, '⚠ ' + w)));
   }
   watchEdits('simulation','Simulation de cuisine non enregistrée',()=>bg.isConnected&&JSON.stringify(i)!==initialSimulation&&savedInput!==JSON.stringify([target?.id,i]));
   const close=()=>{if(canLeave(()=>{dirtyChecks.delete('simulation');bg.remove();},['simulation'])){dirtyChecks.delete('simulation');bg.remove();}};
@@ -2282,11 +2305,15 @@ async function openSim(p) {
       h('div', {class: 'sim-head'}, h('h2', {}, 'Simulateur de cuisine' + (p ? ' — ' + nm(p) : '')), h('button', {type: 'button', 'aria-label': 'Fermer', onclick: close}, '✕')),
       h('div', {class: 'sim-body'},
         h('div', {class: 'sim-form'},
-          h('h3', {}, '1. Dimensions'), h('div', {class: 'g2'}, num('w', 'Largeur (m)'), num('l', 'Longueur (m)')),
+          h('h3', {}, '1. Forme et dimensions'), h('div', {class: 'sim-row'}, h('span', {}, 'Forme'), seg([['L', 'En L (2 murs)'], ['U', 'En U (3 murs)']], i.shape, v => { i.shape = v; upd(); })),
+          h('div', {class: 'g2'}, num('w', 'Largeur, mur 1 (m)'), num('l', 'Longueur, mur 2 (m)'), third),
           yn('hl', 'Meubles hauts et bas'),
-          h('h3', {}, '2. Équipements'), ...c.equip.map(e => h('div', {class: 'sim-row'}, h('span', {}, e.name, e.price ? h('small', {class: 'muted'}, ' +' + DA(e.price)) : ''), seg([[true, 'Oui'], [false, 'Non']], false, v => { i.eq[e.name] = v; upd(); }))),
+          h('h3', {}, '2. Colonne et équipements'), yn('col', 'Colonne', '+' + DA(c.col_price)),
+          ...c.equip.map(e => h('div', {class: 'sim-row'}, h('span', {}, e.name), seg([[true, 'Oui'], [false, 'Non']], false, v => { i.eq[e.name] = v; upd(); }))),
           h('h3', {}, '3. Modèle'), models,
-          h('h3', {}, '4. Suppléments'), ...extras),
+          h('h3', {}, '4. Suppléments'), ...extras, yn('sink', 'Évier sous plan', '+' + DA(c.sink)),
+          h('h3', {}, '5. Livraison'), h('label', {}, 'Wilaya', h('select', {onchange: e => { i.wilaya = e.target.value; upd(); }}, h('option', {value: ''}, '— Choisir —'), c.wilayas.map(x => h('option', {value: x.name}, x.name)))),
+          yn('transport', 'Frais de transport'), yn('handling', 'Frais de manutention')),
         h('div', {class: 'sim-side'}, plan, res,
           !p && me.can.call ? h('div', {class:'sim-client-picker'}, clientSearch, targetPick, pickerMsg) : '',
           h('div', {class: 'sim-actions'},
@@ -2308,7 +2335,7 @@ function simHistory(sims) {
     let d = {}; try { d = JSON.parse(s.detail) || {}; } catch (e) {}
     const i = d.in || {};
     return h('div', {class: 'card'}, h('strong', {}, '≈ ' + DA(d.total || 0)), ' — ', fmt(Number(s.created_at)), ' — ', s.user_id,
-      h('div', {class: 'muted'}, [i.model, i.w && i.l ? mFmt(i.w) + ' × ' + mFmt(i.l) : '', i.hl ? 'haut et bas' : 'bas'].filter(Boolean).join(' · ')));
+      h('div', {class: 'muted'}, [i.shape === 'U' ? 'en U' : 'en L', i.model, i.w && i.l ? mFmt(i.w) + ' × ' + mFmt(i.l) + (i.shape === 'U' && i.u ? ' × ' + mFmt(i.u) : '') : '', i.hl ? 'haut et bas' : 'bas'].filter(Boolean).join(' · ')));
   }));
 }
 /** Administration : prix et coefficients du simulateur. */
@@ -2376,30 +2403,36 @@ function simCard() {
   const box = h('div', {class: 'card'}, h('h3', {}, 'Simulateur de cuisine : prix et coefficients'), h('div', {class: 'skel'}));
   simCfg(true).then(c => {
     const out = h('span', {class: 'muted'});
-    const lines = (arr, lab, extra) => { const wrap = h('div', {});
+    const numIn = (x, k, lab, step, width) => h('input', {type: 'number', step: step || '1', min: 0, value: x[k], style: 'max-width:' + (width || 130) + 'px', 'aria-label': lab, title: lab, oninput: e => x[k] = parseFloat(e.target.value) || 0});
+    const check = (x, k, lab) => h('label', {}, h('input', {type: 'checkbox', checked: x[k] ? 'checked' : null, onchange: e => x[k] = e.target.checked}), ' ' + lab);
+    const lines = (arr, lab, extra, blank) => { const wrap = h('div', {});
       const paint = () => wrap.replaceChildren(...arr.map((x, n) => h('div', {class: 'bar'},
-        h('input', {value: x.name, placeholder: lab, 'aria-label': lab, oninput: e => x.name = e.target.value}),
-        extra ? extra(x) : '',
-        h('input', {type: 'number', min: 0, value: x.price, style: 'max-width:130px', 'aria-label': 'Prix (DA)', title: 'Prix (DA)', oninput: e => x.price = parseFloat(e.target.value) || 0}),
+        h('input', {value: x.name, placeholder: lab, 'aria-label': lab, oninput: e => x.name = e.target.value}), extra(x),
         h('button', {type: 'button', 'aria-label': 'Supprimer', onclick: () => { arr.splice(n, 1); paint(); }}, '✕'))),
-        h('button', {type: 'button', onclick: () => { arr.push(extra ? {name: '', price: 0, deduct: 0, when: 'yes'} : {name: '', price: 0}); paint(); }}, '＋ Ajouter'));
+        h('button', {type: 'button', onclick: () => { arr.push({...blank}); paint(); }}, '＋ Ajouter'));
       paint(); return wrap; };
-    const models = c.models.map(x => ({...x})), extras = c.extras.map(x => ({...x})), equip = c.equip.map(x => ({...x}));
-    const eqExtra = x => [
-      h('input', {type: 'number', step: '0.05', min: 0, value: x.deduct, style: 'max-width:90px', 'aria-label': 'Déduction (m)', title: 'Mètres retirés', oninput: e => x.deduct = parseFloat(e.target.value) || 0}),
-      h('select', {'aria-label': 'Déduire quand', title: 'Déduire quand', onchange: e => x.when = e.target.value}, h('option', {value: 'yes', selected: x.when === 'yes' ? 'selected' : null}, 'si présent'), h('option', {value: 'no', selected: x.when === 'no' ? 'selected' : null}, 'si absent'))];
+    const models = c.models.map(x => ({...x})), extras = c.extras.map(x => ({...x})), equip = c.equip.map(x => ({...x})), loans = c.loans.map(x => ({...x})), wilayas = c.wilayas.map(x => ({...x}));
+    const price = x => numIn(x, 'price', 'Prix (DA)');
     const f = (k, lab, step) => { const el = h('input', {type: 'number', step: step || '0.01', min: 0, value: c[k], style: 'max-width:140px'}); return {k, el, label: h('label', {}, lab, el)}; };
-    const fs = [f('hl_mult', 'Coefficient meubles hauts et bas (×)'), f('depth', 'Profondeur plan de travail (m)'), f('m2', 'Prix du m² du plan (DA)', '1'), f('labour', 'Main-d’œuvre (DA)', '1'), f('plinth', 'Plinthe (DA)', '1'), f('wt_deduct', 'Déduction plan de travail (m)'), f('coef', 'Coefficient plan de travail (×)'), f('range', 'Fourchette affichée (± %)', '1'), f('round', 'Arrondi du prix (DA)', '100')];
-    const pml = h('input', {type: 'checkbox', checked: c.plinth_ml ? 'checked' : null});
+    const fs = [f('high_pct', 'Prix des meubles hauts (% du prix des bas)', '1'), f('col_width', 'Largeur de la colonne (m)'), f('col_price', 'Prix de la colonne (DA)', '1'),
+      f('angle_low', 'Déduction d’angle, meubles bas (m)'), f('angle_high', 'Déduction d’angle, meubles hauts (m)'), f('misc', 'Frais divers meubles (DA)', '1'), f('calib', 'Coefficient de calibrage des meubles (×)'),
+      f('depth', 'Profondeur plan de travail (m)'), f('m2', 'Prix du m² du plan (DA)', '1'), f('labour', 'Main-d’œuvre (DA)', '1'), f('plinth', 'Plinthe (DA)', '1'),
+      f('wt_deduct', 'Déduction plan de travail par angle (m)'), f('coef', 'Coefficient plan de travail (×)'), f('sink', 'Évier sous plan (DA)', '1'),
+      f('range', 'Fourchette (± %)', '0.5'), f('vat', 'TVA (%)', '1'), f('round', 'Arrondi (DA)', '1')];
+    const wilTable = h('div', {class: 'crm-table-wrap'}, h('table', {class: 't'}, h('thead', {}, h('tr', {}, h('th', {scope: 'col'}, 'Wilaya'), h('th', {scope: 'col'}, 'Transport (DA)'), h('th', {scope: 'col'}, 'Manutention (DA)'))),
+      h('tbody', {}, wilayas.map(x => h('tr', {}, h('td', {}, x.name), h('td', {}, numIn(x, 'transport', 'Transport · ' + x.name)), h('td', {}, numIn(x, 'handling', 'Manutention · ' + x.name)))))));
     box.replaceChildren(h('h3', {}, 'Simulateur de cuisine : prix et coefficients'),
-      h('p', {class: 'muted'}, 'Prix des modèles (par mètre linéaire) :'), lines(models, 'Modèle'),
-      h('p', {class: 'muted'}, 'Équipements — colonnes : nom · mètres retirés des meubles · condition de la déduction (équipement présent ou absent) · prix ajouté s’il est présent (0 = aucun) :'), lines(equip, 'Équipement', eqExtra),
-      h('p', {class: 'muted'}, 'Suppléments (prix unitaire) :'), lines(extras, 'Supplément'),
+      h('p', {class: 'muted'}, 'Prix des modèles (par mètre linéaire, meubles bas ; les hauts selon le % ci-dessous) :'), lines(models, 'Modèle', price, {name: '', price: 0}),
+      h('p', {class: 'muted'}, 'Équipements — largeur retirée des meubles bas et/ou hauts quand l’équipement est présent :'),
+      lines(equip, 'Équipement', x => [numIn(x, 'deduct', 'Largeur retirée (m)', '0.05', 90), check(x, 'low', 'bas'), check(x, 'high', 'hauts')], {name: '', deduct: 0.6, low: true, high: false}),
+      h('p', {class: 'muted'}, 'Suppléments (prix unitaire) :'), lines(extras, 'Supplément', price, {name: '', price: 0}),
       h('div', {class: 'g2'}, ...fs.map(x => x.label)),
-      h('label', {}, pml, ' La plinthe est facturée au mètre linéaire (sinon : forfait)'),
+      h('p', {class: 'muted'}, 'Mensualités affichées (calculées sur le prix de vente TTC) :'),
+      h('div', {}, loans.map(x => h('div', {class: 'bar'}, h('label', {}, 'Durée (mois) ', numIn(x, 'months', 'Durée (mois)', '1', 90)), h('label', {}, 'Taux annuel (%) ', numIn(x, 'rate', 'Taux (%)', '0.01', 90))))),
+      h('details', {}, h('summary', {}, 'Barèmes de livraison par wilaya (' + wilayas.length + ')'), wilTable),
       h('div', {class: 'bar'}, h('button', {class: 'primary', onclick: async () => {
         out.textContent = '…';
-        const cfg = {models, extras, equip, plinth_ml: pml.checked ? 1 : 0}; fs.forEach(x => cfg[x.k] = parseFloat(x.el.value) || 0);
+        const cfg = {models, extras, equip, loans, wilayas}; fs.forEach(x => cfg[x.k] = parseFloat(x.el.value) || 0);
         try { SIM = (await api('/sim', {method: 'POST', body: {cfg}})).cfg; out.textContent = '✔ Prix enregistrés.'; } catch (e) { out.textContent = e.message; }
       }}, 'Enregistrer'), out));
   }).catch(e => box.replaceChildren(h('p', {class: 'err'}, e.message)));

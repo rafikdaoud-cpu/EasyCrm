@@ -12,7 +12,7 @@ for(const edition of ['callcrm','nextcloud'])test(edition+': all call outcomes s
 });
 function simulator(){
  const source=fs.readFileSync('callcrm/js/app.js','utf8'),dom=new JSDOM('<body><main><textarea data-k="remarque">Note existante</textarea></main></body>');let saves=0,fail=false,resolveSave;
- const cfg={models:[{name:'Classique',price:37000}],extras:[{name:'Tiroir',price:5000}],equip:[{name:'Colonne',price:0,deduct:0.6,when:'no'}],hl_mult:2,wt_deduct:0.6,depth:0.65,m2:17500,labour:15000,plinth:5000,coef:1.3,range:10,round:1000};
+ const cfg={models:[{name:'Classique',price:37000}],high_pct:100,extras:[{name:'Casserolier',price:5000}],col_width:0.6,col_price:48000,equip:[{name:'Cuisinière',deduct:0.6,low:true,high:false}],angle_low:0.6,angle_high:0.35,misc:0,calib:1.05,depth:0.65,m2:17000,labour:15000,plinth:5000,wt_deduct:0.6,coef:1.3,sink:15000,range:2,round:1000,vat:19,loans:[{months:60,rate:8.5}],wilayas:[{name:'Alger',transport:10000,handling:0}]};
  const ctx=vm.createContext({document:dom.window.document,window:dom.window,Node:dom.window.Node,root:dom.window.document.querySelector('main'),URLSearchParams,me:{can:{call:true}},nm:p=>p.lastname||'Client',navigator:{clipboard:{writeText:async()=>{}}},alert:()=>{},api:async(path,options)=>{
   if(path==='/sim')return{cfg};if(path.startsWith('/prospects?'))return[{id:1,lastname:'Client'}];saves++;await new Promise(r=>resolveSave=r);if(fail)throw Error('Échec réseau');return{remarque:'Note existante\n\n*Estimation*',note:'*Estimation*'};
  }});
@@ -29,7 +29,7 @@ test('simulator stays open, validates dimensions and saves once without dropping
 });
 test('global simulator requires selecting a client and preserves inputs after failure',async()=>{
  const x=simulator();await vm.runInContext('openSim()',x.ctx);const doc=x.dom.window.document,save=[...doc.querySelectorAll('button')].find(b=>b.textContent.includes('Enregistrer dans la note'));assert.ok(save.disabled);
- const search=doc.querySelector('[type=search]');search.value='Client';search.dispatchEvent(new x.dom.window.Event('input'));await tick();const pick=doc.querySelector('select');pick.value='1';pick.dispatchEvent(new x.dom.window.Event('change'));assert.ok(!save.disabled,doc.body.innerHTML);
+ const search=doc.querySelector('[type=search]');search.value='Client';search.dispatchEvent(new x.dom.window.Event('input'));await tick();const pick=doc.querySelector('[aria-label="Client destinataire"]');pick.value='1';pick.dispatchEvent(new x.dom.window.Event('change'));assert.ok(!save.disabled,doc.body.innerHTML);
  x.fail();save.click();x.finish();await tick();assert.ok(!save.disabled);assert.ok(doc.querySelector('.sim-bg'));assert.match(doc.body.textContent,/Échec réseau/);assert.equal(doc.querySelector('.sim-form input').value,'4');
 });
 
@@ -49,4 +49,9 @@ test('simulator can close with a visible discard confirmation when its inputs ch
  [...root.querySelectorAll('.crm-leave-warning button')].find(button=>button.textContent==='Quitter sans enregistrer').click();
  assert.ok(!overlay.isConnected);
  x.dom.window.close();
+});
+test('simCalc gives the same total as Sim.php on the workbook example (U kitchen, column, Alger)',()=>{
+ const x=simulator();
+ const r=vm.runInContext("simCalc("+JSON.stringify({models:[{name:'Classique',price:37000}],high_pct:100,extras:[],col_width:0.6,col_price:48000,equip:[],angle_low:0.6,angle_high:0.35,misc:0,calib:1.05,depth:0.65,m2:17000,labour:15000,plinth:5000,wt_deduct:0.6,coef:1.3,sink:15000,range:2,round:1000,vat:19,loans:[{months:60,rate:8.5}],wilayas:[{name:'Alger',transport:10000,handling:0}]})+",{shape:'U',w:3.27,l:1.84,u:0.52,hl:true,col:true,eq:{},model:'Classique',extras:{},sink:false,wilaya:'Alger',transport:true,handling:false})",x.ctx);
+ assert.ok(Math.abs(r.total-467052.95)<0.01,String(r.total));assert.equal(r.warn.length,0);
 });

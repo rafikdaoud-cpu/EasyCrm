@@ -1305,7 +1305,10 @@ class ApiController extends Controller {
 		try {
 			$cfg = Sim::all();
 			$r = Sim::compute($cfg, $in);
-			$clean = ['w'=>(float)$in['w'], 'l'=>(float)$in['l'], 'hl'=>!empty($in['hl']), 'model'=>$in['model'], 'eq'=>[], 'extras'=>$r['extras_n']];
+			$u = ($in['shape'] ?? 'L') === 'U';
+			$clean = ['shape'=>$u ? 'U' : 'L', 'w'=>(float)$in['w'], 'l'=>(float)$in['l'], 'u'=>$u ? (float)$in['u'] : 0, 'hl'=>!empty($in['hl']), 'col'=>!empty($in['col']),
+				'model'=>$in['model'], 'eq'=>[], 'extras'=>$r['extras_n'], 'sink'=>!empty($in['sink']), 'wilaya'=>$r['delivery'] ? (string)$in['wilaya'] : '',
+				'transport'=>!empty($in['transport']), 'handling'=>!empty($in['handling'])];
 			foreach ($cfg['equip'] as $e) { $clean['eq'][$e['name']] = !empty($in['eq'][$e['name']]); }
 			$note = Sim::summary($cfg, $clean, $r);
 			$text = $this->s->saveSimulation($id, $this->a->uid(), $clean, $r, $note, $p['assigned_to']);
