@@ -3892,7 +3892,8 @@ function productLinkActions(row, client, status) {
 
 // Catalogues publics (cloud.csmtaksit.dz/catalogue/…, arabe par défaut, français sous /fr/) : ouverture et envoi du lien par WhatsApp
 // (au client de la fiche, sinon au contact choisi dans WhatsApp). Ajouter ici les prochains catalogues.
-const CATALOGS=[{name:'meubles',fr:'Catalogue meubles',ar:'كتالوج الأثاث',url:'https://cloud.csmtaksit.dz/catalogue/meubles/'}];
+const CATALOGS=[{name:'meubles',fr:'Catalogue meubles',ar:'كتالوج الأثاث',url:'https://cloud.csmtaksit.dz/catalogue/meubles/'},
+  {name:'motos',fr:'Catalogue motos et quads',ar:'كتالوج الدراجات النارية والكواد',url:'https://cloud.csmtaksit.dz/catalogue/motos/'}];
 function catalogBar(client){
   const to=client&&client.phone?waNum(client.phone):'';
   return h('div',{class:'bar crm-catalog-bar'},CATALOGS.map(c=>{
