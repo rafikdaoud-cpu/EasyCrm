@@ -3460,8 +3460,17 @@ function changeRosterSort(key) {
   if (lastRosterReport) renderPresenceBoard(lastRosterReport);
   Array.from(rosterBox?.querySelectorAll('th button') || []).find(b => b.dataset.sortKey === key)?.focus();
 }
+// Indicateurs facultatifs du tableau « Commerciaux » (menu « Colonnes ») : [clé, libellé, valeur triable, affichage].
+const ROSTER_EXTRA = [
+  ['day_online','En poste aujourd’hui',u=>Number(u.totals.day?.online||0),v=>duration(v)],
+  ['week_online','En poste cette semaine',u=>Number(u.totals.week?.online||0),v=>duration(v)],
+  ['month_online','En poste ce mois',u=>Number(u.totals.month?.online||0),v=>duration(v)],
+  ['pause_rate','Part des pauses',u=>{const t=u.totals.selected, all=Number(t.online||0)+Number(t.pause||0)+Number(t.lunch||0);return all?Math.round(100*(Number(t.pause||0)+Number(t.lunch||0))/all):0;},v=>v+' %'],
+  ['per_hour','Dossiers par heure en poste',u=>{const s=Number(u.totals.selected.online||0);return s?Math.round(10*Number(u.processed||0)*3600/s)/10:0;},v=>String(v).replace('.',',')],
+  ['last_seen','Dernière activité',u=>Number(u.last_seen||0),v=>v?fmt(v):'—']];
 function sortedCommercials(rows) {
-  const value = u => rosterSort === 'name' ? u.name : rosterSort === 'status' ? presenceLabel(u) : rosterSort === 'currentPause' ? (u.status === 'pause' && u.pause_since ? Math.max(0,lastRosterReport.server_now - u.pause_since) : 0) : rosterSort === 'processed' ? Number(u.processed || 0) : rosterSort.startsWith('result:') ? Number((u.by_result || {})[rosterSort.slice(7)] || 0) : Number(u.totals.selected[rosterSort] || 0);
+  const extra = ROSTER_EXTRA.find(([key]) => key === rosterSort);
+  const value = u => rosterSort === 'name' ? u.name : rosterSort === 'status' ? presenceLabel(u) : rosterSort === 'currentPause' ? (u.status === 'pause' && u.pause_since ? Math.max(0,lastRosterReport.server_now - u.pause_since) : 0) : rosterSort === 'processed' ? Number(u.processed || 0) : extra ? extra[2](u) : rosterSort.startsWith('result:') ? Number((u.by_result || {})[rosterSort.slice(7)] || 0) : Number(u.totals.selected[rosterSort] || 0);
   return rows.slice().sort((a,b) => {
     const av = value(a), bv = value(b), order = typeof av === 'string' ? av.localeCompare(bv,'fr',{numeric:true,sensitivity:'base'}) : av - bv;
     return (rosterDirection === 'desc' ? -order : order) || a.name.localeCompare(b.name,'fr') || a.uid.localeCompare(b.uid);
@@ -3620,7 +3629,8 @@ function renderPresenceBoard(report) {
       'Détail des dossiers traités', h('div', {class:'outcome-sort-headings'}, states.map(key =>
         h('button', {class:'sort-heading', 'data-sort-key':'result:' + key, onclick:() => changeRosterSort('result:' + key)},
           (ST[key] || key) + ' ' + (rosterSort === 'result:' + key ? (rosterDirection === 'asc' ? '▲' : '▼') : '⇅')))));
-    const header = h('tr', {}, columns.map(([key,label]) => sortableHeading(label,key,rosterSort,rosterDirection,changeRosterSort)), detailHeading);
+    const extraHeadings = ROSTER_EXTRA.map(([key,label]) => { const th = sortableHeading(label,key,rosterSort,rosterDirection,changeRosterSort); th.dataset.optional = '1'; return th; });
+    const header = h('tr', {}, columns.map(([key,label]) => sortableHeading(label,key,rosterSort,rosterDirection,changeRosterSort)), extraHeadings, detailHeading);
     const body = rows.map(u => {
       const counts = Object.fromEntries(states.map(key => [key,Number((u.by_result || {})[key] || 0)]));
       return h('tr', {},
@@ -3628,7 +3638,8 @@ function renderPresenceBoard(report) {
         h('td', {}, h('span', {class:'presence-badge ' + u.status + presenceTone(u)}, presenceLabel(u))),
         h('td', {}, u.status === 'pause' && u.pause_since ? duration(report.server_now - u.pause_since) : '—'),
         ['online','pause','lunch'].map(mode => h('td', {}, duration(u.totals.selected[mode]))),
-        h('td', {}, String(u.processed)), h('td', {class:'commercial-outcome-detail'}, dossierResults(counts)));
+        h('td', {}, String(u.processed)), ROSTER_EXTRA.map(([,,value,show]) => h('td', {}, show(value(u)))),
+        h('td', {class:'commercial-outcome-detail'}, dossierResults(counts)));
     });
     const table = h('table', {class:'t'}, h('thead', {}, header), h('tbody', {}, body));
     const count = status => rows.filter(u => status === 'lunch' ? u.status === 'pause' && u.pause_kind === 'lunch' : status === 'pause' ? u.status === 'pause' && u.pause_kind !== 'lunch' : u.status === status).length;
