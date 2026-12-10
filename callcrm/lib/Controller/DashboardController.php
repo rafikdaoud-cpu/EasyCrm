@@ -166,6 +166,26 @@ class DashboardController extends Controller {
             'objective'=>['current'=>$current,'target'=>$goal,'previous'=>$previous]]);
     }
 
+    private function sortPilotage(array &$rows, string $key, string $direction): void {
+        $numeric = in_array($key,array_merge(['at','created_at','ring_seconds','total_seconds','called_back_at'],\OCA\CallCrm\Service\FicheColumns::DATES),true);
+        $labels = match ($key) {
+            'outcome' => ['answered'=>'Décroché','missed'=>'Manqué','lost'=>'Perdu','menu'=>'Abandon au menu d’accueil','unknown'=>'Indéterminé','closed'=>'Hors horaires',
+                'outgoing_answered'=>'Abouti','outgoing_no_answer'=>'Sans réponse','outgoing_other'=>'Occupé ou échec'],
+            'callback_state' => ['open'=>'À rappeler','attempted'=>'Rappel tenté','done'=>'Traité'],
+            'reason' => ['before_ring'=>'Raccroché avant la sonnerie','short_ring'=>'Sonnerie de moins de 4 s'],
+            'result' => array_column(\OCA\CallCrm\Service\Statuses::all(),'label','key'),
+            default => [],
+        };
+        $factor = $direction==='asc' ? 1 : -1;
+        usort($rows,static function ($a,$b) use ($key,$numeric,$labels,$factor): int {
+            $left = $a[$key] ?? '';
+            $right = $b[$key] ?? '';
+            if ($left==='' || $right==='') return ($left==='') <=> ($right==='');
+            return $factor * ($numeric ? ((int)$left <=> (int)$right)
+                : strnatcasecmp($labels[$left] ?? (string)$left,$labels[$right] ?? (string)$right));
+        });
+    }
+
     private function pilotageLabels(array $rows, array $users, string $detail): array {
         if ($detail==='processed') $rows = $this->processedLabels($rows,$users);
         elseif ($detail==='assigned') $rows = $this->assignedLabels($rows,$users);
