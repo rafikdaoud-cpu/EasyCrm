@@ -369,7 +369,8 @@ test('every commercial row includes their own seven outcome counts beside total,
     {uid:'alice',name:'Alice',status:'online',processed:47,totals:{selected:{online:100,pause:10}},by_result:Object.fromEntries(types.map(([key,,n]) => [key,n]))},
     {uid:'bob',name:'Bob',status:'online',processed:6,totals:{selected:{online:50,pause:0}},by_result:{rappel:3,interesse:2,plateforme:1}}]});
   ui.go('commerciaux'); await tick();
-  assert.equal(document.querySelectorAll('.presence-overview th').length,8);
+  assert.equal(document.querySelectorAll('.presence-overview th').length,14);
+  assert.equal(document.querySelectorAll('.presence-overview th[data-optional]').length,6); // indicateurs à cocher, cachés par défaut
   assert.equal(document.querySelector('.presence-outcomes'),null);
   const alice = document.querySelector('.presence-overview tbody tr');
   assert.equal(alice.querySelectorAll('td')[6].textContent,'47');
