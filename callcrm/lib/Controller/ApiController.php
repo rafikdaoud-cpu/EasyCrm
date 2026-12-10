@@ -1348,8 +1348,12 @@ class ApiController extends Controller {
 		$off = max(0, (int)$this->request->getParam('offset', 0));
 		if ($limit === 0) { $limit = 5000; $off = 0; }
 		$total = $this->s->callLogCount($this->scope(), $f);
-		$rows = $this->maskRows($this->s->callLog($this->scope(), $f, $limit, $off));
-		foreach ($rows as &$r) { $r['user_name'] = $this->um->getDisplayName($r['user_id']) ?: $r['user_id']; }
+		$rows = $this->maskRows(\OCA\CallCrm\Service\FicheColumns::add($this->s->callLog($this->scope(), $f, $limit, $off)));
+		$mask = $this->a->can('mask');
+		foreach ($rows as &$r) {
+			$r['user_name'] = $this->um->getDisplayName($r['user_id']) ?: $r['user_id'];
+			if ($mask) { $r['p_phone'] = $this->maskPhone($r['p_phone']); $r['p_email'] = ''; }
+		}
 		unset($r);
 		return new JSONResponse(['rows' => $rows, 'total' => $total]);
 	}

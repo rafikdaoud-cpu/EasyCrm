@@ -2874,7 +2874,8 @@ async function stats() {
   try { const v = localStorage.getItem('callcrm_jps2'); if (v !== null && [0, 5, 10, 20].includes(Number(v))) jsize = Number(v); } catch (e) {}
   const jq = h('input', {type:'search', placeholder:'Rechercher dans le journal…'});
   const jpg = h('div', {class:'bar', style:'justify-content:space-between;align-items:center;margin:8px 0'});
-  const jhead = [['date', 'Date et heure'], ['direction','Sens'], ['user', 'Commercial'], ['client', 'Client'], ['phone', 'Téléphone'], ['cat', 'Catégorie'], ['result', 'Résultat'], ['note', 'Note']];
+  const jhead = [['date', 'Date et heure'], ['direction','Sens'], ['user', 'Commercial'], ['client', 'Client'], ['phone', 'Téléphone'], ['cat', 'Catégorie'], ['result', 'Résultat'], ['note', 'Note'], ...FICHE_COLS];
+  const jfixed = new Set(['p_team','p_assigned_by','p_assigned_at']); // calculées hors base : pas de tri serveur
   const jload = async () => {
     if (!jp) return;
     const p = new URLSearchParams(jp); p.set('q', jq.value); p.set('sort', jsort.k); p.set('dir', jsort.d); p.set('limit', jsize); p.set('offset', (jpage - 1) * jsize);
@@ -2887,11 +2888,11 @@ async function stats() {
           h('select', {onchange: e => { jsize = Number(e.target.value); try { localStorage.setItem('callcrm_jps2', String(jsize)); } catch (x) {} jpage = 1; jload(); }},
             [5, 10, 20, 0].map(n => h('option', {value:n, selected: n === jsize}, n ? n + ' par page' : 'Tout')))));
       box.replaceChildren(r.rows.length ? h('table', {style:'width:100%;border-collapse:collapse', 'data-server-paged':'1'},
-        h('thead', {}, h('tr', {}, jhead.map(([k, t]) => h('th', {style:'text-align:left;padding:4px;cursor:pointer;white-space:nowrap;user-select:none', title:'Trier', onclick: () => { if (jsort.k === k) jsort.d = jsort.d === 'asc' ? 'desc' : 'asc'; else { jsort.k = k; jsort.d = k === 'date' ? 'desc' : 'asc'; } jpage = 1; jload(); }},
+        h('thead', {}, h('tr', {}, jhead.map(([k, t]) => jfixed.has(k) ? h('th', {style:'text-align:left;padding:4px;white-space:nowrap', 'data-optional':'1'}, t) : h('th', {style:'text-align:left;padding:4px;cursor:pointer;white-space:nowrap;user-select:none', 'data-optional':k.startsWith('p_')?'1':null, title:'Trier', onclick: () => { if (jsort.k === k) jsort.d = jsort.d === 'asc' ? 'desc' : 'asc'; else { jsort.k = k; jsort.d = k === 'date' ? 'desc' : 'asc'; } jpage = 1; jload(); }},
           t + ' ', h('small', {style: jsort.k === k ? '' : 'opacity:.35'}, jsort.k === k ? (jsort.d === 'asc' ? '▲' : '▼') : '⇅'))))),
         h('tbody', {}, r.rows.map(x => h('tr', {style:'border-top:1px solid var(--color-border);cursor:pointer', onclick: () => detail(x.prospect_id)},
           td(fmt(Number(x.created_at))), td(x.call_direction==='inbound'?'Entrant':x.call_direction==='outbound'?'Sortant':'Indéterminé'),
-          td(x.user_name), td(h('button',{type:'button',onclick:e=>{e.stopPropagation();detail(x.prospect_id);}},nm(x))), td(x.phone), td(x.c2 || ''), td(badge(x.result), x.reason ? ' · ' + x.reason : ''), td(x.note || ''))))) : h('p', {class:'muted'}, 'Aucun appel.'));
+          td(x.user_name), td(h('button',{type:'button',onclick:e=>{e.stopPropagation();detail(x.prospect_id);}},nm(x))), td(x.phone), td(x.c2 || ''), td(badge(x.result), x.reason ? ' · ' + x.reason : ''), td(x.note || ''), FICHE_COLS.map(([k]) => td(ficheText(k, x) || '—')))))) : h('p', {class:'muted'}, 'Aucun appel.'));
     } catch (e) { box.replaceChildren(h('p', {class:'err'}, e.message)); }
   };
   let jt; jq.addEventListener('input', () => { clearTimeout(jt); jt = setTimeout(() => { jpage = 1; jload(); }, 300); });

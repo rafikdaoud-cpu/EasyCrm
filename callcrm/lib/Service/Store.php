@@ -405,7 +405,8 @@ class Store {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('c.id', 'c.user_id', 'c.result', 'c.note', 'c.callback_at', 'c.created_at', 'c.prospect_id', 'c.reason', 'c.call_direction', 'p.lastname', 'p.firstname', 'p.phone', 'p.c2')
 			->from('callcrm_calls', 'c')->innerJoin('c', 'callcrm_prospects', 'p', $qb->expr()->eq('c.prospect_id', 'p.id'));
-		$cols = ['date' => 'c.created_at', 'user' => 'c.user_id', 'client' => 'p.lastname', 'phone' => 'p.phone', 'cat' => 'p.c2', 'result' => 'c.result', 'note' => 'c.note', 'direction' => 'c.call_direction'];
+		$cols = ['date' => 'c.created_at', 'user' => 'c.user_id', 'client' => 'p.lastname', 'phone' => 'p.phone', 'cat' => 'p.c2', 'result' => 'c.result', 'note' => 'c.note', 'direction' => 'c.call_direction',
+			'p_phone' => 'p.phone', 'p_email' => 'p.email', 'p_wilaya' => 'p.wilaya', 'p_source' => 'p.source', 'p_product' => 'p.product_category', 'p_status' => 'p.status', 'p_employment' => 'p.employment_type', 'p_salary' => 'p.salary', 'p_owner' => 'p.assigned_to', 'p_created_at' => 'p.created_at', 'p_last_call_at' => 'p.last_call_at', 'p_callback_at' => 'p.callback_at'];
 		$dir = ($f['dir'] ?? '') === 'asc' ? 'ASC' : 'DESC';
 		if (!empty($f['sort']) && isset($cols[$f['sort']])) { $qb->orderBy($cols[$f['sort']], $dir)->addOrderBy('c.id', 'DESC'); }
 		else { $qb->orderBy('c.id', 'DESC'); }
