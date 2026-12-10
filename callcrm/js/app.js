@@ -406,6 +406,14 @@ function gsheetMonitorPage() {
      success?.issues?.length?priorityTable(['Ligne de la feuille','Motif'],success.issues.map(issue=>[issue.line,issue.reason])):h('p',{class:'muted'},'Aucune ligne à corriger enregistrée.'),
      success?.invalid>20?h('p',{class:'muted'},'Les 20 premières lignes à corriger sont affichées.'): '',
      success?.invalid?h('p',{class:'muted'},'Après correction dans Google Sheets, le super administrateur peut relancer une lecture en réglant la date de départ avant les lignes corrigées.'): ''),
+    h('section',{class:'card'},h('h3',{},'Imports par jour · toutes les sources'),
+     h('div',{class:'crm-table-wrap'},h('table',{class:'t'},
+      h('thead',{},h('tr',{},['Jour',...data.sources.map(item=>item.label),'Total'].map(label=>h('th',{scope:'col'},label)))),
+      h('tbody',{},(data.daily||[]).map(d=>h('tr',{},
+       h('td',{'data-sort':d.day},new Date(d.day+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit'})),
+       data.sources.map(item=>h('td',{class:'crm-num','data-sort':String(d.sources[item.id]??-1)},String(d.sources[item.id]??'—'))),
+       h('td',{class:'crm-num','data-sort':String(d.total)},h('strong',{},String(d.total)))))))),
+     h('p',{class:'muted'},'Total : fiches Google Sheets créées ce jour-là, toutes feuilles confondues (date de réponse au formulaire). Détail par feuille : compté à chaque import depuis le 10/12/2026.')),
     h('section',{class:'card'},h('h3',{},'Historique des imports'), data.history.length?
      priorityTable(['Heure','Résultat','Créées','Doublons','À corriger'],data.history.map(r=>[
        fmt(r.at),r.success?(r.invalid?'Terminé avec remarques':'Terminé'):'Échec',r.imported??'—',r.duplicates??'—',r.invalid??'—'])):

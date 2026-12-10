@@ -94,8 +94,41 @@ class GoogleSheetImport {
 		return is_array($entry)?$entry:null;
 	}
 
+	/** Fiches créées par jour (heure d'Alger) sur les $days derniers jours, du plus récent au plus ancien : total de toutes les feuilles
+	 * (d'après la date de réponse au formulaire) et détail par feuille (compteur tenu à chaque import, depuis le 10/12/2026). */
+	public function daily(int $days = 30): array {
+		$tz = new \DateTimeZone('Africa/Algiers');
+		$from = (new \DateTimeImmutable('today', $tz))->modify('-' . ($days - 1) . ' days');
+		$out = [];
+		for ($d = $days - 1; $d >= 0; $d--) $out[$from->modify("+$d days")->format('Y-m-d')] = ['total'=>0, 'sources'=>(object)[]];
+		$q = $this->db->getQueryBuilder();
+		$r = $q->select('created_at')->from('callcrm_prospects')->where($q->expr()->eq('source', $q->createNamedParameter('gsheet')))
+			->andWhere($q->expr()->gte('created_at', $q->createNamedParameter($from->getTimestamp(), \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)))->executeQuery();
+		while (($t = $r->fetchOne()) !== false) {
+			$k = (new \DateTimeImmutable('@' . (int)$t))->setTimezone($tz)->format('Y-m-d');
+			if (isset($out[$k])) $out[$k]['total']++;
+		}
+		$r->closeCursor();
+		foreach ($this->sources() as ['id'=>$id]) {
+			foreach ($this->dailyCounts($id) as $k => $n) if (isset($out[$k])) $out[$k]['sources']->$id = (int)$n;
+		}
+		return array_map(fn($k) => ['day'=>$k] + $out[$k], array_keys($out));
+	}
+
+	private function dailyCounts(string $source): array {
+		$v = json_decode($this->config->getAppValue('callcrm', $this->sourceKey('gsheet_daily', $source), ''), true);
+		return is_array($v) ? $v : [];
+	}
+
 	private function logRun(array $entry, string $source): void {
 		$entry+=['at'=>time()];
+		if ($entry['success'] && !empty($entry['imported'])) {  // compteur du jour par feuille, gardé 62 jours
+			$daily = $this->dailyCounts($source);
+			$k = (new \DateTimeImmutable('now', new \DateTimeZone('Africa/Algiers')))->format('Y-m-d');
+			$daily[$k] = ($daily[$k] ?? 0) + (int)$entry['imported'];
+			krsort($daily);
+			$this->config->setAppValue('callcrm', $this->sourceKey('gsheet_daily', $source), json_encode(array_slice($daily, 0, 62, true), JSON_THROW_ON_ERROR));
+		}
 		if ($entry['success']) {
 			$this->config->setAppValue('callcrm',$this->sourceKey('gsheet_last_success', $source),json_encode($entry,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
 		}

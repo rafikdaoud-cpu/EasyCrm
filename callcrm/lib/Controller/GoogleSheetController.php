@@ -49,7 +49,7 @@ class GoogleSheetController extends Controller {
 		try {
 			return new JSONResponse(['source'=>$source,'sources'=>$this->import->sources(),
 				'enabled'=>(bool)$this->import->settings($source)['enabled'],'interval_minutes'=>$this->import->intervalMinutes($source),
-				'can_run'=>$this->access->isSuperAdmin(),'history'=>$this->import->history($source),'last_success'=>$this->import->lastSuccess($source)]);
+				'can_run'=>$this->access->isSuperAdmin(),'history'=>$this->import->history($source),'last_success'=>$this->import->lastSuccess($source),'daily'=>$this->import->daily()]);
 		} catch (\InvalidArgumentException $error) { return $this->sourceError($error); }
 	}
 
