@@ -282,6 +282,7 @@ class WaController extends Controller {
 		$chatbot = Server::get(WaChatbot::class);
 		$listing = $chatbot->get()['listing'];
 		$hidden = $chatbot->hiddenProducts();
+		$photos = Server::get(\OCA\CallCrm\Service\ProductPhotos::class)->ids();
 		$query = mb_substr(trim((string)$this->request->getParam('q','')),0,120);
 		$family = mb_substr(trim((string)$this->request->getParam('family','')),0,120);
 		$normalize = static function(string $value): string {
@@ -299,6 +300,7 @@ class WaController extends Controller {
 			$id = WaChatbot::productId($item);
 			$published = !isset($hidden[$id]);
 			if (!$published && !$manage) continue;
+			if (isset($photos[$id])) $item['photo'] = $id;
 			if ($manage) $item += ['id'=>$id,'published'=>$published,'purchase_ht'=>$row['purchase_ht'] ?? '', 'sale_ttc'=>$row['sale_ttc'] ?? ''];
 			if ($stockDetails) $item += ['stock_quantity'=>(string)($row['stock_quantity'] ?? '')];
 			if ($manage) $item += ['stock_location'=>(string)($row['stock_location'] ?? '')];
@@ -411,6 +413,18 @@ class WaController extends Controller {
 		$this->s->audit($this->a->uid(),'product_publication',null,
 			$product['reference'].' · '.$product['designation'].' · '.($published?'publié':'masqué'));
 		return new JSONResponse(['published'=>$published]);
+	}
+
+	/** Photo d'un produit du listing (mêmes droits que la liste des produits). */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function productPhoto(string $id): \OCP\AppFramework\Http\Response {
+		if (!$this->canReply() || !$this->a->can('view')) return $this->deny();
+		$file = Server::get(\OCA\CallCrm\Service\ProductPhotos::class)->get($id);
+		if (!$file) return new JSONResponse(['error'=>'Photo introuvable.'], 404);
+		$response = new \OCP\AppFramework\Http\FileDisplayResponse($file, 200, ['Content-Type'=>'image/jpeg']);
+		$response->cacheFor(86400, false, true);
+		return $response;
 	}
 
 	#[NoAdminRequired]

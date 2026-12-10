@@ -1188,3 +1188,6 @@ body:has(#callcrm[data-whatsapp-only]) #content {
   padding: 12px;
   box-sizing: border-box;
 }
+/* Produits : miniature de la photo devant la désignation */
+#callcrm .crm-product-name{display:flex;align-items:center;gap:10px}
+#callcrm .crm-product-thumb{width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #e3e8f0;background:#fff;flex:none;display:block}

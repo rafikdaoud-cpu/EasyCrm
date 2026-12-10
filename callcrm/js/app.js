@@ -3962,6 +3962,8 @@ function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,man
               const v=Object.values(row.banks60||{}).filter(m=>m!=null).map(Number);
               return h('td',{class:'crm-num',title:v.length?'Moyenne de '+v.length+' banque(s)':'Aucune banque ne finance ce produit sur 60 mois'},v.length?h('strong',{},money.format(Math.round(v.reduce((a,b)=>a+b,0)/v.length*100)/100)+' DA'):'—');
             }
+            if(key==='designation'&&row.photo){const src=API+'/wa/products/'+row.photo+'/photo';
+              return h('td',{},h('span',{class:'crm-product-name'},h('a',{href:src,target:'_blank',rel:'noopener','aria-label':'Voir la photo · '+row.designation},h('img',{class:'crm-product-thumb',src,alt:'',width:48,height:48,loading:'lazy',decoding:'async'})),h('span',{},row.designation)));}
             if(typeof key!=='number')return h('td',{},row[key]||'—');
             const amount=row['m'+key]?money.format(Number(row['m'+key]))+' DA':'—';
             return h('td',{class:'crm-num'},key===60&&row.m60?h('strong',{},amount):amount);
