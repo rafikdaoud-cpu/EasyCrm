@@ -3890,14 +3890,17 @@ function productLinkActions(row, client, status) {
   return h('div',{class:'bar'},site,share);
 }
 
-// Catalogue meubles public (cloud.csmtaksit.dz/catalogue/meubles/) : ouverture et envoi du lien par WhatsApp (au client de la fiche, sinon au contact choisi dans WhatsApp).
-const CATALOG_MEUBLES='https://cloud.csmtaksit.dz/catalogue/meubles/';
+// Catalogues publics (cloud.csmtaksit.dz/catalogue/…, arabe par défaut, français sous /fr/) : ouverture et envoi du lien par WhatsApp
+// (au client de la fiche, sinon au contact choisi dans WhatsApp). Ajouter ici les prochains catalogues.
+const CATALOGS=[{name:'meubles',fr:'Catalogue meubles',ar:'كتالوج الأثاث',url:'https://cloud.csmtaksit.dz/catalogue/meubles/'}];
 function catalogBar(client){
-  const text='Bonjour, voici le catalogue des meubles CSM TAKSIT, payables par mensualités : '+CATALOG_MEUBLES;
   const to=client&&client.phone?waNum(client.phone):'';
-  return h('div',{class:'bar crm-catalog-bar'},
-    h('a',{class:'crm-btn',href:CATALOG_MEUBLES,target:'_blank',rel:'noopener'},'📖 Catalogue meubles'),
-    h('a',{class:'crm-btn crm-btn-wa',href:'https://wa.me/'+to+'?text='+encodeURIComponent(text),target:'_blank',rel:'noopener'},to?'Envoyer le catalogue au client (WhatsApp)':'Envoyer le lien par WhatsApp'));
+  return h('div',{class:'bar crm-catalog-bar'},CATALOGS.map(c=>{
+    const text='السلام عليكم، إليكم '+c.ar+' من CSM TAKSIT بالتقسيط الشهري: '+c.url+'\nBonjour, voici le '+c.fr.toLowerCase()+' CSM TAKSIT (version française) : '+c.url+'fr/';
+    return [h('a',{class:'crm-btn',href:c.url,target:'_blank',rel:'noopener'},'📖 '+c.fr),
+      h('a',{class:'crm-btn crm-btn-wa',href:'https://wa.me/'+to+'?text='+encodeURIComponent(text),target:'_blank',rel:'noopener'},
+        to?'Envoyer le '+c.fr.toLowerCase()+' au client (WhatsApp)':'Envoyer le '+c.fr.toLowerCase()+' par WhatsApp')];
+  }).flat());
 }
 function productsCard({onAdd,onSelect,onSimulate,client,searchRequired=false,manage=false}={}){
 

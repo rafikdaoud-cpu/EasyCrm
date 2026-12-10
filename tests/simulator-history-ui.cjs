@@ -58,9 +58,9 @@ test('simCalc gives the same total as Sim.php on the workbook example (U kitchen
 test('catalogBar links the furniture catalogue and pre-fills WhatsApp with the client number',()=>{
  const source=fs.readFileSync('callcrm/js/app.js','utf8'),dom=new JSDOM('<body>');
  const ctx=vm.createContext({document:dom.window.document,Node:dom.window.Node});
- vm.runInContext(source.slice(source.indexOf('const h ='),source.indexOf('async function api('))+source.slice(source.indexOf('const waNum'),source.indexOf('\n',source.indexOf('const waNum')))+source.slice(source.indexOf('const CATALOG_MEUBLES'),source.indexOf('function productsCard(')),ctx);
+ vm.runInContext(source.slice(source.indexOf('const h ='),source.indexOf('async function api('))+source.slice(source.indexOf('const waNum'),source.indexOf('\n',source.indexOf('const waNum')))+source.slice(source.indexOf('const CATALOGS'),source.indexOf('function productsCard(')),ctx);
  const links=[...vm.runInContext("catalogBar({phone:'0555 12 34 56'})",ctx).querySelectorAll('a')];
  assert.equal(links[0].href,'https://cloud.csmtaksit.dz/catalogue/meubles/');
  assert.match(links[1].href,/^https:\/\/wa\.me\/213555123456\?text=.*catalogue%2Fmeubles/);
- assert.match(vm.runInContext('catalogBar()',ctx).querySelectorAll('a')[1].href,/^https:\/\/wa\.me\/\?text=/);
+ assert.match(links[1].textContent,/catalogue meubles au client/);assert.match(vm.runInContext('catalogBar()',ctx).querySelectorAll('a')[1].href,/^https:\/\/wa\.me\/\?text=/);
 });
