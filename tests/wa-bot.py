@@ -142,4 +142,14 @@ assert "\u2066+213 553 553 553\u2069" in fixed and "\u206630٪\u2069" in fixed
 assert "https://csmtaksit.dz/p/1234" in fixed
 assert app.wa_auto_numbers("Appelez le 0553 553 553 à 08:30.") == "Appelez le 0553 553 553 à 08:30."
 print("wa-nextcloud : affichage des chiffres en arabe vérifié")
+# Liens des catalogues en ligne (10/12/2026).
+r = app.bot_step(("faq", "fr"), "", "envoyez moi le catalogue", config)
+ok(r and all(u in r[2] for u in ("/catalogue/meubles/fr/", "/catalogue/motos/fr/", "/catalogue/packs/fr/")), f"catalogue : tous les liens → {r}")
+r = app.bot_step(("faq", "ar"), "", "عندكم كتالوج الدراجات", config)
+ok(r and "/catalogue/motos/" in r[2] and "/fr/" not in r[2] and "meubles" not in r[2], f"كتالوج الدراجات : lien motos en arabe → {r}")
+r = app.bot_step(("faq", "fr"), "", "vos packs", config)
+ok(r and "/catalogue/packs/fr/" in r[2] and "motos" not in r[2], f"packs → {r}")
+r = app.bot_step(("faq", "ar"), "", "انواع الدراجات المتوفرة", config)
+ok(r and "https://cloud.csmtaksit.dz/catalogue/motos/" in r[2] and "CUXI II" in r[2], f"liste motos + lien → {r}")
 print(f"{fail} échec(s)" if fail else "wa-nextcloud : bot moto checks passed"); sys.exit(1 if fail else 0)
+

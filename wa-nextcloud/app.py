@@ -1066,6 +1066,33 @@ def bot_brand_reply(question, lang, config):
     return "price", "fr", f"Modèles {brand} en stock :\n{lines}\nLequel vous intéresse ?\n\n{BOT_LIST_NOTE['fr']}", []
 
 
+# Catalogues en ligne (arabe par défaut, version française sous /fr/), par catégorie du robot.
+BOT_CATALOGS = {"Meuble": ("le catalogue meubles", "كتالوج الأثاث", "https://cloud.csmtaksit.dz/catalogue/meubles/"),
+                "Motos": ("le catalogue motos et quads", "كتالوج الدراجات النارية والكواد", "https://cloud.csmtaksit.dz/catalogue/motos/"),
+                "Électroménager": ("les packs électroménager", "عروض الأجهزة الكهرومنزلية", "https://cloud.csmtaksit.dz/catalogue/packs/")}
+BOT_CATALOG_WORDS = ("catalogue", "catalog", "katalog", "katalogue", "كتالوج", "كاتالوج", "الكتالوج", "الكاتالوج", "كتالوغ", "brochure",
+                     "pack", "packs", "باقة", "باقات", "الباقات", "عروض", "العروض")
+
+
+def bot_catalog_line(category, lang):
+    fr, ar, url = BOT_CATALOGS[category]
+    return f"{ar}: {url}" if lang == "ar" else f"Voir {fr} : {url}fr/"
+
+
+def bot_catalog_links(question, lang):
+    """« Envoyez-moi le catalogue », « عندكم كتالوج ؟ », « les packs » : liens des catalogues (celui de la catégorie citée, sinon tous)."""
+    if not bot_matches_phrase(question, BOT_CATALOG_WORDS) or bot_finance_term(question) is not None:
+        return None
+    arabic = lang == "ar" or bool(re.search(r"[\u0600-\u06ff]", question))
+    lang = "ar" if arabic else "fr"
+    words = set(question.split())
+    category = "Électroménager" if words & {"pack", "packs", "باقة", "باقات", "الباقات"} else bot_category("", question)
+    lines = "\n".join(bot_catalog_line(c, lang) for c in ([category] if category in BOT_CATALOGS else BOT_CATALOGS))
+    if arabic:
+        return "price", "ar", f"تفضلوا، هذه كتالوجاتنا مع الأقساط الشهرية:\n{lines}\nواش هو الموديل اللي يهمّكم؟", []
+    return "price", "fr", f"Voici nos catalogues avec les mensualités :\n{lines}\nQuel modèle vous intéresse ?", []
+
+
 def bot_category_catalog_reply(question, config=None):
     category = bot_category("", question)
     if not category or set(question.split()) & PRICE_WORDS or bot_finance_term(question) is not None:
@@ -1089,14 +1116,15 @@ def bot_category_catalog_reply(question, config=None):
                 name = re.split(r"\s*(?:\+|-OPTION)", str(row.get("reference", "")).strip())[0].strip()
                 if name and name not in models:
                     models.append(name)
+    link = "\n" + bot_catalog_line(category, "ar" if arabic else "fr") if category in BOT_CATALOGS else ""
     if models:
         names = "، ".join(models[:20]) if arabic else ", ".join(models[:20])
         if arabic:
-            return "price", "ar", f"إيه، عندنا الدراجات النارية بالتقسيط. الموديلات المتوفرة في المخزون: {names}. واش هو الموديل اللي يهمّكم؟", []
-        return "price", "fr", f"Oui, nous proposons des motos en plusieurs fois. Modèles en stock : {names}. Lequel vous intéresse ?", []
+            return "price", "ar", f"إيه، عندنا الدراجات النارية بالتقسيط. الموديلات المتوفرة في المخزون: {names}.{link}\nواش هو الموديل اللي يهمّكم؟", []
+        return "price", "fr", f"Oui, nous proposons des motos en plusieurs fois. Modèles en stock : {names}.{link}\nLequel vous intéresse ?", []
     if arabic:
-        return "price", "ar", f"إيه، نقترحوا {ar} بالتقسيط. واش هو الموديل اللي يهمّكم؟", []
-    return "price", "fr", f"Oui, nous proposons {fr} en plusieurs fois. Quel modèle vous intéresse ?", []
+        return "price", "ar", f"إيه، نقترحوا {ar} بالتقسيط.{link}\nواش هو الموديل اللي يهمّكم؟", []
+    return "price", "fr", f"Oui, nous proposons {fr} en plusieurs fois.{link}\nQuel modèle vous intéresse ?", []
 
 
 def bot_custom_answer(question, lang, config):
@@ -1400,7 +1428,8 @@ def bot_step(state, choice, body, config=None):
         return special
     if not choice and (not state or state[0] in ("language", "product", "price", "faq", "waiting_agent", "resumed")):
         key = bot_key(body)
-        catalogue = (bot_family_reply(key, bot_message_lang(body, state[1] if state else ""), config)
+        catalogue = (bot_catalog_links(key, bot_message_lang(body, state[1] if state else ""))
+                     or bot_family_reply(key, bot_message_lang(body, state[1] if state else ""), config)
                      or bot_product_availability(body, state[1] if state else "", config) or bot_category_catalog_reply(key, config)
                      or bot_brand_reply(key, state[1] if state and state[1] else "", config))
         if catalogue:
