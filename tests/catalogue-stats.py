@@ -72,6 +72,7 @@ assert p['jours'] == [{'jour': '2026-12-10', 'vues': 2, 'visiteurs': 2, 'demande
 # périodes : seulement les jours demandés ; contacts et demandes filtrés par date
 two = [L('1.1.1.1', '/catalogue/motos/'), L('2.2.2.2', '/catalogue/motos/').replace('10/Dec', '09/Dec')]
 assert cs.compute(two)['total']['vues'] == 2
+assert cs.compute(cloud, start='2026-12-11')['total']['exclus_personnel'] == 0   # personnel hors période : non compté
 r = cs.compute(two, contacts=[('CSM-MO', 'Intéressé', '2026-12-09'), ('CSM-MO', 'Intéressé', '2026-12-10')], regs=regs, start='2026-12-10', end='2026-12-10')
 assert (r['total']['vues'], r['total']['contacts'], r['prospects']['demandes'], r['du'], r['since']) == (1, 1, 2, '2026-12-10', '2026-12-10'), r['total']
 import datetime

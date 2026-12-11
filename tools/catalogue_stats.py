@@ -171,11 +171,11 @@ def aggregate(hits, staff, contacts=(), regs=(), start=None, end=None):
     for ip, d, hour, path, st, ref, ua in hits:
         if st not in ('200', '304') or ip.startswith(INTERNAL) or BOT.search(ua):
             continue
-        if ip in OFFICE or ip in staff.get(d, ()):
-            excluded += bool(PAGE.match(path)) and st == '200'
-            continue
         day = DAYS.get(d) or DAYS.setdefault(d, datetime.datetime.strptime(d, '%d/%b/%Y').date().isoformat())
         if not inside(day):
+            continue
+        if ip in OFFICE or ip in staff.get(d, ()):
+            excluded += bool(PAGE.match(path)) and st == '200'
             continue
         who = (ip, ua)
         if path.startswith('/catalogue/v.gif?'):
