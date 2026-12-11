@@ -6445,9 +6445,15 @@ function campaignLink(){
  return h('div',{class:'bar'},h('strong',{},'Créer un lien : '),sel,name,out,copy);
 }
 async function catalogueStatsPage(){
- const box=h('div',{},h('p',{class:'muted'},'Chargement…'));
- show(h('h2',{},'Visites des catalogues'),box);
- let d; try{d=await api('/catalogue-stats');}catch(error){box.replaceChildren(h('p',{class:'err'},error.message));return;}
+ const box=h('div',{},h('p',{class:'muted'},'Chargement…'));let d=null;
+ // Actualiser : demande un recalcul (cron du serveur, chaque minute) puis attend le nouveau fichier.
+ const btn=h('button',{type:'button',onclick:async()=>{btn.disabled=true;btn.textContent='Calcul en cours… (1 à 2 min)';
+  try{await api('/catalogue-stats/refresh',{method:'POST'});const before=d&&d.generated_at;
+   for(let i=0;i<36;i++){await new Promise(r=>setTimeout(r,5000));if(tab!=='catalogues')return;const x=await api('/catalogue-stats').catch(()=>null);if(x&&x.generated_at!==before){catalogueStatsPage();return;}}
+   throw Error('Le calcul n’a pas répondu, réessayez dans quelques minutes.');}
+  catch(error){btn.disabled=false;btn.textContent='Actualiser';box.prepend(h('p',{class:'err'},error.message));}}},'Actualiser');
+ show(h('div',{class:'crm-card-head'},h('h2',{},'Visites des catalogues'),h('div',{class:'bar'},btn)),box);
+ try{d=await api('/catalogue-stats');}catch(error){box.replaceChildren(h('p',{class:'err'},error.message));return;}
  if(tab!=='catalogues')return;
  const n=v=>[Number(v||0).toLocaleString('fr-FR'),Number(v||0),true];
  const day=j=>[new Date(j+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'}),j];

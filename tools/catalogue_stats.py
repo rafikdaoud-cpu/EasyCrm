@@ -184,7 +184,7 @@ def compute(cloud_lines, staff_lines=(), contacts=()):
     for r in days:
         r['visiteurs'] = len(r['visiteurs'])
     return {
-        'generated_at': datetime.datetime.now().isoformat(timespec='minutes'),
+        'generated_at': datetime.datetime.now().isoformat(timespec='seconds'),
         'since': days[-1]['jour'] if days else None,
         'total': {'vues': sum(views.values()), 'visiteurs': len(set().union(*visitors.values())) if visitors else 0,
                   'whatsapp': sum(wa.values()), 'exclus_personnel': excluded, 'contacts': len(contacts)},

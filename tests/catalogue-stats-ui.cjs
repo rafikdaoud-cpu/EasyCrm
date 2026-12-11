@@ -12,7 +12,7 @@ test('callcrm: page Catalogues (super administrateur) affiche totaux, catalogues
   profondeur:[{catalogue:'motos',visites:10,'25':2,'50':3,'75':1,'100':4}],statuts:['Intéressé','Qualifié'],
   contacts:[{catalogue:'electromenager',produit:'Frigo · VD5111BS',contacts:2,statuts:{'Intéressé':1,'Qualifié':1}}],
   campagnes:[{campagne:'fb-dec',vues:9,visiteurs:7,fiches:4,whatsapp:2,contacts:1,statuts:{'Qualifié':1}}]};
- const ctx=vm.createContext({document:doc,window:dom.window,Node:dom.window.Node,tab:'catalogues',api:async u=>{assert.equal(u,'/catalogue-stats');return data;},
+ const ctx=vm.createContext({document:doc,window:dom.window,setTimeout,Node:dom.window.Node,tab:'catalogues',api:async u=>{assert.equal(u,'/catalogue-stats');return data;},
   show:(...n)=>doc.querySelector('main').replaceChildren(...n)});
  vm.runInContext(source.slice(source.indexOf('const h ='),source.indexOf('async function api('))+source.slice(source.indexOf('const fmt ='),source.indexOf('\n',source.indexOf('const fmt =')))
   +source.slice(source.indexOf('function priorityCards('),source.indexOf('function priorityTable('))
@@ -25,6 +25,11 @@ test('callcrm: page Catalogues (super administrateur) affiche totaux, catalogues
  const rows=[...doc.querySelectorAll('table')][0].querySelectorAll('tbody tr');assert.equal(rows.length,2);
  assert.equal(rows[0].children[1].dataset.sort,'67','tri numérique');
  assert.equal([...doc.querySelectorAll('table')].at(-1).querySelectorAll('tbody tr').length,1,'heures sans visite masquées');
+ assert.ok([...doc.querySelectorAll('button')].some(b=>b.textContent==='Actualiser'),'bouton Actualiser');
+ ctx.setTimeout=(f)=>f();const calls=[];let gen='2026-12-11T02:00:00';ctx.api=async(u,o)=>{calls.push(u+(o?' '+o.method:''));return u.endsWith('/refresh')?{ok:true}:{...data,generated_at:gen};};
+ vm.runInContext('Promise',ctx);await vm.runInContext('catalogueStatsPage()',ctx);gen='2026-12-11T02:01:00';
+ [...doc.querySelectorAll('button')].find(b=>b.textContent==='Actualiser').click();await new Promise(r=>setTimeout(r,50));
+ assert.deepEqual(calls.slice(0,3),['/catalogue-stats','/catalogue-stats/refresh POST','/catalogue-stats'],calls);
  ctx.api=async()=>{throw Error('Réservé au super administrateur.');};await vm.runInContext('catalogueStatsPage()',ctx);
  assert.ok(doc.querySelector('.err').textContent.includes('super administrateur'));
 });
