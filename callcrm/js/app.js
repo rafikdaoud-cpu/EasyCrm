@@ -370,7 +370,8 @@ function prioritiesPage() {
 }
 
 function priorityCards(values) {
- return h('div',{class:'team-kpis'},values.map(([label,value])=>h('div',{class:'team-kpi'},h('strong',{},String(value)),h('span',{},label))));
+ // 3e valeur facultative : action au clic (chiffre cliquable pour voir le détail).
+ return h('div',{class:'team-kpis'},values.map(([label,value,click])=>h(click?'button':'div',click?{type:'button',class:'team-kpi crm-drill',onclick:click,title:'Voir le détail'}:{class:'team-kpi'},h('strong',{},String(value)),h('span',{},label))));
 }
 function priorityTable(headers,rows) {
  return h('div',{class:'crm-table-wrap crm-noenhance'},h('table',{class:'t'},
@@ -6445,18 +6446,18 @@ function campaignLink(){
  return h('div',{class:'bar'},h('strong',{},'Créer un lien : '),sel,name,out,copy);
 }
 /** Formulaire de demande (cloud.csmtaksit.dz/prospects/) : visites, formulaires commencés / envoyés / abandonnés, demandes et suite donnée dans Call CRM. */
-function prospectsStats(p,n,day){
+function prospectsStats(p,n,day,drill){
  if(!p)return h('p',{class:'muted'},'Pas encore calculé.');
- const st=p.statuts||[],grp=(rows,label,visits)=>statTable([label,...(visits?['Visites']:[]),'Demandes',...st],
-  rows.map(r=>[[r.nom],...(visits?[n(r.visites)]:[]),n(r.demandes),...st.map(k=>n(r.statuts[k]))]));
+ const F='Formulaire',st=p.statuts||[],grp=(rows,label,key,visits)=>statTable([label,...(visits?['Visites']:[]),'Demandes',...st],
+  rows.map(r=>[[r.nom],...(visits?[n(r.visites)]:[]),drill(r.demandes,{origine:F,[key]:r.nom},label+' : '+r.nom),...st.map(k=>drill(r.statuts[k],{origine:F,[key]:r.nom,statut:k},label+' : '+r.nom+' · '+k))]));
  return h('div',{},
-  priorityCards([['Visites du formulaire',p.vues],['Visiteurs',p.visiteurs],['Formulaires commencés',p.commences],['Abandonnés',p.abandons],['Demandes reçues',p.demandes]]),
+  priorityCards([['Visites du formulaire',p.vues],['Visiteurs',p.visiteurs],['Formulaires commencés',p.commences],['Abandonnés',p.abandons],['Demandes reçues',p.demandes,()=>drill.open({origine:F},'Demandes du formulaire')]]),
   h('p',{class:'muted'},'Taux de demande : '+(p.visiteurs?Math.round(100*p.demandes/p.visiteurs):0)+' % des visiteurs. « Commencés » et « abandonnés » sont mesurés depuis le 11/12/2026 (sans cookie) ; les demandes viennent du formulaire lui-même, avec le statut actuel de la fiche dans Call CRM.'),
-  h('h4',{},'Par jour'),statTable(['Jour','Visites','Visiteurs','Demandes'],(p.jours||[]).map(r=>[day(r.jour),n(r.vues),n(r.visiteurs),n(r.demandes)])),
-  h('h4',{},'Par source'),grp(p.par_source||[],'Source',true),
-  h('h4',{},'Par campagne'),grp(p.par_campagne||[],'Campagne'),
-  h('h4',{},'Par catégorie'),grp(p.par_categorie||[],'Catégorie'),
-  h('h4',{},'Par wilaya'),grp(p.par_wilaya||[],'Wilaya'),
+  h('h4',{},'Par jour'),statTable(['Jour','Visites','Visiteurs','Demandes'],(p.jours||[]).map(r=>[day(r.jour),n(r.vues),n(r.visiteurs),drill(r.demandes,{origine:F,jour:r.jour},'Demandes du '+day(r.jour)[0])])),
+  h('h4',{},'Par source'),grp(p.par_source||[],'Source','source',true),
+  h('h4',{},'Par campagne'),grp(p.par_campagne||[],'Campagne','campagne'),
+  h('h4',{},'Par catégorie'),grp(p.par_categorie||[],'Catégorie','produit'),
+  h('h4',{},'Par wilaya'),grp(p.par_wilaya||[],'Wilaya','wilaya'),
   h('h4',{},'Où les visiteurs abandonnent'),(p.abandon_champs||[]).length?statTable(['Dernier champ rempli','Abandons'],p.abandon_champs.map(r=>[[r.champ],n(r.abandons)]),'Le formulaire a été commencé puis quitté sans envoi ; le champ indiqué est le dernier touché.')
    :h('p',{class:'muted'},'Aucun abandon mesuré pour l’instant (suivi depuis le 11/12/2026).'));
 }
@@ -6493,25 +6494,36 @@ async function catalogueStatsPage(){
  const cat=c=>[CATALOGUES[c]||c,CATALOGUES[c]||c];
  const draw=d=>{
  const st=d.statuts||[];
+ // Détail : un chiffre cliquable filtre « Fiches créées » sur les clients qu'il compte.
+ const all=d.fiches||[],fh=h('h3',{}),fb=h('div'),fsec=h('section',{class:'card',id:'crm-fiches'},fh,fb);
+ const match=(f,q)=>Object.entries(q).every(([k,v])=>k==='jour'?(f.date||'').startsWith(v):String(f[k]??'')===String(v));
+ const fiches=(q,label)=>{const rows=q?all.filter(f=>match(f,q)):all;
+  fh.textContent='Fiches créées ('+rows.length+(q?' sur '+all.length:'')+')';
+  fb.replaceChildren(q?h('div',{class:'bar'},h('strong',{},'Détail : '+label),h('button',{type:'button',class:'secondary',onclick:()=>fiches(null)},'Tout afficher')):'',
+   rows.length?statTable(['Date','Origine','Client','Téléphone','Produit / catégorie','Wilaya','Source','Campagne','Commercial','Statut'],
+    rows.map(f=>[[f.date?new Date(f.date.replace(' ','T')).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—',f.date||''],[f.origine],
+     f.fiche?[h('a',{href:'#fiche='+f.fiche,onclick:e=>{e.preventDefault();detail(Number(f.fiche));}},f.nom||'Fiche '+f.fiche),f.nom||'']:[f.nom||'—'],
+     [f.telephone||''],[f.produit||''],[f.wilaya||''],[f.source||''],[f.campagne||''],[f.commercial||'Non attribuée'],[f.statut||'']]),
+    'Demandes du formulaire et premiers messages WhatsApp avec un code catalogue, sur la période choisie. Cliquez sur le nom pour ouvrir la fiche ; cliquez sur un chiffre souligné du rapport pour voir ses fiches ici.')
+   :h('p',{class:'muted'},q?'Aucune fiche de cette liste sur la période (elle a pu être fusionnée ou supprimée).':'Aucune fiche créée sur cette période.'));};
+ const drill=(v,q,label)=>{const x=n(v);if(!Number(v))return x;
+  return [h('a',{href:'#crm-fiches',class:'crm-drill',title:'Voir les fiches',onclick:e=>{e.preventDefault();drill.open(q,label);}},x[0]),x[1],true];};
+ drill.open=(q,label)=>{fiches(q,label);fsec.scrollIntoView({behavior:'smooth',block:'start'});};
+ fiches(null);
  const share=(rows,key)=>{const t=rows.reduce((a,r)=>a+r.vues,0)||1;return rows.map(r=>[[r[key]],n(r.vues),[Math.round(100*r.vues/t)+' %',r.vues,true]]);};
  box.replaceChildren(
   h('p',{class:'muted'},(d.du?'Du '+new Date(d.du+'T12:00:00').toLocaleDateString('fr-FR')+' au '+new Date(d.au+'T12:00:00').toLocaleDateString('fr-FR'):'Depuis le '+(d.since?new Date(d.since+'T12:00:00').toLocaleDateString('fr-FR'):'—'))+' · mis à jour le '+fmt(Date.parse(d.generated_at)/1000)+' (chaque heure). Robots, appels du serveur et personnel (bureau, comptes connectés au cloud ou à la gestion le même jour) exclus.'),
-  priorityCards([['Pages vues',d.total.vues],['Visiteurs uniques',d.total.visiteurs],['Clics WhatsApp',d.total.whatsapp],['Contacts WhatsApp reçus',d.total.contacts||0],['Vues du personnel exclues',d.total.exclus_personnel]]),
+  priorityCards([['Pages vues',d.total.vues],['Visiteurs uniques',d.total.visiteurs],['Clics WhatsApp',d.total.whatsapp],['Contacts WhatsApp reçus',d.total.contacts||0,d.total.contacts?()=>drill.open({origine:'WhatsApp catalogue'},'Contacts WhatsApp des catalogues'):null],['Vues du personnel exclues',d.total.exclus_personnel]]),
   h('section',{class:'card'},h('h3',{},'Par catalogue'),statTable(['Catalogue','Pages vues','Visiteurs','Clics WhatsApp'],
    d.catalogues.map(c=>[cat(c.catalogue),n(c.vues),n(c.visiteurs),n(c.whatsapp)]),'Un visiteur = un téléphone ou un ordinateur, compté une fois par catalogue.')),
   h('section',{class:'card'},h('h3',{},'Contacts WhatsApp et suite donnée'),(d.contacts||[]).length?statTable(['Produit','Catalogue','Contacts',...st],
-   d.contacts.map(r=>[[r.produit],cat(r.catalogue),n(r.contacts),...st.map(k=>n(r.statuts[k]))]),'Le message WhatsApp envoyé depuis un catalogue contient un code (ex. CSM-EM-VD5111BS) ; chaque conversation est comptée une fois, avec le statut actuel du client dans Call CRM. Suivi depuis le 11/12/2026.')
+   d.contacts.map(r=>{const q={origine:'WhatsApp catalogue',cle:r.cle};return [[r.produit],cat(r.catalogue),drill(r.contacts,q,'WhatsApp : '+r.produit),...st.map(k=>drill(r.statuts[k],{...q,statut:k},'WhatsApp : '+r.produit+' · '+k))];}),'Le message WhatsApp envoyé depuis un catalogue contient un code (ex. CSM-EM-VD5111BS) ; chaque conversation est comptée une fois, avec le statut actuel du client dans Call CRM. Suivi depuis le 11/12/2026.')
    :h('p',{class:'muted'},'Aucun message WhatsApp avec code catalogue reçu pour l’instant (code ajouté depuis le 11/12/2026).')),
   h('section',{class:'card'},h('h3',{},'Campagnes'),campaignLink(),(d.campagnes||[]).length?statTable(['Campagne','Pages vues','Visiteurs','Fiches ouvertes','Clics WhatsApp','Contacts',...st],
-   d.campagnes.map(c=>[[c.campagne],n(c.vues),n(c.visiteurs),n(c.fiches),n(c.whatsapp),n(c.contacts),...st.map(k=>n(c.statuts[k]))]),'Une campagne = un lien créé ci-dessus (publicité Facebook, SMS, affiche…). Seule la page d’arrivée porte la campagne.')
+   d.campagnes.map(c=>{const q={origine:'WhatsApp catalogue',campagne:c.campagne};return [[c.campagne],n(c.vues),n(c.visiteurs),n(c.fiches),n(c.whatsapp),drill(c.contacts,q,'Campagne '+c.campagne),...st.map(k=>drill(c.statuts[k],{...q,statut:k},'Campagne '+c.campagne+' · '+k))];}),'Une campagne = un lien créé ci-dessus (publicité Facebook, SMS, affiche…). Seule la page d’arrivée porte la campagne.')
    :h('p',{class:'muted'},'Aucune visite par lien de campagne pour l’instant.')),
-  h('section',{class:'card'},h('h3',{},'Fiches créées ('+(d.fiches||[]).length+')'),(d.fiches||[]).length?statTable(['Date','Origine','Client','Téléphone','Produit / catégorie','Wilaya','Source','Campagne','Commercial','Statut'],
-   d.fiches.map(f=>[[f.date?new Date(f.date.replace(' ','T')).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—',f.date||''],[f.origine],
-    f.fiche?[h('a',{href:'#fiche='+f.fiche,onclick:e=>{e.preventDefault();detail(Number(f.fiche));}},f.nom||'Fiche '+f.fiche),f.nom||'']:[f.nom||'—'],
-    [f.telephone||''],[f.produit||''],[f.wilaya||''],[f.source||''],[f.campagne||''],[f.commercial||'Non attribuée'],[f.statut||'']]),
-   'Demandes du formulaire et premiers messages WhatsApp avec un code catalogue, sur la période choisie. Cliquez sur le nom pour ouvrir la fiche.')
-   :h('p',{class:'muted'},'Aucune fiche créée sur cette période.')),
-  h('section',{class:'card'},h('h3',{},'Formulaire de demande (page prospects)'),prospectsStats(d.prospects,n,day)),
+  fsec,
+  h('section',{class:'card'},h('h3',{},'Formulaire de demande (page prospects)'),prospectsStats(d.prospects,n,day,drill)),
   h('section',{class:'card'},h('h3',{},'Par jour'),statTable(['Jour','Pages vues','Visiteurs',...Object.values(CATALOGUES)],
    d.jours.map(r=>[day(r.jour),n(r.vues),n(r.visiteurs),...Object.keys(CATALOGUES).map(k=>n(r[k]))]))),
   h('section',{class:'card'},h('h3',{},'Produits les plus consultés'),d.produits.length?statTable(['Produit','Catalogue','Vus à l’écran','Fiches ouvertes','Taux d’ouverture','Clics WhatsApp'],

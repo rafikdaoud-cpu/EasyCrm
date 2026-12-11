@@ -290,7 +290,7 @@ def aggregate(hits, staff, contacts=(), regs=(), start=None, end=None):
     for code, status, *_ in contacts:
         m = CODE.fullmatch(code) or CODE.search(code)
         cat, r, u = SHORT[m.group(1)], m.group(2) or '', m.group(3) or ''
-        row = leads_by.setdefault((cat, r), {'catalogue': cat, 'produit': (index.get((cat, r)) or {}).get('produit', r or '(catalogue)'), 'contacts': 0, 'statuts': collections.Counter()})
+        row = leads_by.setdefault((cat, r), {'cle': f'{cat}|{r}', 'catalogue': cat, 'produit': (index.get((cat, r)) or {}).get('produit', r or '(catalogue)'), 'contacts': 0, 'statuts': collections.Counter()})
         row['contacts'] += 1; row['statuts'][status] += 1; statuses[status] += 1
         if u:
             cp(u)['contacts'] += 1; camps[u]['statuts'][status] += 1
@@ -322,7 +322,7 @@ def aggregate(hits, staff, contacts=(), regs=(), start=None, end=None):
     for c in contacts:
         if len(c) > 7:
             m = CODE.search(c[0]); cat, ref = SHORT[m.group(1)], m.group(2) or ''
-            fiches.append({'date': c[4], 'origine': 'WhatsApp catalogue', 'fiche': c[3], 'nom': c[5], 'telephone': c[6], 'commercial': c[7],
+            fiches.append({'date': c[4], 'origine': 'WhatsApp catalogue', 'cle': f'{cat}|{ref}', 'fiche': c[3], 'nom': c[5], 'telephone': c[6], 'commercial': c[7],
                            'produit': (index.get((cat, ref)) or {}).get('produit') or ' '.join(filter(None, (cat, ref))), 'wilaya': '', 'source': 'WhatsApp',
                            'campagne': m.group(3) or '', 'statut': c[1]})
     fiches.sort(key=lambda f: f['date'] or '', reverse=True)

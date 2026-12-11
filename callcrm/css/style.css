@@ -253,6 +253,7 @@ body[data-themes*="dark"] #callcrm,body[data-theme-dark] #callcrm{--brand:var(--
 #callcrm .team-kpi{padding:16px;border:1px solid var(--crm-border);border-radius:12px;background:var(--crm-surface)}
 #callcrm .team-kpi strong{display:block;font-size:28px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums;margin-bottom:5px}
 #callcrm .team-kpi span{font-size:12px;color:var(--color-text-maxcontrast,#64748b)}
+#callcrm button.team-kpi.crm-drill{text-align:inherit;font:inherit;color:inherit;cursor:pointer;min-height:0}#callcrm button.team-kpi.crm-drill:hover,#callcrm button.team-kpi.crm-drill:focus-visible{border-color:var(--color-primary-element,#2563eb)}#callcrm a.crm-drill{color:var(--color-primary-element,#2563eb);text-decoration:underline;font-weight:600}
 #callcrm .crm-eyebrow{font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.08em;color:var(--color-text-maxcontrast,#64748b);margin:0 0 8px}
 #callcrm .day-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px}
 #callcrm .day-grid .card{margin-top:0}

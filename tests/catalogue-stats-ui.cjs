@@ -12,8 +12,9 @@ test('callcrm: page Catalogues (super administrateur) affiche totaux, catalogues
   profondeur:[{catalogue:'motos',visites:10,'25':2,'50':3,'75':1,'100':4}],statuts:['Intéressé','Qualifié'],
   contacts:[{catalogue:'electromenager',produit:'Frigo · VD5111BS',contacts:2,statuts:{'Intéressé':1,'Qualifié':1}}],
   campagnes:[{campagne:'fb-dec',vues:9,visiteurs:7,fiches:4,whatsapp:2,contacts:1,statuts:{'Qualifié':1}}],
-  prospects:{vues:3063,visiteurs:2313,commences:4,envoyes:1,abandons:3,demandes:380,statuts:['Intéressé'],abandon_champs:[{champ:'Salaire',abandons:3}],par_categorie:[],par_source:[{nom:'Facebook',demandes:207,visites:2897,statuts:{'Intéressé':16}}],par_campagne:[],par_wilaya:[{nom:'Ghardaïa',demandes:15,statuts:{}}],jours:[{jour:'2026-12-11',vues:38,visiteurs:26,demandes:10}]},
-  fiches:[{date:'2026-12-11 01:55',origine:'Formulaire',fiche:8628,nom:'Client Test',telephone:'0550',produit:'Motos',wilaya:'Blida',source:'Facebook',campagne:'facebook',commercial:'',statut:'Nouveau'}]};
+  prospects:{vues:3063,visiteurs:2313,commences:4,envoyes:1,abandons:3,demandes:380,statuts:['Intéressé'],abandon_champs:[{champ:'Salaire',abandons:3}],par_categorie:[],par_source:[{nom:'Facebook',demandes:1,visites:2897,statuts:{'Intéressé':16}}],par_campagne:[],par_wilaya:[{nom:'Ghardaïa',demandes:15,statuts:{}}],jours:[{jour:'2026-12-11',vues:38,visiteurs:26,demandes:10}]},
+  fiches:[{date:'2026-12-11 01:55',origine:'Formulaire',fiche:8628,nom:'Client Test',telephone:'0550',produit:'Motos',wilaya:'Blida',source:'Facebook',campagne:'facebook',commercial:'',statut:'Nouveau'},
+   {date:'2026-12-10 09:00',origine:'Formulaire',fiche:8600,nom:'Autre Client',telephone:'0661',produit:'Motos',wilaya:'Alger',source:'Lien direct',campagne:'',commercial:'Amel',statut:'Intéressé'}]};
  const ctx=vm.createContext({document:doc,window:dom.window,setTimeout,Node:dom.window.Node,tab:'catalogues',api:async u=>{assert.equal(u,'/catalogue-stats');return data;},
   show:(...n)=>doc.querySelector('main').replaceChildren(...n)});
  vm.runInContext(source.slice(source.indexOf('const h ='),source.indexOf('async function api('))+source.slice(source.indexOf('const fmt ='),source.indexOf('\n',source.indexOf('const fmt =')))
@@ -29,7 +30,12 @@ test('callcrm: page Catalogues (super administrateur) affiche totaux, catalogues
  assert.equal([...doc.querySelectorAll('table')].at(-1).querySelectorAll('tbody tr').length,1,'heures sans visite masquées');
  assert.ok([...doc.querySelectorAll('button')].some(b=>b.textContent==='Actualiser'),'bouton Actualiser');
  const fiche=[...doc.querySelectorAll('a')].find(a=>a.textContent==='Client Test');assert.ok(fiche&&fiche.getAttribute('href')==='#fiche=8628','lien vers la fiche');
- assert.ok(doc.querySelector('main').textContent.includes('Fiches créées (1)')&&doc.querySelector('main').textContent.includes('Non attribuée'));
+ assert.ok(doc.querySelector('main').textContent.includes('Fiches créées (2)')&&doc.querySelector('main').textContent.includes('Non attribuée'));
+ // clic sur un chiffre : la liste ne garde que ses fiches
+ dom.window.HTMLElement.prototype.scrollIntoView=()=>{};
+ const one=[...doc.querySelectorAll('a.crm-drill')].find(a=>a.closest('table')&&a.closest('tr').textContent.startsWith('Facebook'));assert.ok(one,'chiffre cliquable');one.click();
+ const t=doc.querySelector('main').textContent;assert.ok(t.includes('Fiches créées (1 sur 2)')&&t.includes('Détail : Source : Facebook')&&!t.includes('Autre Client'),'liste filtrée');
+ [...doc.querySelectorAll('button')].find(b=>b.textContent==='Tout afficher').click();assert.ok(doc.querySelector('main').textContent.includes('Autre Client'));
  // filtre de période : « Hier » affiche les chiffres précalculés de la veille
  data.periodes={hier:{...data,total:{...data.total,vues:4242},du:'2026-12-10',au:'2026-12-10'}};await vm.runInContext('catalogueStatsPage()',ctx);
  [...doc.querySelectorAll('button')].find(b=>b.textContent==='Hier').click();

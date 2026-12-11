@@ -84,4 +84,5 @@ wa = [('CSM-MO-CUXI1/fb', 'Nouveau', '2026-12-10', 42, '2026-12-10 11:00', 'Sara
 f = cs.compute(two, contacts=wa, regs=full, start='2026-12-10', end='2026-12-10')['fiches']
 assert [(x['origine'], x['fiche'], x['campagne']) for x in f] == [('WhatsApp catalogue', 42, 'fb'), ('Formulaire', 41, 'facebook')], f
 assert cs.compute(two, contacts=wa, regs=full, start='2026-12-11')['fiches'] == []
+assert f[0]['cle'] == 'motos|CUXI1' == cs.compute(two, contacts=wa)['contacts'][0]['cle']   # même clé : le chiffre du tableau Contacts filtre ses fiches
 print('catalogue-stats ok')
