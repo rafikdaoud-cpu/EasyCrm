@@ -69,4 +69,12 @@ assert p['abandon_champs'] == [{'champ': 'Salaire', 'abandons': 1}], p['abandon_
 src = {r['nom']: r for r in p['par_source']}
 assert src['Facebook']['visites'] == 1 and src['Facebook']['demandes'] == 1 and src['Facebook']['statuts'] == {'Intéressé': 1}, src
 assert p['jours'] == [{'jour': '2026-12-10', 'vues': 2, 'visiteurs': 2, 'demandes': 2}], p['jours']
+# périodes : seulement les jours demandés ; contacts et demandes filtrés par date
+two = [L('1.1.1.1', '/catalogue/motos/'), L('2.2.2.2', '/catalogue/motos/').replace('10/Dec', '09/Dec')]
+assert cs.compute(two)['total']['vues'] == 2
+r = cs.compute(two, contacts=[('CSM-MO', 'Intéressé', '2026-12-09'), ('CSM-MO', 'Intéressé', '2026-12-10')], regs=regs, start='2026-12-10', end='2026-12-10')
+assert (r['total']['vues'], r['total']['contacts'], r['prospects']['demandes'], r['du'], r['since']) == (1, 1, 2, '2026-12-10', '2026-12-10'), r['total']
+import datetime
+assert cs.periods(datetime.date(2026, 12, 11)) == {'aujourdhui': ('2026-12-11', '2026-12-11'), 'hier': ('2026-12-10', '2026-12-10'),
+                                                  'semaine': ('2026-12-06', '2026-12-11'), 'mois': ('2026-12-01', '2026-12-11')}   # 06/12 = dimanche
 print('catalogue-stats ok')

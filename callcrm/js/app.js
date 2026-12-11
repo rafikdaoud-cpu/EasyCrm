@@ -6468,16 +6468,34 @@ async function catalogueStatsPage(){
    for(let i=0;i<36;i++){await new Promise(r=>setTimeout(r,5000));if(tab!=='catalogues')return;const x=await api('/catalogue-stats').catch(()=>null);if(x&&x.generated_at!==before){catalogueStatsPage();return;}}
    throw Error('Le calcul n’a pas répondu, réessayez dans quelques minutes.');}
   catch(error){btn.disabled=false;btn.textContent='Actualiser';box.prepend(h('p',{class:'err'},error.message));}}},'Actualiser');
- show(h('div',{class:'crm-card-head'},h('h2',{},'Visites des catalogues'),h('div',{class:'bar'},btn)),box);
+ // Période : tout, aujourd'hui, hier, cette semaine, ce mois (précalculés) ou du … au … (calculé à la demande).
+ const today=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+ const from=h('input',{type:'date',max:today,'aria-label':'Du'}),to=h('input',{type:'date',max:today,value:today,'aria-label':'Au'});
+ const chips=[['tout','Tout'],['aujourdhui','Aujourd’hui'],['hier','Hier'],['semaine','Cette semaine'],['mois','Ce mois']].map(([k,l])=>h('button',{type:'button',class:'secondary','data-periode':k,onclick:()=>pick(k)},l));
+ const mark=k=>chips.forEach(c=>c.classList.toggle('primary',c.dataset.periode===k));
+ const apply=h('button',{type:'button',onclick:async()=>{
+  if(!from.value||!to.value||from.value>to.value){box.prepend(h('p',{class:'err'},'Choisissez une date de début et une date de fin.'));return;}
+  apply.disabled=true;apply.textContent='Calcul… (1 à 2 min)';mark('');
+  try{const before=(await api('/catalogue-stats/periode')).generated_at;
+   await api('/catalogue-stats/refresh',{method:'POST',body:{from:from.value,to:to.value}});
+   for(let i=0;i<36;i++){await new Promise(r=>setTimeout(r,5000));if(tab!=='catalogues')return;
+    const x=await api('/catalogue-stats/periode').catch(()=>null);if(x&&x.du===from.value&&x.au===to.value&&x.generated_at!==before){draw(x);return;}}
+   throw Error('Le calcul n’a pas répondu, réessayez dans quelques minutes.');}
+  catch(error){box.prepend(h('p',{class:'err'},error.message));}
+  finally{apply.disabled=false;apply.textContent='Appliquer';}}},'Appliquer');
+ const pick=k=>{mark(k);draw(k==='tout'?d:(d.periodes||{})[k]||d);};
+ show(h('div',{class:'crm-card-head'},h('h2',{},'Visites des catalogues'),h('div',{class:'bar'},btn)),
+  h('div',{class:'bar crm-period'},...chips,h('span',{},'Du'),from,h('span',{},'au'),to,apply),box);
  try{d=await api('/catalogue-stats');}catch(error){box.replaceChildren(h('p',{class:'err'},error.message));return;}
  if(tab!=='catalogues')return;
  const n=v=>[Number(v||0).toLocaleString('fr-FR'),Number(v||0),true];
  const day=j=>[new Date(j+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'}),j];
  const cat=c=>[CATALOGUES[c]||c,CATALOGUES[c]||c];
+ const draw=d=>{
  const st=d.statuts||[];
  const share=(rows,key)=>{const t=rows.reduce((a,r)=>a+r.vues,0)||1;return rows.map(r=>[[r[key]],n(r.vues),[Math.round(100*r.vues/t)+' %',r.vues,true]]);};
  box.replaceChildren(
-  h('p',{class:'muted'},'Depuis le '+(d.since?new Date(d.since+'T12:00:00').toLocaleDateString('fr-FR'):'—')+' · mis à jour le '+fmt(Date.parse(d.generated_at)/1000)+' (chaque heure). Robots, appels du serveur et personnel (bureau, comptes connectés au cloud ou à la gestion le même jour) exclus.'),
+  h('p',{class:'muted'},(d.du?'Du '+new Date(d.du+'T12:00:00').toLocaleDateString('fr-FR')+' au '+new Date(d.au+'T12:00:00').toLocaleDateString('fr-FR'):'Depuis le '+(d.since?new Date(d.since+'T12:00:00').toLocaleDateString('fr-FR'):'—'))+' · mis à jour le '+fmt(Date.parse(d.generated_at)/1000)+' (chaque heure). Robots, appels du serveur et personnel (bureau, comptes connectés au cloud ou à la gestion le même jour) exclus.'),
   priorityCards([['Pages vues',d.total.vues],['Visiteurs uniques',d.total.visiteurs],['Clics WhatsApp',d.total.whatsapp],['Contacts WhatsApp reçus',d.total.contacts||0],['Vues du personnel exclues',d.total.exclus_personnel]]),
   h('section',{class:'card'},h('h3',{},'Par catalogue'),statTable(['Catalogue','Pages vues','Visiteurs','Clics WhatsApp'],
    d.catalogues.map(c=>[cat(c.catalogue),n(c.vues),n(c.visiteurs),n(c.whatsapp)]),'Un visiteur = un téléphone ou un ordinateur, compté une fois par catalogue.')),
@@ -6505,6 +6523,8 @@ async function catalogueStatsPage(){
    '« Lien direct » : lien ouvert depuis WhatsApp, un SMS ou un favori (l’application ne transmet pas sa provenance).')),
   h('section',{class:'card'},h('h3',{},'Appareils et langue'),statTable(['Appareil','Pages vues','Part'],share(d.appareils,'appareil')),statTable(['Langue','Pages vues','Part'],share(d.langues,'langue'))),
   h('section',{class:'card'},h('h3',{},'Heures de visite'),statTable(['Heure','Pages vues'],d.heures.filter(r=>r.vues).map(r=>[[String(r.heure).padStart(2,'0')+' h',r.heure],n(r.vues)]))));
+ };
+ pick('tout');
 }
 
 /** Rapport d'activité : période au choix (du … au …), analyse et graphiques ; impression / PDF ; réglages de l'envoi automatique (heure, destinataires : droit report_settings). */

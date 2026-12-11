@@ -21,12 +21,17 @@ test('callcrm: page Catalogues (super administrateur) affiche totaux, catalogues
  await vm.runInContext('catalogueStatsPage()',ctx);
  const text=doc.querySelector('main').textContent;
  for(const s of ['Pages vues','121','Motos et quads','CUXI 1','Facebook','53 %','20 h','samsung','quad','fb-dec','Frigo · VD5111BS','Qualifié','50 %','Formulaire de demande','Ghardaïa','Salaire']) assert.ok(text.includes(s),s);
- const [sel,name,link]=doc.querySelectorAll('main .bar select, main .bar input');name.value='FB Frigos!';name.dispatchEvent(new dom.window.Event('input'));
+ const [sel,name,link]=[...doc.querySelectorAll('main .bar')].find(b=>b.textContent.includes('Créer un lien')).querySelectorAll('select, input');name.value='FB Frigos!';name.dispatchEvent(new dom.window.Event('input'));
  assert.equal(link.value,'https://cloud.csmtaksit.dz/catalogue/electromenager/?utm_campaign=fbfrigos');
  const rows=[...doc.querySelectorAll('table')][0].querySelectorAll('tbody tr');assert.equal(rows.length,2);
  assert.equal(rows[0].children[1].dataset.sort,'67','tri numérique');
  assert.equal([...doc.querySelectorAll('table')].at(-1).querySelectorAll('tbody tr').length,1,'heures sans visite masquées');
  assert.ok([...doc.querySelectorAll('button')].some(b=>b.textContent==='Actualiser'),'bouton Actualiser');
+ // filtre de période : « Hier » affiche les chiffres précalculés de la veille
+ data.periodes={hier:{...data,total:{...data.total,vues:4242},du:'2026-12-10',au:'2026-12-10'}};await vm.runInContext('catalogueStatsPage()',ctx);
+ [...doc.querySelectorAll('button')].find(b=>b.textContent==='Hier').click();
+ assert.ok(doc.querySelector('main').textContent.includes('Du 10/12/2026 au 10/12/2026'),'période affichée');
+ assert.ok([...doc.querySelectorAll('button')].some(b=>b.textContent==='Appliquer'),'bouton Appliquer');
  ctx.setTimeout=(f)=>f();const calls=[];let gen='2026-12-11T02:00:00';ctx.api=async(u,o)=>{calls.push(u+(o?' '+o.method:''));return u.endsWith('/refresh')?{ok:true}:{...data,generated_at:gen};};
  vm.runInContext('Promise',ctx);await vm.runInContext('catalogueStatsPage()',ctx);gen='2026-12-11T02:01:00';
  [...doc.querySelectorAll('button')].find(b=>b.textContent==='Actualiser').click();await new Promise(r=>setTimeout(r,50));

@@ -22,6 +22,8 @@ CATS = ('electromenager', 'electronique', 'meubles', 'motos', 'packs')
 LINE = re.compile(r'^(\S+) \S+ \S+ \[(\d+/\w+/\d+):(\d+):[^\]]*\] "GET (\S+) HTTP[^"]*" (\d{3}) \S+ "([^"]*)" "([^"]*)"')
 PAGE = re.compile(r'^/catalogue/([a-z]+)/(fr/)?(?:index\.html)?(?:\?(.*))?$')
 # pages qui exigent une connexion (les pages publiques comme Réclamations ou le thème n'en font pas partie)
+DAYS = {}
+STAFF_HINT = re.compile(r'"GET /(?:index\.php/|remote\.php/|ocs/v|apps/|gestion/|crm/|finance/|banque/)')
 STAFF = re.compile(r'^/(?:index\.php/)?apps/(?:callcrm|files|spreed|dashboard|calendar|contacts|mail|deck)/|^/remote\.php/|^/ocs/v[12]\.php/apps/(?:notifications|user_status)/|^/(?:gestion|crm|finance|banque)/')
 CODE = re.compile(r'CSM-(EM|EL|ME|MO|PK)(?:-([A-Z0-9]{1,16}))?(?:/([a-z0-9-]{1,20}))?')
 SHORT = {'EM': 'electromenager', 'EL': 'electronique', 'ME': 'meubles', 'MO': 'motos', 'PK': 'packs'}
@@ -102,7 +104,7 @@ def registrations():
 
 def leads():
     """Conversations WhatsApp dont un message reçu porte un code catalogue : [(code, statut du client)], premier code par conversation."""
-    sql = ("SELECT m.conv_id, REPLACE(REPLACE(m.body, '\\n', ' '), '\\t', ' '), COALESCE(p.status, '') FROM oc_callcrm_wa_msg m "
+    sql = ("SELECT m.conv_id, REPLACE(REPLACE(m.body, '\\n', ' '), '\\t', ' '), COALESCE(p.status, ''), DATE(FROM_UNIXTIME(m.created_at)) FROM oc_callcrm_wa_msg m "
            "JOIN oc_callcrm_wa_conv c ON c.id = m.conv_id LEFT JOIN oc_callcrm_prospects p ON p.id = c.prospect_id "
            "WHERE m.direction = 'in' AND m.body LIKE '%CSM-%' ORDER BY m.created_at")
     try:
@@ -112,11 +114,11 @@ def leads():
         return []
     out, done = [], set()
     for line in rows.splitlines():
-        conv, body, status = (line.split('\t') + ['', ''])[:3]
+        conv, body, status, day = (line.split('\t') + ['', '', ''])[:4]
         m = CODE.search(body)
         if m and conv not in done:
             done.add(conv)
-            out.append((m.group(0), labels.get(status, status) if status else 'Pas encore fiche client'))
+            out.append((m.group(0), labels.get(status, status) if status else 'Pas encore fiche client', day))
     return out
 
 
@@ -130,10 +132,13 @@ def read(paths):
             continue
 
 
-def compute(cloud_lines, staff_lines=(), contacts=(), regs=()):
+def parse(cloud_lines, staff_lines=()):
+    """Lecture des journaux (la partie lente) : visites catalogues / formulaire, et adresses du personnel par jour."""
     staff = collections.defaultdict(set)          # jour -> adresses du personnel
     hits = []
     for line in itertools.chain(staff_lines, cloud_lines):
+        if '/catalogue/' not in line and '/prospects/' not in line and not STAFF_HINT.search(line):
+            continue
         m = LINE.match(line)
         if not m:
             continue
@@ -142,6 +147,18 @@ def compute(cloud_lines, staff_lines=(), contacts=(), regs=()):
             staff[d].add(ip)
         elif path.startswith(('/catalogue/', '/prospects/')):
             hits.append((ip, d, int(hour), path, st, ref, ua))
+    return hits, staff
+
+
+def compute(cloud_lines, staff_lines=(), contacts=(), regs=(), start=None, end=None):
+    return aggregate(*parse(cloud_lines, staff_lines), contacts, regs, start, end)
+
+
+def aggregate(hits, staff, contacts=(), regs=(), start=None, end=None):
+    """Comptes sur la période du start au end (jours ISO inclus ; None = tout)."""
+    inside = lambda day: (not start or day >= start) and (not end or day <= end)
+    contacts = [c for c in contacts if len(c) < 3 or not c[2] or inside(c[2])]
+    regs = [r for r in regs if inside(r[0])]
     views = collections.Counter(); visitors = collections.defaultdict(set); daily = {}
     sources = collections.Counter(); devices = collections.Counter(); lang = collections.Counter(); hours = collections.Counter()
     products = {}; wa = collections.Counter(); excluded = 0; seen = set()
@@ -154,10 +171,12 @@ def compute(cloud_lines, staff_lines=(), contacts=(), regs=()):
     for ip, d, hour, path, st, ref, ua in hits:
         if st not in ('200', '304') or ip.startswith(INTERNAL) or BOT.search(ua):
             continue
-        if ip in OFFICE or ip in staff[d]:
+        if ip in OFFICE or ip in staff.get(d, ()):
             excluded += bool(PAGE.match(path)) and st == '200'
             continue
-        day = datetime.datetime.strptime(d, '%d/%b/%Y').date().isoformat()
+        day = DAYS.get(d) or DAYS.setdefault(d, datetime.datetime.strptime(d, '%d/%b/%Y').date().isoformat())
+        if not inside(day):
+            continue
         who = (ip, ua)
         if path.startswith('/catalogue/v.gif?'):
             q = urllib.parse.parse_qs(path.split('?', 1)[1])
@@ -246,7 +265,7 @@ def compute(cloud_lines, staff_lines=(), contacts=(), regs=()):
     for (cat, _, _), d in depth.items():
         deep[cat][d] += 1
     leads_by = {}; statuses = collections.Counter()
-    for code, status in contacts:
+    for code, status, *_ in contacts:
         m = CODE.fullmatch(code) or CODE.search(code)
         cat, r, u = SHORT[m.group(1)], m.group(2) or '', m.group(3) or ''
         row = leads_by.setdefault((cat, r), {'catalogue': cat, 'produit': (index.get((cat, r)) or {}).get('produit', r or '(catalogue)'), 'contacts': 0, 'statuts': collections.Counter()})
@@ -254,7 +273,7 @@ def compute(cloud_lines, staff_lines=(), contacts=(), regs=()):
         if u:
             cp(u)['contacts'] += 1; camps[u]['statuts'][status] += 1
     first = min(pf['jours'], default=None)
-    recent = [r for r in regs if not first or r[0] >= first]   # inscriptions sur la même période que les visites
+    recent = regs if start else [r for r in regs if not first or r[0] >= first]   # inscriptions sur la même période que les visites
     pj = pf['jours']
     for r in recent:
         pj.setdefault(r[0], {'jour': r[0], 'vues': 0, 'visiteurs': set()}).setdefault('demandes', 0)
@@ -281,7 +300,7 @@ def compute(cloud_lines, staff_lines=(), contacts=(), regs=()):
         r['visiteurs'] = len(r['visiteurs'])
     return {
         'generated_at': datetime.datetime.now().isoformat(timespec='seconds'),
-        'since': days[-1]['jour'] if days else None,
+        'since': start or (days[-1]['jour'] if days else None), 'du': start, 'au': end,
         'total': {'vues': sum(views.values()), 'visiteurs': len(set().union(*visitors.values())) if visitors else 0,
                   'whatsapp': sum(wa.values()), 'exclus_personnel': excluded, 'contacts': len(contacts)},
         'catalogues': [{'catalogue': c, 'vues': views[c], 'visiteurs': len(visitors[c]), 'whatsapp': wa[c]} for c in CATS],
@@ -301,33 +320,64 @@ def compute(cloud_lines, staff_lines=(), contacts=(), regs=()):
     }
 
 
-def main():
-    cloud = sorted(glob.glob(ARCHIVES + 'cloud.csmtaksit.dz-ssl_log-*.gz'), key=os.path.getmtime) + [LOGS + 'cloud.csmtaksit.dz-ssl_log']
-    staff = glob.glob(LOGS + 'gestion.csmtaksit.dz-ssl_log') + glob.glob(ARCHIVES + 'gestion.csmtaksit.dz-ssl_log-*.gz')
-    data = compute(read(cloud), read(staff), leads(), registrations())
-    tmp = OUT + '.tmp'
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+REQUESTS = {'callcrm': ('/home/csmtak11/.config/callcrm/catalogue-stats.refresh', '/home/csmtak11/.config/callcrm/catalogue-stats-periode.json', 'csmtak11'),
+            'gestion': (os.path.dirname(GESTION[0]) + '/catalogue-stats.refresh', os.path.dirname(GESTION[0]) + '/catalogue-stats-periode.json', GESTION[1])}
+ISO = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+
+
+def save(path, data, owner):
+    """Écriture atomique ; owner = nom d'utilisateur (0640) ou uid du conteneur gestion."""
+    if not os.path.isdir(os.path.dirname(os.path.dirname(path))):
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False)
     os.chmod(tmp, 0o640)
     try:
-        import pwd
-        u = pwd.getpwnam('csmtak11'); os.chown(tmp, u.pw_uid, u.pw_gid)
+        if isinstance(owner, int):
+            for p in (os.path.dirname(path), tmp):
+                os.chown(p, owner, owner)
+        else:
+            import pwd
+            u = pwd.getpwnam(owner); os.chown(tmp, u.pw_uid, u.pw_gid)
     except (KeyError, PermissionError):
         pass
-    os.replace(tmp, OUT)
-    path, uid = GESTION
-    if os.path.isdir(os.path.dirname(os.path.dirname(path))):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path + '.tmp', 'w', encoding='utf-8') as f:
-            json.dump(data, f, ensure_ascii=False)
-        for p in (os.path.dirname(path), path + '.tmp'):
+    os.replace(tmp, path)
+
+
+def periods(today):
+    """Périodes précalculées ; la semaine commence le dimanche (semaine de travail dim–jeu)."""
+    t = today.isoformat(); y = (today - datetime.timedelta(days=1)).isoformat()
+    w = (today - datetime.timedelta(days=(today.weekday() + 1) % 7)).isoformat()
+    m = today.replace(day=1).isoformat()
+    return {'aujourdhui': (t, t), 'hier': (y, y), 'semaine': (w, t), 'mois': (m, t)}
+
+
+def main(argv=()):
+    wanted = {}
+    if '--demandes' in argv:                     # cron chaque minute : seulement si « Actualiser » ou une période a été demandé
+        for side, (req, _, _) in REQUESTS.items():
             try:
-                os.chown(p, uid, uid)
-            except PermissionError:
-                pass
-        os.replace(path + '.tmp', path)
+                text = open(req).read().split(); os.remove(req)
+            except OSError:
+                continue
+            wanted[side] = tuple(text[:2]) if len(text) >= 2 and ISO.match(text[0]) and ISO.match(text[1]) and text[0] <= text[1] else None
+        if not wanted:
+            return 0
+    cloud = sorted(glob.glob(ARCHIVES + 'cloud.csmtaksit.dz-ssl_log-*.gz'), key=os.path.getmtime) + [LOGS + 'cloud.csmtaksit.dz-ssl_log']
+    staff = glob.glob(LOGS + 'gestion.csmtaksit.dz-ssl_log') + glob.glob(ARCHIVES + 'gestion.csmtaksit.dz-ssl_log-*.gz')
+    hits, who = parse(read(cloud), read(staff))
+    contacts, regs = leads(), registrations()
+    data = aggregate(hits, who, contacts, regs)
+    data['periodes'] = {k: aggregate(hits, who, contacts, regs, a, b) for k, (a, b) in periods(datetime.date.today()).items()}
+    save(OUT, data, 'csmtak11')
+    save(GESTION[0], data, GESTION[1])
+    for side, rng in wanted.items():
+        if rng:
+            _, out, owner = REQUESTS[side]
+            save(out, aggregate(hits, who, contacts, regs, *rng), owner)
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

@@ -2,6 +2,7 @@
 return ['routes' => [
 	['name'=>'catalogue_stats#show','url'=>'/api/catalogue-stats','verb'=>'GET'],
 	['name'=>'catalogue_stats#refresh','url'=>'/api/catalogue-stats/refresh','verb'=>'POST'],
+	['name'=>'catalogue_stats#period','url'=>'/api/catalogue-stats/periode','verb'=>'GET'],
 	['name'=>'yeastar_recording#list','url'=>'/api/prospects/{id}/yeastar-recordings','verb'=>'GET'],
 	['name'=>'yeastar_recording#reconcile','url'=>'/api/prospects/{id}/yeastar-recordings/reconcile','verb'=>'POST'],
 	['name'=>'yeastar_recording#callHistory','url'=>'/api/yeastar/call-history','verb'=>'GET'],
