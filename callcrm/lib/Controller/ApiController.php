@@ -286,7 +286,7 @@ class ApiController extends Controller {
 			$eff = $lim === 0 ? 5000 : $lim; if ($lim === 0) { $off = 0; }
 			$rows = $this->s->withActivity($this->s->search($this->scope(), $f, $eff, $off));
 			foreach ($rows as &$r) {
-				$u = $r['handled_by']; $r['handled_name'] = $u === null ? null : ($names[$u] ??= ($this->um->getDisplayName($u) ?: $u));
+				$u = $r['handled_by']; $r['handled_name'] = $u === null ? null : ($u === 'chatbot' ? 'Robot WhatsApp' : ($names[$u] ??= ($this->um->getDisplayName($u) ?: $u)));
 				$owner = (string)($r['assigned_to'] ?? '');
 				$r['assigned_to_name'] = $owner === '' ? null : ($names[$owner] ??= ($this->um->getDisplayName($owner) ?: $owner));
 				$a = (string)($r['assigned_by'] ?? '');
@@ -322,7 +322,7 @@ class ApiController extends Controller {
 		$tz = new \DateTimeZone(Prefs::all()['tz']);
 		$date = static fn($value)=>$value?(new \DateTimeImmutable('@'.(int)$value))->setTimezone($tz)->format('d/m/Y H:i'):'';
 		$user = function (?string $uid) use (&$names): string {
-			return $uid ? ($names[$uid] ??= ($this->um->getDisplayName($uid) ?: $uid)) : '';
+			return $uid ? ($uid === 'chatbot' ? 'Robot WhatsApp' : ($names[$uid] ??= ($this->um->getDisplayName($uid) ?: $uid))) : '';
 		};
 		foreach (array_chunk($rows,500) as $chunk) {
 			foreach ($this->s->withActivity($chunk) as $row) {
@@ -353,7 +353,7 @@ class ApiController extends Controller {
 		if (!in_array($filters['sort'] ?? '', ['titulaire','traitepar'], true)) return [];
 		$names = [];
 		foreach ($this->s->prospectSortUserIds($this->scope(), $filters) as $uid) {
-			$names[$uid] = $this->um->getDisplayName($uid) ?: $uid;
+			$names[$uid] = $uid === 'chatbot' ? 'Robot WhatsApp' : ($this->um->getDisplayName($uid) ?: $uid);
 		}
 		asort($names, SORT_NATURAL | SORT_FLAG_CASE);
 		$filters['owner_order'] = array_keys(($filters['dir'] ?? '') === 'desc' ? array_reverse($names, true) : $names);
@@ -454,6 +454,20 @@ class ApiController extends Controller {
 		$ex = !empty($p['extra']) ? json_decode((string)$p['extra'], true) : null; $p['extra'] = is_array($ex) ? $ex : (object)[];
 		if ($this->a->can('mask')) { $p['phone'] = $this->maskPhone($p['phone']); $p['email'] = ''; $p['remarque'] = ''; }
 		return new JSONResponse(['prospect' => $p, 'edit_revision' => $revision, 'calls' => $this->s->calls($id), 'recordings' => $recs, 'sims' => $this->s->simsFor($id)]);
+	}
+
+	/** Le conseiller confirme le refus de pré-qualification posé par le robot WhatsApp : la fiche passe en « Non éligible », à son nom. */
+	#[NoAdminRequired]
+	public function robotValidate(int $id): JSONResponse {
+		if (!$this->a->can('call')) { return $this->deny(); }
+		$p = $this->visible($id, true);
+		if (!$p) { return $this->err('Introuvable', Http::STATUS_NOT_FOUND); }
+		if (!$this->canEditClient($p)) return $this->deny();
+		if (($p['status'] ?? '') !== Statuses::ROBOT) { return $this->err('Cette fiche n’est pas classée par le robot.', Http::STATUS_CONFLICT); }
+		$uid = $this->a->uid();
+		$this->s->update($id, ['status' => 'non_eligible'], $uid, ['status' => Statuses::ROBOT] + $p);
+		$this->s->addClientNote($id, $uid, 'Classement du robot WhatsApp (non éligible) validé par ' . ($this->um->getDisplayName($uid) ?: $uid) . '.');
+		return new JSONResponse(['ok' => true, 'status' => 'non_eligible']);
 	}
 
 	#[NoAdminRequired]

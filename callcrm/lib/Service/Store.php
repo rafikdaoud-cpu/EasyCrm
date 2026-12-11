@@ -115,16 +115,27 @@ class Store {
 		$q->select('prospect_id', 'user_id', 'reason', 'created_at', 'id')->from('callcrm_calls')
 			->where($q->expr()->in('prospect_id', $q->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)))->orderBy('created_at', 'ASC')->addOrderBy('id', 'ASC');
 		$latest = array_column($q->executeQuery()->fetchAll(), null, 'prospect_id'); // le dernier appel l'emporte
+		$q = $this->db->getQueryBuilder();
+		$q->select('prospect_id', 'user_id', 'created_at')->from('callcrm_client_events')
+			->where($q->expr()->in('prospect_id', $q->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)))
+			->andWhere($q->expr()->eq('kind', $q->createNamedParameter('edit')))->andWhere($q->expr()->like('body', $q->createNamedParameter('%"status":%')))
+			->orderBy('created_at', 'ASC')->addOrderBy('id', 'ASC');
+		$classed = array_column($q->executeQuery()->fetchAll(), null, 'prospect_id'); // dernier changement de statut (robot, validation…)
 		foreach ($rows as &$r) {
 			$id = (int)$r['id'];
 			$r['modified_at'] = max((int)$r['created_at'], (int)($r['last_call_at'] ?? 0), (int)($events[$id] ?? 0));
-			$r['handled_by'] = $latest[$id]['user_id'] ?? null;
+			$byStatus = isset($classed[$id]) && (int)$classed[$id]['created_at'] > (int)($latest[$id]['created_at'] ?? 0);
+			$r['handled_by'] = $byStatus ? $classed[$id]['user_id'] : ($latest[$id]['user_id'] ?? null);
 			$r['response_reason'] = $latest[$id]['reason'] ?? null;
 		}
 		return $rows;
 	}
 	private const RESPONSE_REASON_SQL = "(SELECT NULLIF(c.reason, '') FROM *PREFIX*callcrm_calls c WHERE c.prospect_id = p.id ORDER BY c.created_at DESC, c.id DESC LIMIT 1)";
-	private const HANDLED_BY_SQL = "(SELECT c.user_id FROM *PREFIX*callcrm_calls c WHERE c.prospect_id = p.id ORDER BY c.created_at DESC, c.id DESC LIMIT 1)";
+	// « Traité par » : l'auteur du dernier classement, appel ou changement de statut (robot WhatsApp compris).
+	private const STATUS_EVENT_SQL = "FROM *PREFIX*callcrm_client_events e WHERE e.prospect_id = p.id AND e.kind = 'edit' AND e.body LIKE '%\"status\":%'";
+	private const HANDLED_BY_SQL = "(CASE WHEN COALESCE((SELECT MAX(e.created_at) " . self::STATUS_EVENT_SQL . "), 0) > COALESCE((SELECT MAX(c.created_at) FROM *PREFIX*callcrm_calls c WHERE c.prospect_id = p.id), 0)"
+		. " THEN (SELECT e.user_id " . self::STATUS_EVENT_SQL . " ORDER BY e.created_at DESC, e.id DESC LIMIT 1)"
+		. " ELSE (SELECT c.user_id FROM *PREFIX*callcrm_calls c WHERE c.prospect_id = p.id ORDER BY c.created_at DESC, c.id DESC LIMIT 1) END)";
 	private const ASSIGNED_AT_SQL = "(SELECT MAX(e.created_at) FROM *PREFIX*callcrm_client_events e WHERE e.prospect_id = p.id AND e.kind = 'assign')";
 	public function prospectSortUserIds(?string $uid, array $filters): array {
 		$qb = $this->db->getQueryBuilder();

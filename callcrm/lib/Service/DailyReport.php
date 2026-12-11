@@ -150,10 +150,16 @@ class DailyReport {
 		unset($a);
 		unset($agents['auto'], $agents['']);
 		arsort($results);
+		// Robot WhatsApp : refus de pré-qualification qu'il a classés, et ceux qu'un conseiller a validés (journal des changements de statut).
+		$ev = fn(string $like) => $this->db->executeQuery('SELECT e.user_id, COUNT(*) AS n FROM `*PREFIX*callcrm_client_events` e JOIN `*PREFIX*callcrm_prospects` p ON p.id = e.prospect_id'
+			. " WHERE e.kind = 'edit' AND e.body LIKE ? AND e.created_at >= ? AND e.created_at < ?" . $in('p.assigned_to') . ' GROUP BY e.user_id', array_merge([$like, $from, $to], $ids))->fetchAll();
+		$robot = ['classified' => 0, 'validated' => [], 'pending' => (int)$this->db->executeQuery('SELECT COUNT(*) FROM `*PREFIX*callcrm_prospects` WHERE status = ?' . $in('assigned_to'), array_merge([Statuses::ROBOT], $ids))->fetchOne()];
+		foreach ($ev('%"to":"' . Statuses::ROBOT . '"%') as $r) if ($r['user_id'] === 'chatbot') $robot['classified'] += (int)$r['n'];
+		foreach ($ev('%"from":"' . Statuses::ROBOT . '"%') as $r) $robot['validated'][(string)$r['user_id']] = (int)$r['n'];
 		return ['calls' => $calls, 'contacts' => $contacts, 'interested' => $interested, 'qualified' => $qual, 'created' => array_sum(array_column($created, 'n')),
 			'results' => $results, 'hours' => $hours, 'sources' => $sources, 'wa' => $wa, 'missed' => $missed, 'sms' => $sms, 'inbound' => $inbound,
 			'satisfaction' => ['avg' => $sat['avg'], 'answered' => $sat['answered'], 'sent' => $sat['sent']], 'quality' => ['count' => $q['count'], 'avg' => $q['count'] ? $q['avg'] : null] + self::qualityDetail($qRows, $q),
-			'agents' => $agents];
+			'agents' => $agents, 'robot' => $robot];
 	}
 
 	/**
@@ -303,6 +309,13 @@ class DailyReport {
 		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">Analyse</h2><ul style="margin:0;padding-left:20px;line-height:1.6">' . implode('', array_map(fn($s) => '<li>' . $e($s) . '</li>', $r['analysis'])) . '</ul>';
 		$results = []; foreach ($c['results'] as $k => $n) $results[$statusLabels[$k] ?? $k] = $n;
 		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">Résultats des appels</h2>' . $bars($results, '#2563eb');
+		$rb = $c['robot'] ?? null;
+		if ($rb && ($rb['classified'] || $rb['validated'] || $rb['pending'])) {
+			$h .= '<h2 style="font-size:17px;margin:20px 0 6px">Classements du robot WhatsApp</h2><p style="margin:0 0 6px">Refus de pré-qualification classés « ' . $e($statusLabels[Statuses::ROBOT] ?? 'Non éligible (robot)') . ' » par le robot : <b>' . $rb['classified']
+				. '</b> · encore à valider par un conseiller : <b>' . $rb['pending'] . '</b></p>';
+			$val = []; foreach ($rb['validated'] as $u => $n) $val['Validé ou reclassé par ' . $name($u)] = $n;
+			if ($val) $h .= $bars($val, '#b48ac6');
+		}
 		$hours = []; foreach ($c['hours'] as $hr => $n) if ($n) $hours[sprintf('%02d h', $hr)] = $n;
 		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">Appels par heure</h2>' . $bars($hours, '#7c3aed');
 		$in = $c['inbound'] ?? ['received' => 0, 'hours' => []];

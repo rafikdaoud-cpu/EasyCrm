@@ -4,6 +4,7 @@ namespace OCP { interface IConfig {} interface IDBConnection {} interface IUserM
 namespace OCA\CallCrm\Service { class Store {} class WaSurvey {} class Quality {} }
 namespace {
 require __DIR__.'/../callcrm/lib/Service/DailyReport.php';
+require __DIR__.'/../callcrm/lib/Service/Statuses.php';
 use OCA\CallCrm\Service\DailyReport;
 $fail=0;$n=0;function ok($c,$m){global $fail,$n;$n++;if(!$c){$fail++;echo "FAIL $m\n";}}
 $fig=fn(array $o=[])=>array_replace(['calls'=>100,'contacts'=>30,'interested'=>9,'qualified'=>2,'created'=>12,'results'=>['interesse'=>9,'injoignable'=>70],'hours'=>array_fill(0,24,0),
@@ -24,6 +25,9 @@ ok(DailyReport::duration(59)==='1 min' && DailyReport::duration(3700)==='1 h 01'
 $html=DailyReport::html(['from'=>1764716400,'to'=>1764775800,'current'=>$fig(),'previous'=>$fig(['calls'=>80]),'waiting'=>3,'analysis'=>$a],$name,['interesse'=>'Intéressé','injoignable'=>'Ne répond pas']);
 ok(str_contains($html,'Rapport d’activité') && str_contains($html,'Résultats des appels') && str_contains($html,'Par commercial') && str_contains($html,'Formulaire du site') && str_contains($html,'Intéressé'),'sections du rapport');
 ok(str_contains($html,'SMS envoyés'),'chiffre clé SMS');
+$hr=DailyReport::html(['from'=>1764716400,'to'=>1764775800,'current'=>$fig(['robot'=>['classified'=>4,'validated'=>['ali'=>3],'pending'=>1]]),'previous'=>$fig(),'waiting'=>0,'analysis'=>$a],$name,['non_eligible_robot'=>'Non éligible (robot)']);
+ok(str_contains($hr,'Classements du robot WhatsApp') && str_contains($hr,'<b>4</b>') && str_contains($hr,'à valider par un conseiller : <b>1</b>') && str_contains($hr,'Validé ou reclassé par '.$name('ali')),'classements du robot et validations par conseiller');
+ok(!str_contains($html,'Classements du robot'),'section absente sans activité du robot');
 $rows=[['kind'=>'call','score'=>90,'eliminated'=>0,'ack'=>0,'evaluator_uid'=>'q1','agent_uid'=>'ali','updated_at'=>1,'scores'=>json_encode([['label'=>'Accueil','value'=>1,'max'=>2],['label'=>'Faux renseignement','value'=>0,'max'=>1,'eliminatory'=>true]])],
  ['kind'=>'wa','score'=>70,'eliminated'=>1,'ack'=>2,'evaluator_uid'=>'q1','agent_uid'=>'sara','updated_at'=>2,'scores'=>json_encode([['label'=>'Accueil','value'=>2,'max'=>2],['label'=>'Faux renseignement','value'=>1,'max'=>1,'eliminatory'=>true]])]];
 $qd=\OCA\CallCrm\Service\DailyReport::qualityDetail($rows,['criteria'=>[['label'=>'Accueil','eliminatory'=>false,'n'=>2,'got'=>3,'max'=>4,'pct'=>75],['label'=>'Faux renseignement','eliminatory'=>true,'n'=>2,'got'=>1,'max'=>2,'pct'=>50]],'agents'=>[['uid'=>'sara','count'=>1,'avg'=>0,'eliminated'=>1],['uid'=>'ali','count'=>1,'avg'=>90,'eliminated'=>0]]]);

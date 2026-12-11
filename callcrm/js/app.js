@@ -1651,10 +1651,14 @@ async function detail(id) {
     onclick:()=>clientSms(p)},'✉ SMS');
   const whatsapp = h('button',{type:'button',class:'crm-btn crm-btn-wa',hidden:!waCanContact(p),
     onclick:()=>openCrmWhatsApp(p)},'WhatsApp');
+  // Refus de pré-qualification posé par le robot : le conseiller le confirme (la fiche passe en « Non éligible » à son nom).
+  const robotOk = h('button',{type:'button',class:'crm-btn-ghost crm-robot-validate',hidden:ro||p.status!=='non_eligible_robot',
+    title:'Confirmer le refus du robot : la fiche passe en « Non éligible » à votre nom',
+    onclick:async e=>{e.target.disabled=true;try{await api('/prospects/'+id+'/robot-validate',{method:'POST'});detail(id);}catch(err){e.target.disabled=false;alert(err.message||'Validation impossible');}}},'✓ Valider le classement du robot');
   const hero = h('section', {class:'card crm-hero','data-pid':String(id)},
     h('div', {class:'crm-avatar', 'aria-hidden':'true'}, initials),
     h('div', {class:'crm-hero-main'}, h('div', {class:'crm-hero-title'}, titleName, badge(p.status)), h('div', {class:'crm-meta'}, ...meta,srcBadge(p))),
-    h('div', {class:'crm-hero-actions'}, dial, sms, whatsapp,
+    h('div', {class:'crm-hero-actions'}, robotOk, dial, sms, whatsapp,
       h('button', {type:'button', class:'sim-open crm-btn-ghost', onclick: () => openSim(p)}, 'Simulateur cuisine'),
       canUseBankLoan()?h('button',{type:'button',class:'crm-btn-ghost',onclick:()=>bankLoanPage(p)},'Simulateur bancaire'):''));
   function openClientEditor(){
