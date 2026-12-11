@@ -32,9 +32,13 @@ BOT = re.compile(r'bot|crawl|spider|slurp|curl|wget|python|ApacheBench|Headless|
 
 
 def source(qs, ref):
+    # Page précédente sur cloud.csmtaksit.dz : le visiteur passe d'un catalogue (ou du formulaire) à un autre, ce n'est pas une nouvelle arrivée.
+    host = urllib.parse.urlsplit(ref if '://' in ref else '').hostname or ''
+    if host == 'cloud.csmtaksit.dz' and not re.search(r'fbclid|facebook|instagram|tiktok', qs or '', re.I):
+        return 'Navigation entre catalogues'
     r = ((qs or '') + ' ' + ref).lower()
     for name, pat in (('Facebook', r'facebook|fbclid|fb\.com|m\.facebook'), ('Instagram', 'instagram'), ('TikTok', 'tiktok'),
-                      ('WhatsApp', r'whatsapp|wa\.me'), ('Google', 'google'), ('Site CSM Taksit', 'csmtaksit')):
+                      ('WhatsApp', r'whatsapp|wa\.me'), ('Google', 'google'), ('Site csmtaksit.dz', 'csmtaksit')):
         if re.search(pat, r):
             return name
     return 'Lien direct (WhatsApp, SMS, favori)' if ref in ('-', '') else 'Autre site'
