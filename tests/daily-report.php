@@ -28,6 +28,17 @@ ok(str_contains($html,'SMS envoyés'),'chiffre clé SMS');
 $hr=DailyReport::html(['from'=>1764716400,'to'=>1764775800,'current'=>$fig(['robot'=>['classified'=>4,'validated'=>['ali'=>3],'pending'=>1]]),'previous'=>$fig(),'waiting'=>0,'analysis'=>$a],$name,['non_eligible_robot'=>'Non éligible (robot)']);
 ok(str_contains($hr,'Classements du robot WhatsApp') && str_contains($hr,'<b>4</b>') && str_contains($hr,'à valider par un conseiller : <b>1</b>') && str_contains($hr,'Validé ou reclassé par '.$name('ali')),'classements du robot et validations par conseiller');
 ok(!str_contains($html,'Classements du robot'),'section absente sans activité du robot');
+$tmp=tempnam(sys_get_temp_dir(),'mk');
+file_put_contents($tmp,json_encode(['du'=>null,'au'=>null,'periodes'=>['aujourdhui'=>['du'=>'2025-12-03','au'=>'2025-12-03','generated_at'=>'x','total'=>['vues'=>323,'visiteurs'=>237,'whatsapp'=>17,'contacts'=>8],
+ 'catalogues'=>[['catalogue'=>'electronique','vues'=>4,'visiteurs'=>4,'whatsapp'=>0],['catalogue'=>'motos','vues'=>200,'visiteurs'=>150,'whatsapp'=>12]],'sources'=>[['source'=>'Facebook','vues'=>268]],
+ 'prospects'=>['visiteurs'=>112,'commences'=>53,'envoyes'=>22,'abandons'=>33,'demandes'=>38,'par_source'=>[['nom'=>'Facebook','visites'=>99,'demandes'=>9]]]]]]));
+$mk=DailyReport::marketing(1764716400,1764775800,$tmp); unlink($tmp);
+ok($mk && $mk['total']['visiteurs']===237 && $mk['form']['demandes']===38,'marketing : période du jour retrouvée');
+ok(DailyReport::marketing(1764716400-86400*3,1764775800,'/nonexistent')===null,'marketing : fichier absent');
+$hm=DailyReport::html(['from'=>1764716400,'to'=>1764775800,'current'=>$fig(['marketing'=>$mk,'sources'=>['gsheet'=>['created'=>12],'formulaire'=>['created'=>5,'interested'=>2]]]),'previous'=>$fig(),'waiting'=>0,'analysis'=>$a],$name,[]);
+ok(str_contains($hm,'Marketing') && str_contains($hm,'Google Sheets : <b>12</b>') && str_contains($hm,'Motos &amp; quads') && strpos($hm,'Motos &amp; quads')<strpos($hm,'TV &amp; informatique')
+ && str_contains($hm,'Formulaire de demande') && str_contains($hm,'>38<'),'section marketing');
+ok(str_contains($hm,'Nouveaux dossiers par source') && str_contains($hm,'WhatsApp') && str_contains($hm,'Appel entrant') && str_contains($hm,'Saisie manuelle') && preg_match('/Total<\/td><td[^>]*>17</',$hm),'toutes les sources, même à zéro, et total');
 $rows=[['kind'=>'call','score'=>90,'eliminated'=>0,'ack'=>0,'evaluator_uid'=>'q1','agent_uid'=>'ali','updated_at'=>1,'scores'=>json_encode([['label'=>'Accueil','value'=>1,'max'=>2],['label'=>'Faux renseignement','value'=>0,'max'=>1,'eliminatory'=>true]])],
  ['kind'=>'wa','score'=>70,'eliminated'=>1,'ack'=>2,'evaluator_uid'=>'q1','agent_uid'=>'sara','updated_at'=>2,'scores'=>json_encode([['label'=>'Accueil','value'=>2,'max'=>2],['label'=>'Faux renseignement','value'=>1,'max'=>1,'eliminatory'=>true]])]];
 $qd=\OCA\CallCrm\Service\DailyReport::qualityDetail($rows,['criteria'=>[['label'=>'Accueil','eliminatory'=>false,'n'=>2,'got'=>3,'max'=>4,'pct'=>75],['label'=>'Faux renseignement','eliminatory'=>true,'n'=>2,'got'=>1,'max'=>2,'pct'=>50]],'agents'=>[['uid'=>'sara','count'=>1,'avg'=>0,'eliminated'=>1],['uid'=>'ali','count'=>1,'avg'=>90,'eliminated'=>0]]]);

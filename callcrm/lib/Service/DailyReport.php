@@ -159,7 +159,50 @@ class DailyReport {
 		return ['calls' => $calls, 'contacts' => $contacts, 'interested' => $interested, 'qualified' => $qual, 'created' => array_sum(array_column($created, 'n')),
 			'results' => $results, 'hours' => $hours, 'sources' => $sources, 'wa' => $wa, 'missed' => $missed, 'sms' => $sms, 'inbound' => $inbound,
 			'satisfaction' => ['avg' => $sat['avg'], 'answered' => $sat['answered'], 'sent' => $sat['sent']], 'quality' => ['count' => $q['count'], 'avg' => $q['count'] ? $q['avg'] : null] + self::qualityDetail($qRows, $q),
-			'agents' => $agents, 'robot' => $robot];
+			'agents' => $agents, 'robot' => $robot, 'marketing' => self::marketing($from, $to)];
+	}
+
+	public static function marketingHtml(?array $m, int $gsheet, callable $e): string {
+		$cell = 'padding:6px;border-top:1px solid #e5e7eb';
+		$table = function (array $head, array $rows) use ($e, $cell) {
+			$t = '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:8px"><tr style="background:#f3f4f6">';
+			foreach ($head as $i => $x) $t .= '<th style="padding:6px;text-align:' . ($i ? 'center' : 'left') . '">' . $e($x) . '</th>';
+			foreach ($rows as $r) { $t .= '<tr>'; foreach (array_values($r) as $i => $x) $t .= '<td style="' . $cell . ';text-align:' . ($i ? 'center' : 'left') . '">' . $e($x) . '</td>'; $t .= '</tr>'; }
+			return $t . '</table>';
+		};
+		$h = '<h2 style="font-size:17px;margin:20px 0 6px">Marketing</h2>';
+		$h .= '<p style="margin:0 0 8px">Prospects importés automatiquement depuis Google Sheets : <b>' . $gsheet . '</b></p>';
+		if (!$m) return $h . '<p style="color:#6b7280;margin:0">Statistiques des catalogues et du formulaire indisponibles pour cette période.</p>';
+		$t = $m['total']; $f = $m['form'];
+		$h .= $table(['Catalogues en ligne', 'Visiteurs', 'Pages vues', 'Clics WhatsApp', 'Fiches créées depuis un catalogue'],
+			[['Tous les catalogues', (int)($t['visiteurs'] ?? 0), (int)($t['vues'] ?? 0), (int)($t['whatsapp'] ?? 0), (int)($t['contacts'] ?? 0)]]);
+		$names = ['motos' => 'Motos & quads', 'meubles' => 'Meubles', 'electromenager' => 'Électroménager', 'electronique' => 'TV & informatique', 'packs' => 'Packs électroménager'];
+		$cats = $m['catalogues']; usort($cats, fn($a, $b) => ($b['visiteurs'] ?? 0) <=> ($a['visiteurs'] ?? 0));
+		$h .= $table(['Catalogue', 'Visiteurs', 'Pages vues', 'Clics WhatsApp'], array_map(fn($r) => [$names[$r['catalogue'] ?? ''] ?? (string)($r['catalogue'] ?? ''), (int)($r['visiteurs'] ?? 0), (int)($r['vues'] ?? 0), (int)($r['whatsapp'] ?? 0)], $cats));
+		if ($m['sources']) $h .= $table(['Provenance des visites (catalogues)', 'Pages vues'], array_map(fn($r) => [(string)($r['source'] ?? ''), (int)($r['vues'] ?? 0)], $m['sources']));
+		$h .= $table(['Formulaire de demande', 'Visiteurs', 'Ont commencé', 'Envoyés', 'Abandons', 'Demandes reçues'],
+			[['Page cloud.csmtaksit.dz/prospects', $f['visiteurs'], $f['commences'], $f['envoyes'], $f['abandons'], $f['demandes']]]);
+		if ($f['par_source']) $h .= $table(['Demandes par provenance', 'Visites', 'Demandes'], array_map(fn($r) => [(string)($r['nom'] ?? ''), (int)($r['visites'] ?? 0), (int)($r['demandes'] ?? 0)], $f['par_source']));
+		return $h;
+	}
+
+	/** Chiffres marketing (catalogues, formulaire de demande) de la période, lus dans le fichier calculé par le cron des statistiques. */
+	public static function marketing(int $from, int $to, string $file = \OCA\CallCrm\Controller\CatalogueStatsController::FILE): ?array {
+		$data = is_readable($file) ? json_decode((string)file_get_contents($file), true) : null;
+		if (!is_array($data)) return null;
+		$zone = new \DateTimeZone('Africa/Algiers');
+		$du = (new \DateTimeImmutable('@' . $from))->setTimezone($zone)->format('Y-m-d');
+		$au = (new \DateTimeImmutable('@' . max($from, $to - 1)))->setTimezone($zone)->format('Y-m-d');
+		foreach (array_merge([$data], array_values($data['periodes'] ?? [])) as $p) {
+			if (is_array($p) && ($p['du'] ?? null) === $du && ($p['au'] ?? null) === $au) {
+				$f = $p['prospects'] ?? [];
+				return ['total' => $p['total'] ?? [], 'catalogues' => $p['catalogues'] ?? [], 'sources' => array_slice($p['sources'] ?? [], 0, 6),
+					'form' => ['visiteurs' => (int)($f['visiteurs'] ?? 0), 'commences' => (int)($f['commences'] ?? 0), 'envoyes' => (int)($f['envoyes'] ?? 0),
+						'abandons' => (int)($f['abandons'] ?? 0), 'demandes' => (int)($f['demandes'] ?? 0), 'par_source' => $f['par_source'] ?? []],
+					'generated_at' => (string)($p['generated_at'] ?? '')];
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -335,10 +378,15 @@ class DailyReport {
 		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">SMS envoyés</h2>' . $bars(array_filter(['Par les commerciaux' => $s['manual'] ?? 0, 'Envoi groupé' => $s['bulk'] ?? 0,
 			'Automatiques hors horaires' => $s['auto_closed'] ?? 0, 'Automatiques après appel manqué' => $s['auto_missed'] ?? 0]), '#0891b2');
 		$h .= self::qualityHtml($c['quality'] ?? [], $name, $bars);
-		$srcLabels = ['import' => 'Import', 'formulaire' => 'Formulaire du site', 'appel' => 'Appel entrant', 'manuel' => 'Saisie manuelle', 'whatsapp' => 'WhatsApp', 'gsheet' => 'Import auto (Google Sheets)', '' => 'Non renseignée'];
-		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">Par source</h2><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:#f3f4f6"><th style="text-align:left;padding:6px">Source</th><th style="padding:6px">Nouveaux dossiers</th><th style="padding:6px">Intéressés</th><th style="padding:6px">Qualifiés</th></tr>';
-		foreach ($c['sources'] as $s => $v) $h .= '<tr><td style="padding:6px;border-top:1px solid #e5e7eb">' . $e($srcLabels[$s] ?? $s) . '</td><td style="text-align:center;border-top:1px solid #e5e7eb">' . (int)($v['created'] ?? 0) . '</td><td style="text-align:center;border-top:1px solid #e5e7eb">' . (int)($v['interested'] ?? 0) . '</td><td style="text-align:center;border-top:1px solid #e5e7eb">' . (int)($v['qualified'] ?? 0) . '</td></tr>';
-		$h .= '</table>';
+		$srcLabels = ['formulaire' => 'Formulaire du site', 'gsheet' => 'Import auto (Google Sheets)', 'whatsapp' => 'WhatsApp', 'appel' => 'Appel entrant', 'manuel' => 'Saisie manuelle', 'import' => 'Import Excel', '' => 'Non renseignée'];
+		$h .= self::marketingHtml($c['marketing'] ?? null, (int)($c['sources']['gsheet']['created'] ?? 0), $e);
+		// Toutes les sources, même à zéro, puis les autres valeurs éventuelles, et le total (demande du 11/12/2026).
+		$rows = []; foreach (array_keys($srcLabels) as $s) if ($s !== '' || isset($c['sources'][''])) $rows[$s] = $c['sources'][$s] ?? [];
+		$rows += $c['sources'];
+		$sum = fn(string $k) => array_sum(array_map(fn($v) => (int)($v[$k] ?? 0), $rows));
+		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">Nouveaux dossiers par source</h2><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:#f3f4f6"><th style="text-align:left;padding:6px">Source</th><th style="padding:6px">Nouveaux dossiers</th><th style="padding:6px">Intéressés</th><th style="padding:6px">Qualifiés</th></tr>';
+		foreach ($rows as $s => $v) $h .= '<tr><td style="padding:6px;border-top:1px solid #e5e7eb">' . $e($srcLabels[$s] ?? $s) . '</td><td style="text-align:center;border-top:1px solid #e5e7eb">' . (int)($v['created'] ?? 0) . '</td><td style="text-align:center;border-top:1px solid #e5e7eb">' . (int)($v['interested'] ?? 0) . '</td><td style="text-align:center;border-top:1px solid #e5e7eb">' . (int)($v['qualified'] ?? 0) . '</td></tr>';
+		$h .= '<tr style="font-weight:bold;background:#f9fafb"><td style="padding:6px;border-top:2px solid #d1d5db">Total</td><td style="text-align:center;border-top:2px solid #d1d5db">' . $sum('created') . '</td><td style="text-align:center;border-top:2px solid #d1d5db">' . $sum('interested') . '</td><td style="text-align:center;border-top:2px solid #d1d5db">' . $sum('qualified') . '</td></tr></table>';
 		$agents = $c['agents']; uasort($agents, fn($a, $b) => $b['interested'] <=> $a['interested'] ?: $b['calls'] <=> $a['calls']);
 		$h .= '<h2 style="font-size:17px;margin:20px 0 6px">Par commercial</h2><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:#f3f4f6">';
 		foreach (['Commercial', 'Appels', 'Contacts', 'Taux de contact', 'Intéressés', 'Qualifiés', 'SMS', 'Réponses WhatsApp', 'Délai WhatsApp', 'Manqués non rappelés', 'Satisfaction', 'Qualité'] as $t) $h .= '<th style="padding:6px;text-align:left">' . $e($t) . '</th>';
