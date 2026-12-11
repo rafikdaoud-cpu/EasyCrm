@@ -70,12 +70,27 @@ def status_labels():
     return {x['key']: x['label'] for x in json.loads(cfg or '[]')}
 
 
+def people(ids):
+    """Fiches Call CRM : id -> (nom, téléphone, commercial)."""
+    ids = sorted({int(i) for i in ids if str(i).isdigit()}); out = {}
+    try:
+        for k in range(0, len(ids), 500):
+            sql = ("SELECT p.id, TRIM(CONCAT(COALESCE(p.lastname,''),' ',COALESCE(p.firstname,''))), COALESCE(p.phone,''), COALESCE(u.displayname, JSON_UNQUOTE(JSON_EXTRACT(a.data, '$.displayname.value')), p.assigned_to, '') "
+                   "FROM oc_callcrm_prospects p LEFT JOIN oc_users u ON u.uid = p.assigned_to LEFT JOIN oc_accounts a ON a.uid = p.assigned_to WHERE p.id IN (%s)" % ','.join(map(str, ids[k:k + 500])))
+            for line in subprocess.run(['mysql', '-N', '-B', DB, '-e', sql], capture_output=True, text=True, timeout=60, check=True).stdout.splitlines():
+                a = (line.split('\t') + ['', '', ''])[:4]
+                out[int(a[0])] = (a[1], a[2], '' if a[3] == 'NULL' else a[3])
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    return out
+
+
 def registrations():
     """Demandes envoyées par le formulaire /prospects/ : [(jour, catégorie, source, campagne, wilaya, statut Call CRM)]."""
     import sqlite3
     try:
         db = sqlite3.connect(f'file:{PROSPECTS}?mode=ro', uri=True)
-        rows = db.execute('SELECT substr(created_at,1,10), category, wilaya, attribution, crm_id FROM registrations').fetchall()
+        rows = db.execute('SELECT substr(created_at,1,10), category, wilaya, attribution, crm_id, substr(created_at,1,16), name, phone FROM registrations').fetchall()
         db.close()
     except sqlite3.Error:
         return []
@@ -90,21 +105,23 @@ def registrations():
     except (OSError, subprocess.SubprocessError, ValueError):
         pass
     cats = php_labels('Fields.php', r"'([a-z]+)' => \['([^']+)'"); wil = php_labels('wilayas.php', r"'(\d+)' => \['([^']+)'")
+    who = people(r[4] for r in rows if r[4])
     out = []
-    for day, cat, w, attr, crm in rows:
+    for day, cat, w, attr, crm, at, fname, fphone in rows:
         try:
             a = json.loads(attr) if attr else {}
         except ValueError:
             a = {}
         qs = urllib.parse.urlencode(a)
         out.append((day, cats.get(cat, cat), source(qs, '-'), camp(a.get('utm_campaign') or a.get('utm_source') or ('facebook' if a.get('fbclid') else '')) or '(sans campagne)',
-                    wil.get(w, w or '—'), status.get(int(crm), 'Fiche supprimée') if crm else 'Pas encore dans Call CRM'))
+                    wil.get(w, w or '—'), status.get(int(crm), 'Fiche supprimée') if crm else 'Pas encore dans Call CRM',
+                    int(crm) if crm else None, at.replace('T', ' '), *(who.get(int(crm)) if crm and int(crm) in who else (fname, fphone, ''))))
     return out
 
 
 def leads():
     """Conversations WhatsApp dont un message reçu porte un code catalogue : [(code, statut du client)], premier code par conversation."""
-    sql = ("SELECT m.conv_id, REPLACE(REPLACE(m.body, '\\n', ' '), '\\t', ' '), COALESCE(p.status, ''), DATE(FROM_UNIXTIME(m.created_at)) FROM oc_callcrm_wa_msg m "
+    sql = ("SELECT m.conv_id, REPLACE(REPLACE(m.body, '\\n', ' '), '\\t', ' '), COALESCE(p.status, ''), DATE(FROM_UNIXTIME(m.created_at)), COALESCE(c.prospect_id, ''), DATE_FORMAT(FROM_UNIXTIME(m.created_at), '%Y-%m-%d %H:%i'), COALESCE(c.name, ''), COALESCE(c.phone, '') FROM oc_callcrm_wa_msg m "
            "JOIN oc_callcrm_wa_conv c ON c.id = m.conv_id LEFT JOIN oc_callcrm_prospects p ON p.id = c.prospect_id "
            "WHERE m.direction = 'in' AND m.body LIKE '%CSM-%' ORDER BY m.created_at")
     try:
@@ -114,11 +131,16 @@ def leads():
         return []
     out, done = [], set()
     for line in rows.splitlines():
-        conv, body, status, day = (line.split('\t') + ['', '', ''])[:4]
+        conv, body, status, day, pid, at, cname, cphone = (line.split('\t') + [''] * 7)[:8]
         m = CODE.search(body)
         if m and conv not in done:
             done.add(conv)
-            out.append((m.group(0), labels.get(status, status) if status else 'Pas encore fiche client', day))
+            out.append([m.group(0), labels.get(status, status) if status else 'Pas encore fiche client', day, int(pid) if pid.isdigit() else None, at, cname, cphone, ''])
+    who = people(r[3] for r in out if r[3])
+    for r in out:
+        if r[3] in who:
+            r[5], r[6], r[7] = who[r[3]]
+    out = [tuple(r) for r in out]
     return out
 
 
@@ -295,6 +317,15 @@ def aggregate(hits, staff, contacts=(), regs=(), start=None, end=None):
         'par_categorie': by(1), 'par_source': by(2, dict(pf['sources'])), 'par_campagne': by(3), 'par_wilaya': by(4)[:60],
         'jours': [dict(r, visiteurs=len(r['visiteurs']), demandes=r.get('demandes', 0)) for r in sorted(pj.values(), key=lambda r: r['jour'], reverse=True)],
     }
+    fiches = [{'date': r[7], 'origine': 'Formulaire', 'fiche': r[6], 'nom': r[8], 'telephone': r[9], 'commercial': r[10], 'produit': r[1], 'wilaya': r[4],
+               'source': r[2], 'campagne': r[3], 'statut': r[5]} for r in regs if len(r) > 10]
+    for c in contacts:
+        if len(c) > 7:
+            m = CODE.search(c[0]); cat, ref = SHORT[m.group(1)], m.group(2) or ''
+            fiches.append({'date': c[4], 'origine': 'WhatsApp catalogue', 'fiche': c[3], 'nom': c[5], 'telephone': c[6], 'commercial': c[7],
+                           'produit': (index.get((cat, ref)) or {}).get('produit') or ' '.join(filter(None, (cat, ref))), 'wilaya': '', 'source': 'WhatsApp',
+                           'campagne': m.group(3) or '', 'statut': c[1]})
+    fiches.sort(key=lambda f: f['date'] or '', reverse=True)
     days = sorted(daily.values(), key=lambda r: r['jour'], reverse=True)
     for r in days:
         r['visiteurs'] = len(r['visiteurs'])
@@ -316,6 +347,7 @@ def aggregate(hits, staff, contacts=(), regs=(), start=None, end=None):
         'statuts': [s for s, _ in statuses.most_common()],
         'contacts': [dict(r, statuts=dict(r['statuts'])) for r in sorted(leads_by.values(), key=lambda r: -r['contacts'])],
         'prospects': prospects,
+        'fiches': fiches[:2000],
         'campagnes': [dict(c, visiteurs=len(c['visiteurs']), statuts=dict(c['statuts'])) for c in sorted(camps.values(), key=lambda c: (-c['vues'], c['campagne']))],
     }
 

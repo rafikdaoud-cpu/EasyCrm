@@ -78,4 +78,10 @@ assert (r['total']['vues'], r['total']['contacts'], r['prospects']['demandes'], 
 import datetime
 assert cs.periods(datetime.date(2026, 12, 11)) == {'aujourdhui': ('2026-12-11', '2026-12-11'), 'hier': ('2026-12-10', '2026-12-10'),
                                                   'semaine': ('2026-12-06', '2026-12-11'), 'mois': ('2026-12-01', '2026-12-11')}   # 06/12 = dimanche
+# liste des fiches créées (formulaire + WhatsApp catalogue), plus récentes d'abord, filtrée par période
+full = [('2026-12-10', 'Motos', 'Facebook', 'facebook', 'Alger', 'Intéressé', 41, '2026-12-10 09:30', 'Ali B', '0550', 'Amel')]
+wa = [('CSM-MO-CUXI1/fb', 'Nouveau', '2026-12-10', 42, '2026-12-10 11:00', 'Sara', '0661', 'Amel')]
+f = cs.compute(two, contacts=wa, regs=full, start='2026-12-10', end='2026-12-10')['fiches']
+assert [(x['origine'], x['fiche'], x['campagne']) for x in f] == [('WhatsApp catalogue', 42, 'fb'), ('Formulaire', 41, 'facebook')], f
+assert cs.compute(two, contacts=wa, regs=full, start='2026-12-11')['fiches'] == []
 print('catalogue-stats ok')

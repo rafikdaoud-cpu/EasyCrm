@@ -6431,7 +6431,7 @@ const CATALOGUES={electromenager:'Électroménager',electronique:'Électronique'
 function statTable(headers,rows,note){
  return h('div',{},h('div',{class:'crm-table-wrap'},h('table',{class:'t'},
   h('thead',{},h('tr',{},headers.map(label=>h('th',{scope:'col'},label)))),
-  h('tbody',{},rows.map(row=>h('tr',{},row.map(([text,sort,num])=>h('td',{class:num?'crm-num':null,'data-sort':String(sort??text)},String(text)))))))),
+  h('tbody',{},rows.map(row=>h('tr',{},row.map(([text,sort,num])=>h('td',{class:num?'crm-num':null,'data-sort':String(sort??text)},text instanceof Node?text:String(text)))))))),
   note?h('p',{class:'muted'},note):'');
 }
 /** Lien de campagne : catalogue + nom → adresse avec utm_campaign, à mettre dans une publicité ou un SMS. */
@@ -6505,6 +6505,12 @@ async function catalogueStatsPage(){
   h('section',{class:'card'},h('h3',{},'Campagnes'),campaignLink(),(d.campagnes||[]).length?statTable(['Campagne','Pages vues','Visiteurs','Fiches ouvertes','Clics WhatsApp','Contacts',...st],
    d.campagnes.map(c=>[[c.campagne],n(c.vues),n(c.visiteurs),n(c.fiches),n(c.whatsapp),n(c.contacts),...st.map(k=>n(c.statuts[k]))]),'Une campagne = un lien créé ci-dessus (publicité Facebook, SMS, affiche…). Seule la page d’arrivée porte la campagne.')
    :h('p',{class:'muted'},'Aucune visite par lien de campagne pour l’instant.')),
+  h('section',{class:'card'},h('h3',{},'Fiches créées ('+(d.fiches||[]).length+')'),(d.fiches||[]).length?statTable(['Date','Origine','Client','Téléphone','Produit / catégorie','Wilaya','Source','Campagne','Commercial','Statut'],
+   d.fiches.map(f=>[[f.date?new Date(f.date.replace(' ','T')).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—',f.date||''],[f.origine],
+    f.fiche?[h('a',{href:'#fiche='+f.fiche,onclick:e=>{e.preventDefault();detail(Number(f.fiche));}},f.nom||'Fiche '+f.fiche),f.nom||'']:[f.nom||'—'],
+    [f.telephone||''],[f.produit||''],[f.wilaya||''],[f.source||''],[f.campagne||''],[f.commercial||'Non attribuée'],[f.statut||'']]),
+   'Demandes du formulaire et premiers messages WhatsApp avec un code catalogue, sur la période choisie. Cliquez sur le nom pour ouvrir la fiche.')
+   :h('p',{class:'muted'},'Aucune fiche créée sur cette période.')),
   h('section',{class:'card'},h('h3',{},'Formulaire de demande (page prospects)'),prospectsStats(d.prospects,n,day)),
   h('section',{class:'card'},h('h3',{},'Par jour'),statTable(['Jour','Pages vues','Visiteurs',...Object.values(CATALOGUES)],
    d.jours.map(r=>[day(r.jour),n(r.vues),n(r.visiteurs),...Object.keys(CATALOGUES).map(k=>n(r[k]))]))),
