@@ -168,7 +168,8 @@ r = app.bot_learned_reply(("pq_name|{}", "ar"), "", "rafik daoud", cat2)[0]; ok(
 for q in ("Wsh kyn moto ga3", "Kayen raptor ? Chaal ydir ?"):
     ok(app.bot_message_lang(q.casefold(), "") == "ar" and app.bot_first_lang(q.casefold()) == "ar", f"darija latine : {q}")
 for q, want in (("45000", 45000), ("45 000 da", 45000), ("4 ملاين", 40000), ("3ملاين و ربعمية", 34000), ("مليون", 10000),
-                ("نص مليون", 5000), ("45 الف", 45000), ("45k", 45000), ("٤٥٠٠٠", 45000), ("44", 44), ("30 سنة", 30), ("bonjour", None)):
+                ("نص مليون", 5000), ("ربع مليون", 40000), ("انا نخلص ربع مليون كل شهر", 40000), ("nkhles 4 mlayen", 40000), ("ربعة ملاين", 40000), ("خمسة ملاين", 50000),
+                ("tlata mlayen", 30000), ("زوج ملاين و خمسمية", 25000), ("45 الف", 45000), ("45k", 45000), ("٤٥٠٠٠", 45000), ("44", 44), ("30 سنة", 30), ("bonjour", None)):
     ok(app.bot_pq_number(q) == want, f"montant {q} → {app.bot_pq_number(q)} (attendu {want})")
 r = app.bot_prequal("pq_job|{}", "ar", "", "عامل حر"); ok(r[0].startswith("pq_income"), f"عامل حر → libéral : {r}")
 r = app.bot_prequal("pq_job|{}", "ar", "", "نخدم عند روحي"); ok(r[0].startswith("pq_income"), f"نخدم عند روحي → libéral : {r}")

@@ -1348,7 +1348,11 @@ PQ_MIN_INCOME, PQ_MIN_AGE, PQ_MAX_AGE, PQ_MAX_DEBT = 25000, 19, 70, 0.30  # cré
 
 PQ_HUNDREDS = {"مية": 1, "ميا": 1, "مائة": 1, "ميتين": 2, "تلتمية": 3, "ثلاثمية": 3, "ربعمية": 4, "خمسمية": 5, "ستمية": 6,
                "سبعمية": 7, "تمنمية": 8, "ثمنمية": 8, "تسعمية": 9}
-PQ_FRACTIONS = {"نص": 0.5, "نصف": 0.5, "ربع": 0.25, "nos": 0.5, "rob3": 0.25}
+PQ_FRACTIONS = {"نص": 0.5, "نصف": 0.5, "nos": 0.5, "nss": 0.5}
+# En darija, « ربع مليون » = « ربعة ملاين » = 40 000 DA (vérifié le 11/12/2026 avec le client de la fiche 8627), pas un quart.
+PQ_COUNTS = {"واحد": 1, "زوج": 2, "جوج": 2, "اثنين": 2, "تلاتة": 3, "ثلاثة": 3, "تلت": 3, "ربع": 4, "ربعة": 4, "اربعة": 4, "اربع": 4,
+             "خمسة": 5, "خمس": 5, "ستة": 6, "ست": 6, "سبعة": 7, "سبع": 7, "تمنية": 8, "ثمانية": 8, "تسعة": 9, "تسع": 9, "عشرة": 10, "عشر": 10,
+             "wahed": 1, "zouj": 2, "tlata": 3, "rba3": 4, "arba3": 4, "rob3": 4, "khamsa": 5, "setta": 6, "sab3a": 7, "tmenya": 8, "tes3a": 9, "3achra": 10}
 
 
 def bot_pq_number(body):
@@ -1370,11 +1374,13 @@ def bot_pq_number(body):
             total += (2 if word == "مليونين" else count if count is not None else 1) * 10000; count = None
         elif word in ("الف", "الاف", "alf", "mille") and count is not None:
             total += count * 1000; count = None
+        elif word in PQ_COUNTS and count is None and i + 1 < len(words) and (re.fullmatch(million, words[i + 1]) or words[i + 1] in ("الف", "الاف", "alf")):
+            count = PQ_COUNTS[word]
         elif word in PQ_HUNDREDS:
             total += PQ_HUNDREDS[word] * 1000
         elif word in PQ_FRACTIONS and i + 1 < len(words) and re.fullmatch(million, words[i + 1]):
             total += int(PQ_FRACTIONS[word] * 10000); words[i + 1] = "_"
-        elif word in ("و", "w", "ou", "et", "_", "سنة", "سنه", "عام", "ans", "an", "sna", "da", "دج", "دينار", "dinar", "dinars", "في", "الشهر", "شهر", "par", "mois", "نخلص", "نتخلص"):
+        elif word in ("و", "w", "ou", "et", "_", "سنة", "سنه", "عام", "ans", "an", "sna", "da", "دج", "دينار", "dinar", "dinars", "في", "الشهر", "شهر", "par", "mois", "نخلص", "نتخلص", "انا", "كل", "ana", "kol", "nkhles", "nkhls", "salaire", "سالير", "راتبي", "الراتب", "تقريبا", "حوالي", "environ"):
             continue
         else:
             return None
