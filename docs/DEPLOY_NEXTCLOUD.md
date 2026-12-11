@@ -350,3 +350,8 @@ Déployer wa-nextcloud seul. Demander une mensualité de TWISTER CORAL en arabe 
 - Cron VPS (hors dépôt) : `/etc/cron.d/catalogue-stats` → `7 * * * * root /usr/bin/python3.12 -I /root/easycrm/tools/catalogue_stats.py`.
 - Produits : les pages catalogues (script `catfx.py` du VPS) envoient `/catalogue/v.gif?c=…&t=vue|wa&n=…` à l’ouverture d’un produit et au clic WhatsApp ; aucun cookie. Relancer `catfx.py` après toute régénération des catalogues.
 - Tests : `tests/catalogue-stats.py` (calcul) et `tests/catalogue-stats-ui.cjs` (page).
+
+## Call CRM 0.61.76 · Catalogues : contacts, campagnes, recherches, filtres, écran, profondeur (sans cookie)
+- Pages catalogues (`catfx.py`) : nouveaux signaux `t=q` (recherche, `k` = nombre de résultats), `t=f` (famille, rubrique ou tri), `t=ec` (références affichées à l’écran, envoyées à la sortie de la page), `t=sc` (profondeur 25/50/75/100 %) ; chaque signal porte `u=` = `utm_campaign` (sinon `utm_source`) du lien d’arrivée. Aucun cookie ni stockage local.
+- Clic WhatsApp : le message pré-rempli reçoit « Code : CSM-<EM|EL|ME|MO|PK>-<RÉF>/<campagne> » (sans produit ouvert : dernier produit ouvert, sinon le seul catalogue). `catalogue_stats.py` cherche ce code dans les messages WhatsApp reçus (`oc_callcrm_wa_msg`, premier code par conversation, via `mysql` root) et compte les contacts avec le statut actuel du client (`statuses_cfg`).
+- Page : contacts WhatsApp et statuts par produit, campagnes (avec création de lien `?utm_campaign=`), recherches (dont sans résultat), filtres, produits vus à l’écran et taux d’ouverture, profondeur de lecture.

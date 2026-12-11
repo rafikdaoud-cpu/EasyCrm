@@ -1,4 +1,5 @@
-"""Statistiques des catalogues : exclusions (robots, serveur, personnel), dédoublonnage et signaux produit."""
+"""Statistiques des catalogues : exclusions (robots, serveur, personnel), dédoublonnage, signaux produit,
+recherches, filtres, vues à l'écran, profondeur, campagnes et contacts WhatsApp (code CSM-…)."""
 import importlib.util, pathlib
 spec = importlib.util.spec_from_file_location('cs', pathlib.Path(__file__).parent.parent / 'tools' / 'catalogue_stats.py')
 cs = importlib.util.module_from_spec(spec); spec.loader.exec_module(cs)
@@ -24,8 +25,32 @@ t = d['total']
 assert (t['vues'], t['visiteurs'], t['whatsapp'], t['exclus_personnel']) == (3, 3, 1, 2), t
 cats = {c['catalogue']: c for c in d['catalogues']}
 assert cats['motos']['vues'] == 1 and cats['meubles']['vues'] == 1 and cats['packs']['vues'] == 1
-assert d['produits'] == [{'catalogue': 'motos', 'produit': 'CUXI 1', 'vues': 1, 'whatsapp': 1}], d['produits']
+assert d['produits'] == [{'catalogue': 'motos', 'produit': 'CUXI 1', 'vues': 1, 'whatsapp': 1, 'ecran': 0}], d['produits']
 assert {s['source'] for s in d['sources']} == {'Facebook', 'Lien direct (WhatsApp, SMS, favori)'}
 assert {a['appareil']: a['vues'] for a in d['appareils']} == {'Mobile': 2, 'Ordinateur': 1}
 assert d['jours'][0]['jour'] == '2026-12-10' and d['jours'][0]['visiteurs'] == 3 and d['heures'][10]['vues'] == 3
+
+# recherches, filtres, écran, profondeur, campagne, contacts WhatsApp
+more = [
+    L('6.6.6.6', '/catalogue/electromenager/?utm_campaign=FB-Dec&fbclid=x'),
+    L('6.6.6.6', '/catalogue/v.gif?c=electromenager&t=vue&n=Frigo%20%C2%B7%20VD5111BS&u=fb-dec&r=1'),
+    L('6.6.6.6', '/catalogue/v.gif?c=electromenager&t=wa&n=Frigo%20%C2%B7%20VD5111BS&u=fb-dec&r=2'),
+    L('6.6.6.6', '/catalogue/v.gif?c=electromenager&t=q&n=Samsung&k=0&u=fb-dec&r=3'),
+    L('6.6.6.6', '/catalogue/v.gif?c=electromenager&t=q&n=samsung&k=0&r=4'),      # même recherche : une fois
+    L('6.6.6.6', '/catalogue/v.gif?c=electromenager&t=f&n=clim&r=5'),
+    L('6.6.6.6', '/catalogue/v.gif?c=electromenager&t=ec&n=VD5111BS%7CRT60W&r=6'),
+    L('6.6.6.6', '/catalogue/v.gif?c=electromenager&t=ec&n=RT60W&r=7'),          # déjà vue : une fois
+    L('6.6.6.6', '/catalogue/v.gif?c=electromenager&t=sc&n=50&r=8'), L('6.6.6.6', '/catalogue/v.gif?c=electromenager&t=sc&n=75&r=9'),
+]
+d = cs.compute(more, contacts=[('CSM-EM-VD5111BS/fb-dec', 'Intéressé'), ('CSM-EM-VD5111BS', 'Pas encore fiche client'), ('CSM-PK', 'Intéressé')])
+assert d['recherches'] == [{'catalogue': 'electromenager', 'terme': 'samsung', 'recherches': 1, 'sans_resultat': 1}], d['recherches']
+assert d['filtres'] == [{'catalogue': 'electromenager', 'filtre': 'clim', 'clics': 1}]
+pr = {p['produit']: p for p in d['produits']}
+assert pr['Frigo · VD5111BS']['ecran'] == 1 and pr['RT60W']['ecran'] == 1 and pr['RT60W']['vues'] == 0, pr
+assert d['profondeur'][0] == {'catalogue': 'electromenager', 'visites': 1, '25': 0, '50': 0, '75': 1, '100': 0}
+c = d['campagnes'][0]
+assert (c['campagne'], c['vues'], c['visiteurs'], c['fiches'], c['whatsapp'], c['contacts'], c['statuts']) == ('fb-dec', 1, 1, 1, 1, 1, {'Intéressé': 1}), c
+ct = {r['produit']: r for r in d['contacts']}
+assert ct['Frigo · VD5111BS']['contacts'] == 2 and ct['(catalogue)']['catalogue'] == 'packs' and d['total']['contacts'] == 3, d['contacts']
+assert d['statuts'] == ['Intéressé', 'Pas encore fiche client']
 print('catalogue-stats ok')

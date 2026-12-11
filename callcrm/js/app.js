@@ -6434,6 +6434,16 @@ function statTable(headers,rows,note){
   h('tbody',{},rows.map(row=>h('tr',{},row.map(([text,sort,num])=>h('td',{class:num?'crm-num':null,'data-sort':String(sort??text)},String(text)))))))),
   note?h('p',{class:'muted'},note):'');
 }
+/** Lien de campagne : catalogue + nom → adresse avec utm_campaign, à mettre dans une publicité ou un SMS. */
+function campaignLink(){
+ const sel=h('select',{'aria-label':'Catalogue'},Object.entries(CATALOGUES).map(([k,l])=>h('option',{value:k},l)));
+ const name=h('input',{type:'text',placeholder:'Nom de la campagne (ex. fb-frigos-dec)','aria-label':'Nom de la campagne',maxlength:20});
+ const out=h('input',{type:'text',readonly:'','aria-label':'Lien de la campagne',style:'min-width:28em'});
+ const copy=h('button',{type:'button',class:'secondary',onclick:()=>{out.select();(navigator.clipboard?navigator.clipboard.writeText(out.value):Promise.reject()).then(()=>{copy.textContent='Copié ✓';},()=>document.execCommand('copy'));}},'Copier');
+ const upd=()=>{const c=name.value.toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,20);out.value=c?'https://cloud.csmtaksit.dz/catalogue/'+sel.value+'/?utm_campaign='+c:'';copy.disabled=!c;copy.textContent='Copier';};
+ sel.onchange=upd;name.oninput=upd;upd();
+ return h('div',{class:'bar'},h('strong',{},'Créer un lien : '),sel,name,out,copy);
+}
 async function catalogueStatsPage(){
  const box=h('div',{},h('p',{class:'muted'},'Chargement…'));
  show(h('h2',{},'Visites des catalogues'),box);
@@ -6442,17 +6452,32 @@ async function catalogueStatsPage(){
  const n=v=>[Number(v||0).toLocaleString('fr-FR'),Number(v||0),true];
  const day=j=>[new Date(j+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'}),j];
  const cat=c=>[CATALOGUES[c]||c,CATALOGUES[c]||c];
+ const st=d.statuts||[];
  const share=(rows,key)=>{const t=rows.reduce((a,r)=>a+r.vues,0)||1;return rows.map(r=>[[r[key]],n(r.vues),[Math.round(100*r.vues/t)+' %',r.vues,true]]);};
  box.replaceChildren(
   h('p',{class:'muted'},'Depuis le '+(d.since?new Date(d.since+'T12:00:00').toLocaleDateString('fr-FR'):'—')+' · mis à jour le '+fmt(Date.parse(d.generated_at)/1000)+' (chaque heure). Robots, appels du serveur et personnel (bureau, comptes connectés au cloud ou à la gestion le même jour) exclus.'),
-  priorityCards([['Pages vues',d.total.vues],['Visiteurs uniques',d.total.visiteurs],['Clics WhatsApp',d.total.whatsapp],['Vues du personnel exclues',d.total.exclus_personnel]]),
+  priorityCards([['Pages vues',d.total.vues],['Visiteurs uniques',d.total.visiteurs],['Clics WhatsApp',d.total.whatsapp],['Contacts WhatsApp reçus',d.total.contacts||0],['Vues du personnel exclues',d.total.exclus_personnel]]),
   h('section',{class:'card'},h('h3',{},'Par catalogue'),statTable(['Catalogue','Pages vues','Visiteurs','Clics WhatsApp'],
    d.catalogues.map(c=>[cat(c.catalogue),n(c.vues),n(c.visiteurs),n(c.whatsapp)]),'Un visiteur = un téléphone ou un ordinateur, compté une fois par catalogue.')),
+  h('section',{class:'card'},h('h3',{},'Contacts WhatsApp et suite donnée'),(d.contacts||[]).length?statTable(['Produit','Catalogue','Contacts',...st],
+   d.contacts.map(r=>[[r.produit],cat(r.catalogue),n(r.contacts),...st.map(k=>n(r.statuts[k]))]),'Le message WhatsApp envoyé depuis un catalogue contient un code (ex. CSM-EM-VD5111BS) ; chaque conversation est comptée une fois, avec le statut actuel du client dans Call CRM. Suivi depuis le 11/12/2026.')
+   :h('p',{class:'muted'},'Aucun message WhatsApp avec code catalogue reçu pour l’instant (code ajouté depuis le 11/12/2026).')),
+  h('section',{class:'card'},h('h3',{},'Campagnes'),campaignLink(),(d.campagnes||[]).length?statTable(['Campagne','Pages vues','Visiteurs','Fiches ouvertes','Clics WhatsApp','Contacts',...st],
+   d.campagnes.map(c=>[[c.campagne],n(c.vues),n(c.visiteurs),n(c.fiches),n(c.whatsapp),n(c.contacts),...st.map(k=>n(c.statuts[k]))]),'Une campagne = un lien créé ci-dessus (publicité Facebook, SMS, affiche…). Seule la page d’arrivée porte la campagne.')
+   :h('p',{class:'muted'},'Aucune visite par lien de campagne pour l’instant.')),
   h('section',{class:'card'},h('h3',{},'Par jour'),statTable(['Jour','Pages vues','Visiteurs',...Object.values(CATALOGUES)],
    d.jours.map(r=>[day(r.jour),n(r.vues),n(r.visiteurs),...Object.keys(CATALOGUES).map(k=>n(r[k]))]))),
-  h('section',{class:'card'},h('h3',{},'Produits les plus consultés'),d.produits.length?statTable(['Produit','Catalogue','Fiches ouvertes','Clics WhatsApp'],
-   d.produits.map(p=>[[p.produit],cat(p.catalogue),n(p.vues),n(p.whatsapp)]),'Compté une fois par visiteur, par produit et par jour. Suivi des produits depuis le 11/12/2026.')
+  h('section',{class:'card'},h('h3',{},'Produits les plus consultés'),d.produits.length?statTable(['Produit','Catalogue','Vus à l’écran','Fiches ouvertes','Taux d’ouverture','Clics WhatsApp'],
+   d.produits.map(p=>[[p.produit],cat(p.catalogue),n(p.ecran),n(p.vues),p.ecran?[Math.round(100*p.vues/p.ecran)+' %',p.vues/p.ecran,true]:['—',-1],n(p.whatsapp)]),'Compté une fois par visiteur, par produit et par jour. « Vus à l’écran » : produit affiché au moins à moitié pendant la visite (depuis le 11/12/2026) ; un taux d’ouverture faible = produit vu mais peu attirant (photo, prix).')
    :h('p',{class:'muted'},'Aucun produit ouvert pour l’instant (suivi actif depuis le 11/12/2026).')),
+  h('section',{class:'card'},h('h3',{},'Recherches des visiteurs'),(d.recherches||[]).length?statTable(['Recherche','Catalogue','Recherches','Sans résultat'],
+   d.recherches.map(r=>[[r.terme],cat(r.catalogue),n(r.recherches),n(r.sans_resultat)]),'« Sans résultat » : produit demandé qui n’est pas au catalogue. Compté une fois par visiteur, par mot et par jour.')
+   :h('p',{class:'muted'},'Aucune recherche pour l’instant (suivi depuis le 11/12/2026).')),
+  h('section',{class:'card'},h('h3',{},'Filtres et tri utilisés'),(d.filtres||[]).length?statTable(['Filtre','Catalogue','Clics'],
+   d.filtres.map(r=>[[r.filtre],cat(r.catalogue),n(r.clics)]),'Famille ou rubrique choisie (code de la page), « tri:asc » / « tri:desc » = tri par mensualité.')
+   :h('p',{class:'muted'},'Aucun filtre utilisé pour l’instant.')),
+  h('section',{class:'card'},h('h3',{},'Jusqu’où les visiteurs descendent'),statTable(['Catalogue','Visites mesurées','Jusqu’à 25 %','Jusqu’à 50 %','Jusqu’à 75 %','Jusqu’en bas'],
+   (d.profondeur||[]).map(r=>[cat(r.catalogue),n(r.visites),n(r['25']),n(r['50']),n(r['75']),n(r['100'])]),'Point le plus bas atteint dans la page, par visiteur et par jour (depuis le 11/12/2026).')),
   h('section',{class:'card'},h('h3',{},'D’où viennent les visiteurs'),statTable(['Source','Pages vues','Part'],share(d.sources,'source'),
    '« Lien direct » : lien ouvert depuis WhatsApp, un SMS ou un favori (l’application ne transmet pas sa provenance).')),
   h('section',{class:'card'},h('h3',{},'Appareils et langue'),statTable(['Appareil','Pages vues','Part'],share(d.appareils,'appareil')),statTable(['Langue','Pages vues','Part'],share(d.langues,'langue'))),
