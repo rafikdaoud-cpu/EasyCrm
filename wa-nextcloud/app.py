@@ -78,6 +78,9 @@ AUTO_REPLY_TEXT = env(
     "AUTO_REPLY_TEXT",
     "Bonjour, nous avons bien reçu votre document. Merci, notre équipe le traite rapidement.",
 )
+AUTO_REPLY_TEXT_AR = env("AUTO_REPLY_TEXT_AR", "مرحباً، استلمنا الوثيقة ديالكم. شكراً، فريقنا راح يعالجها في أقرب وقت.")
+AUTO_REPLY_AUDIO = {"fr": "Bonjour, nous avons bien reçu votre message vocal. Un conseiller va l'écouter et vous répondre ici.",
+                    "ar": "مرحباً، وصلنا الميساج الصوتي ديالكم. مستشار راح يسمعو ويرد عليكم هنا."}
 MAX_MEDIA_MB = int(env("MAX_MEDIA_MB", "100"))
 
 # Photos reçues -> PDF (Stirling-PDF, sinon conversion locale)
@@ -149,6 +152,7 @@ def db():
     con.execute("CREATE TABLE IF NOT EXISTS processed (msg_id TEXT PRIMARY KEY, ts INTEGER)")
     con.execute("CREATE TABLE IF NOT EXISTS replied (phone TEXT, day TEXT, PRIMARY KEY (phone, day))")
     con.execute("CREATE TABLE IF NOT EXISTS chatbot (phone TEXT PRIMARY KEY, step TEXT, language TEXT)")
+    con.execute("CREATE TABLE IF NOT EXISTS chatbot_repeat (phone TEXT PRIMARY KEY, text TEXT, n INTEGER)")
     con.execute("CREATE TABLE IF NOT EXISTS chatbot_followup (inbound_message INTEGER PRIMARY KEY, claimed_at INTEGER NOT NULL, wamid TEXT, sent_at INTEGER)")
     return con
 
@@ -471,7 +475,10 @@ BOT_DARIJA_WORDS = {
     "ta9sit", "taqsit", "taksit", "chhar", "chher", "mazal", "khoya", "khouya", "khti", "hadi", "hada", "hadak", "dyal", "ta3", "mta3",
     "bezaf", "bzaf", "chwiya", "yaatik", "ya3tik", "rabi", "nchallah", "inchallah", "hamdoulah", "lhamdoulah", "barak", "baraka",
     "wela", "wla", "bach", "bah", "kima", "kifkif", "mais", "ana", "nta", "ntaya", "ntouma", "ntoma", "rani", "rana", "3lah", "3la",
-    "3andkoum", "ghir", "brk", "cv", "chwia", "nzid", "yemchi", "tmchi", "jibli", "ab3atli", "b3athli", "sma7li", "smahli"}
+    "3andkoum", "ghir", "brk", "cv", "chwia", "nzid", "yemchi", "tmchi", "jibli", "ab3atli", "b3athli", "sma7li", "smahli",
+    "wsh", "wch", "kyn", "kin", "kayne", "ga3", "gaa", "kamel", "chaal", "chal", "chhall", "ydir", "tdir", "ydirou", "9adeh", "9ade",
+    "t9dri", "t9der", "n9der", "nkhls", "nkhles", "nkhalas", "dok", "drk", "dork", "doka", "ou9t", "khdam", "nkhdem", "rohi", "mazel",
+    "wahed", "wa7ed", "mlayen", "melyoun", "mlyon", "chouf", "nchof", "n9olk", "9olli", "goulili", "sahbi", "mchi", "machi", "aya"}
 
 
 def bot_is_darija(text):
@@ -479,7 +486,7 @@ def bot_is_darija(text):
     # Mots « mais », « cv », « ana »… seuls ne suffisent pas : il faut un mot typique ou un chiffre-lettre (3, 7, 9 dans un mot).
     weak = {"mais", "cv", "ana", "fin", "win", "rak", "bah", "brk", "barak", "baraka"}
     strong = [w for w in words if w in BOT_DARIJA_WORDS and w not in weak]
-    digits = [w for w in words if re.search(r"[a-z][2379][a-z]|^[379][a-z]{2,}", w)]
+    digits = [w for w in words if re.search(r"[a-z][2379][a-z]|^[379][a-z]{2,}|^[a-z]{2,}[379]$", w)]
     return bool(strong or digits or len([w for w in words if w in weak]) >= 2)
 
 
@@ -493,6 +500,9 @@ def closed_notice_language(text, previous=""):
     if latin and bot_is_darija(text):
         return "ar"
     if latin >= 3 or (latin and previous not in ("fr", "ar")):
+        # « Rafik Daoud », « Vms rk 200 », « Bnp paribas » dans une conversation en arabe : pas de mot français → on reste en arabe.
+        if previous == "ar" and not set(bot_key(text).split()) & BOT_FRENCH_WORDS:
+            return "ar"
         return "fr"
     # « ok », « K200 », un chiffre ou un emoji : la langue de la conversation continue.
     return previous if previous in ("fr", "ar") else "fr"
@@ -607,6 +617,7 @@ def bot_key(value):
 
 
 PRICE_WORDS = {"prix", "tarif", "tarifs", "combien", "mensualite", "mensualites", "chhal", "ch7al", "bch7al", "bchhal", "shhal",
+               "chaal", "chal", "9adeh", "tsouma", "souma", "شعال", "بشعال", "تستقام", "تتقام", "تستقاملي", "يستقام",
                "سعر", "السعر", "سعره", "سعرها", "سعرو", "اسعار", "الاسعار",
                "ثمن", "الثمن", "ثمنها", "ثمنه", "سومة", "السومة", "سومتها", "السوم", "سوم", "سومها",
                "بكم", "بشحال", "شحال", "شحالها", "شحالوا", "واشحال", "قداش", "بقداش",
@@ -647,7 +658,17 @@ def bot_finance_term(question):
 
 
 def bot_product_question(question):
-    aliases = {"cuxy": "cuxi", "كوكسي": "cuxi", "كوكزي": "cuxi", "كورال": "coral", "درايفر": "driver", "جيما": "gemma"}
+    aliases = {"cuxy": "cuxi", "كوكسي": "cuxi", "كوكزي": "cuxi", "كيكسي": "cuxi", "كورال": "coral", "درايفر": "driver",
+               "ديرايفر": "driver", "درايفير": "driver", "جيما": "gemma", "جيمة": "gemma", "فيماكس": "vmax", "فيمكس": "vmax", "فيماس": "vmax",
+               "فماكس": "vmax", "vms200": "vmax200", "كلايت": "k light", "كيلايت": "k light", "كلايط": "k light", "klight": "k light",
+               "باناريا": "panarea", "بانارية": "panarea", "باناريه": "panarea", "جوسي": "joci", "جوكي": "joci", "جوشي": "joci",
+               "تويستر": "twister", "تويستير": "twister", "اركا": "rk", "ارك": "rk", "سيكا": "ck", "كواد": "quad", "كاد": "quad",
+               "فيام": "vm", "رابتور": "raptor"}
+    question = question.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789"))
+    # Noms en deux mots : « في ماكس 200 », « كي لايت », « ار كا 200 », « سي كا 110 », « بي 200 ».
+    for before, after in (("في ماكس", "vmax"), ("كي لايت", "k light"), ("ار كا", "rk"), ("آر كا", "rk"), ("سي كا", "ck"), ("في ام", "vm")):
+        question = re.sub(rf"(^|\s){before}(?=\s|$)", rf"\1{after}", question)
+    question = re.sub(r"(^|\s)بي (\d{3})(?=\s|$)", r"\1b \2", question)
     roman = {"i": "1", "ii": "2", "iii": "3", "iv": "4"}
     words = []
     for word in question.split():
@@ -918,7 +939,7 @@ def bot_product_availability(body, previous_lang, config):
     question = bot_key(body)
     if set(question.split()) & PRICE_WORDS or bot_finance_term(question) is not None:
         return None
-    terms = ("kayen", "kayan", "kayna", "3andkom", "3andkoum", "كاين", "كاينة", "كاينين", "عندكم", "متوفر",
+    terms = ("kayen", "kayan", "kayna", "kyn", "kin", "kayne", "3andkom", "3andkoum", "كاين", "كاينة", "كاينين", "عندكم", "متوفر",
              "vous avez", "avez vous", "est ce que vous avez", "disponible", "en stock", "il y a")
     matches = bot_finance_products(config, question)
     # Un nom de modèle envoyé seul (« Cuxi2 ? », « Vms coral », « درجات ناريه rk200 ») vaut une question de disponibilité.
@@ -1308,15 +1329,58 @@ PQ_QUESTIONS = {
     "down": ("Pouvez-vous verser un apport personnel ?", "هل يمكنكم دفع مساهمة شخصية؟", [
         ("yes", "Oui", "نعم"), ("no", "Non", "لا"), ("depends", "Selon le montant", "حسب المبلغ")]),
 }
+PQ_SYNONYMS = {
+    "job": {"public": ("موظف", "fonctionnaire", "الدولة", "etat", "secteur public", "عمومي"),
+            "private": ("prive", "secteur prive", "شركة خاصة", "قطاع خاص", "خاص", "salarie"),
+            "military": ("عسكري", "جيش", "شرطة", "شرطي", "درك", "دركي", "حماية مدنية", "militaire", "armee", "police", "policier", "gendarme",
+                         "protection civile"),
+            "retired": ("متقاعد", "retraite", "retraitee", "retraiter", "pension", "مرتاح"),
+            "self": ("عامل حر", "حر", "مهنة حرة", "تاجر", "حرفي", "عند روحي", "نخدم عند روحي", "commercant", "liberal", "artisan",
+                     "auto entrepreneur", "freelance", "rohi", "3la rohi", "تجارة", "بزنس", "business"),
+            "none": ("بطال", "بطالة", "ما نخدمش", "مانخدمش", "chomeur", "chomage", "sans emploi", "sans travail", "ma nkhdemch")},
+    "yes": ("نعم", "ايه", "اه", "واه", "إيه", "oui", "wah", "ih", "eh", "ey", "yes", "ok", "d accord", "بالطبع", "اكيد", "wi"),
+    "no": ("لا", "لالا", "non", "la", "no", "ما عنديش", "ماعنديش", "معنديش", "makach", "ماكاش", "walou", "والو"),
+}
 PQ_NEXT = {"name": "age", "age": "email", "email": "job", "contract": "income", "income": "loan", "loan_amount": "bank",
            "bank": "statement", "statement": "down", "down": ""}
 PQ_MIN_INCOME, PQ_MIN_AGE, PQ_MAX_AGE, PQ_MAX_DEBT = 25000, 19, 70, 0.30  # crédits en cours au-delà de 30 % du revenu : rappel
 
 
+PQ_HUNDREDS = {"مية": 1, "ميا": 1, "مائة": 1, "ميتين": 2, "تلتمية": 3, "ثلاثمية": 3, "ربعمية": 4, "خمسمية": 5, "ستمية": 6,
+               "سبعمية": 7, "تمنمية": 8, "ثمنمية": 8, "تسعمية": 9}
+PQ_FRACTIONS = {"نص": 0.5, "نصف": 0.5, "ربع": 0.25, "nos": 0.5, "rob3": 0.25}
+
+
 def bot_pq_number(body):
-    """« 45 000 », « 45.000 da », « ٤٥٠٠٠ » → 45000 ; « 45k » ou « 4.5 millions » non devinés (question reposée)."""
-    digits = re.sub(r"[\s.,']|da|dzd|دج|دينار", "", str(body).translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")).casefold())
-    return int(digits) if digits.isdigit() and len(digits) <= 9 else None
+    """« 45 000 », « 45.000 da », « ٤٥٠٠٠ » → 45000. Darija (centimes) : « مليون » = 10 000 DA, « 3 ملاين و ربعمية » = 34 000 DA ;
+    « 45 الف », « 45k » → 45 000 DA."""
+    text = str(body).translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")).casefold()
+    digits = re.sub(r"[\s.,']|da|dzd|دج|دينار", "", text)
+    if digits.isdigit() and len(digits) <= 9:
+        return int(digits)
+    words = re.sub(r"(\d)(?=[^\dk\s])", r"\1 ", bot_key(text)).replace("ملايين", "ملاين").split()
+    million = r"^(?:مليون|ملاين|ملايين|مليونين|million|millions|melyoun|mlayen|mlyon|malyoun)$"
+    total, count = 0, None
+    for i, word in enumerate(words):
+        if re.fullmatch(r"\d+(?:k)?", word):
+            count = int(word.rstrip("k")) * (1000 if word.endswith("k") else 1)
+            if word.endswith("k"):
+                total += count; count = None
+        elif re.fullmatch(million, word):
+            total += (2 if word == "مليونين" else count if count is not None else 1) * 10000; count = None
+        elif word in ("الف", "الاف", "alf", "mille") and count is not None:
+            total += count * 1000; count = None
+        elif word in PQ_HUNDREDS:
+            total += PQ_HUNDREDS[word] * 1000
+        elif word in PQ_FRACTIONS and i + 1 < len(words) and re.fullmatch(million, words[i + 1]):
+            total += int(PQ_FRACTIONS[word] * 10000); words[i + 1] = "_"
+        elif word in ("و", "w", "ou", "et", "_", "سنة", "سنه", "عام", "ans", "an", "sna", "da", "دج", "دينار", "dinar", "dinars", "في", "الشهر", "شهر", "par", "mois", "نخلص", "نتخلص"):
+            continue
+        else:
+            return None
+    if count is not None:
+        total += count
+    return total or None
 
 
 def bot_pq_ask(question, lang, data, prefix=""):
@@ -1361,6 +1425,11 @@ def bot_prequal(step, lang, choice, body):
         if not pick:
             said = bot_key(text)
             pick = next((k for k, f, a in options if said and said in (bot_key(f), bot_key(a), bot_key(f.split(" / ")[0]), bot_key(a.split(" / ")[0]))), "")
+        if not pick and said:
+            keys = {k for k, _, _ in options}
+            synonyms = PQ_SYNONYMS["job"] if question == "job" else {k: PQ_SYNONYMS[k] for k in ("yes", "no") if k in keys}
+            found = [k for k, terms in synonyms.items() if bot_matches_phrase(said, {bot_key(t) for t in terms})]
+            pick = found[0] if len(found) == 1 else ""
         if not pick:
             return bot_pq_ask(question, lang, data, again)
         value = pick
@@ -1378,10 +1447,17 @@ def bot_prequal(step, lang, choice, body):
         bounds = {"age": (15, 99), "income": (0, 10_000_000), "loan_amount": (0, 10_000_000)}[question]
         if value is None or not bounds[0] <= value <= bounds[1]:
             return bot_pq_ask(question, lang, data, "يرجى كتابة رقم فقط." if arabic else "Merci de répondre par un nombre.")
+    check = data.pop("income_check", None)
     data[question] = value
     # Moins de 19 ans : refus. 70 ans et plus (retraité ou non) : un conseiller rappelle (consigne du 03/12/2026).
     if question == "age" and value < PQ_MIN_AGE:
         return bot_pq_refuse(lang, data, "age")
+    if question == "income" and value < PQ_MIN_INCOME / 2.5 and check != value:
+        # Un zéro oublié (« 4000 » pour 40 000) ne doit pas suffire à refuser : montant sous 10 000 DA confirmé une fois.
+        amount = f"{value:,}".replace(",", " ")
+        return bot_pq_ask(question, lang, {**data, "income_check": value},
+                          f"كتبتم {amount} دج في الشهر. إذا هذا هو دخلكم، أعيدوا كتابة نفس الرقم؛ وإلا اكتبوا المبلغ الصحيح." if arabic else
+                          f"Vous avez écrit {amount} DA par mois. Si c'est bien votre revenu, renvoyez le même montant ; sinon, écrivez le bon montant.")
     if (question == "job" and value == "none") or (question == "income" and value < PQ_MIN_INCOME):
         return bot_pq_refuse(lang, data, "income")
     if question == "job":
@@ -1745,6 +1821,15 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
     if reply is None:
         return
     step, lang, text, buttons = reply
+    # Le robot ne comprend pas et répète la même phrase (« قولولنا اسم الموديل » ×5, 11/12/2026) : à la 3e fois, un conseiller.
+    with _db_lock, db() as con:
+        row = con.execute("SELECT text, n FROM chatbot_repeat WHERE phone=?", (phone,)).fetchone()
+        repeats = row[1] + 1 if row and row[0] == text else 1
+        con.execute("INSERT OR REPLACE INTO chatbot_repeat VALUES (?, ?, ?)", (phone, text, repeats))
+    if repeats >= 3 and not step.startswith("waiting_agent"):
+        step, buttons = "waiting_agent", []
+        text = ("سمحولنا، ما فهمناش مليح. راح يرد عليكم أحد مستشارينا هنا." if lang == "ar" else
+                "Désolé, je n'ai pas bien compris. Un conseiller va reprendre votre demande ici.")
     if opted_in and step.startswith("waiting_agent") and not business_open() and "16" not in text:
         text += "\n" + ("سيرد عليكم أحد مستشارينا عند استئناف العمل." if lang == "ar" else "Un conseiller vous répondra à la réouverture.")
     previous = state[0].partition("|")[0] if state else None
@@ -1898,7 +1983,10 @@ def handle_message(msg, value, direction="in"):
             and not (CHATBOT_ENABLED and (bot_state(phone) or ("", ""))[0] in ("done", "closed_choice", "closed_wait"))
             and should_reply_today(phone)):
         pnid = value.get("metadata", {}).get("phone_number_id") or WA_PHONE_NUMBER_ID
-        acknowledgement = wa_auto_numbers(AUTO_REPLY_TEXT)
+        # Langue de la conversation (robot), sinon celle de la légende ; message vocal ≠ document (11/12/2026).
+        ack_lang = (bot_state(phone) or ("", ""))[1] or closed_notice_language(event.get("text", ""), "")
+        acknowledgement = wa_auto_numbers(AUTO_REPLY_AUDIO[ack_lang if ack_lang == "ar" else "fr"] if mtype == "audio"
+                                          else AUTO_REPLY_TEXT_AR if ack_lang == "ar" else AUTO_REPLY_TEXT)
         wamid = send_text(pnid, num or uid, acknowledgement)
         if wamid:
             crm_post("/inbound", {"wamid": wamid, "wa_id": num, "user_id": uid, "type": "text", "text": acknowledgement,
@@ -2274,8 +2362,11 @@ def followup():
             or type(message_id) is not int or message_id < 1 or type(received) is not int
             or lang not in ("ar", "fr") or not isinstance(text, str) or not 1 <= len(text) <= 300):
         return jsonify(error="Relance invalide"), 400
-    text = wa_auto_numbers(text)
     phone = folder_key("" if BSUID_RE.fullmatch(to) else to, to)
+    known = (bot_state(phone) or ("", ""))[1]
+    if known in ("ar", "fr") and known != lang and text in FOLLOWUP_TEXTS.values():
+        lang, text = known, FOLLOWUP_TEXTS[known]
+    text = wa_auto_numbers(text)
     with phone_lock(phone):
         now = int(time.time())
         if not 23 * 3600 <= now - received < 86400:
@@ -2286,7 +2377,7 @@ def followup():
             row = con.execute("SELECT claimed_at, wamid, sent_at FROM chatbot_followup WHERE inbound_message=?",
                               (message_id,)).fetchone()
             if row and row[1]:
-                return jsonify(wamid=row[1], sent_at=row[2])
+                return jsonify(wamid=row[1], sent_at=row[2], text=text)
             if row and row[0] + 120 > now:
                 return jsonify(error="Relance en cours"), 409
             con.execute("INSERT OR REPLACE INTO chatbot_followup (inbound_message, claimed_at) VALUES (?, ?)",
@@ -2305,7 +2396,10 @@ def followup():
             con.execute("UPDATE chatbot_followup SET wamid=?, sent_at=? WHERE inbound_message=?", (wamid, sent_at, message_id))
             con.execute("INSERT INTO chatbot VALUES (?, 'resumed', ?) ON CONFLICT(phone) DO UPDATE "
                         "SET step=excluded.step, language=excluded.language", (phone, lang))
-        return jsonify(wamid=wamid, sent_at=sent_at)
+        return jsonify(wamid=wamid, sent_at=sent_at, text=text)  # texte réellement envoyé (langue de la conversation)
+
+
+FOLLOWUP_TEXTS = {"ar": "شكرًا لتواصلكم معنا. كيف يمكنني مساعدتكم؟", "fr": "Merci de nous avoir contactés. Comment puis-je vous aider ?"}
 
 
 @app.post("/send")

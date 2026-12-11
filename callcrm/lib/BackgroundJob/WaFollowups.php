@@ -36,7 +36,7 @@ final class WaFollowups extends TimedJob {
 				$result = json_decode((string)$response->getBody(),true);
 				if ($response->getStatusCode()>=300 || empty($result['wamid'])) continue;
 				$recipient = (string)$message['wa_id'];
-				$this->wa->record(['wa_id'=>$recipient,'wamid'=>$result['wamid'],'type'=>'bot_followup','text'=>$text,
+				$this->wa->record(['wa_id'=>$recipient,'wamid'=>$result['wamid'],'type'=>'bot_followup','text'=>is_string($result['text']??null)?$result['text']:$text,
 					'direction'=>'out','user'=>'auto','ts'=>(int)($result['sent_at']??time())]);
 			} catch (\Throwable) {
 				$this->logger->warning('Relance WhatsApp indisponible. Nouvelle tentative au prochain passage.', ['app'=>'callcrm']);

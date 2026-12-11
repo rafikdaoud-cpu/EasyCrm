@@ -151,5 +151,42 @@ r = app.bot_step(("faq", "fr"), "", "vos packs", config)
 ok(r and "/catalogue/packs/fr/" in r[2] and "motos" not in r[2], f"packs → {r}")
 r = app.bot_step(("faq", "ar"), "", "انواع الدراجات المتوفرة", config)
 ok(r and "https://cloud.csmtaksit.dz/catalogue/motos/" in r[2] and "CUXI II" in r[2], f"liste motos + lien → {r}")
+# Conversations réelles du 04 au 11/12/2026 : langue, modèles en lettres arabes, darija, montants.
+cat2 = {"listing": cat["listing"] + [dict(reference=r, designation=r, brand="VMS", family="Motos", availability="in_stock", m60=m) for r, m in
+        (("VMAX 200", "16305"), ("K-LIGHT", "12837"), ("B200", "20192"))]}
+def say2(q, state=("faq", "ar")):
+    return app.bot_learned_reply(state, "", q.strip().casefold(), cat2)[0] or ("", "", "", [])
+for q in ("فيماس 200", "حاب ندي فيماس 200", "فيماكس ٢٠٠", "في ماكس 200"):
+    r = say2(q); ok("VMAX 200" in r[2] and r[1] == "ar", f"{q} → VMAX 200 en arabe : {r}")
+r = say2("فيماس 200", ("price", "ar")); ok("16" in r[2] and "305" in r[2], f"étape prix : mensualité VMAX 200 → {r}")
+r = say2("كلايت"); ok("K-LIGHT" in r[2], f"كلايت → K-LIGHT : {r}")
+r = say2("Vms rk 200"); ok("RK200" in r[2] and r[1] == "ar", f"conversation arabe, modèle en latin : réponse en arabe → {r}")
+ok(app.bot_message_lang("Rafik Daoud", "ar") == "ar" and app.bot_message_lang("Bnp paribas", "ar") == "ar"
+   and app.bot_message_lang("Bonjour je veux une moto", "ar") == "fr" and app.bot_message_lang("Rafik Daoud", "fr") == "fr", "nom en latin : langue gardée")
+r = app.bot_prequal("pq_name|{}", "ar", "", "rafik daoud"); ok("كم عمركم" in r[2], f"nom en latin pendant la qualification arabe → {r}")
+r = app.bot_learned_reply(("pq_name|{}", "ar"), "", "rafik daoud", cat2)[0]; ok(r and "كم عمركم" in r[2], f"via le robot : question suivante en arabe → {r}")
+for q in ("Wsh kyn moto ga3", "Kayen raptor ? Chaal ydir ?"):
+    ok(app.bot_message_lang(q.casefold(), "") == "ar" and app.bot_first_lang(q.casefold()) == "ar", f"darija latine : {q}")
+for q, want in (("45000", 45000), ("45 000 da", 45000), ("4 ملاين", 40000), ("3ملاين و ربعمية", 34000), ("مليون", 10000),
+                ("نص مليون", 5000), ("45 الف", 45000), ("45k", 45000), ("٤٥٠٠٠", 45000), ("44", 44), ("30 سنة", 30), ("bonjour", None)):
+    ok(app.bot_pq_number(q) == want, f"montant {q} → {app.bot_pq_number(q)} (attendu {want})")
+r = app.bot_prequal("pq_job|{}", "ar", "", "عامل حر"); ok(r[0].startswith("pq_income"), f"عامل حر → libéral : {r}")
+r = app.bot_prequal("pq_job|{}", "ar", "", "نخدم عند روحي"); ok(r[0].startswith("pq_income"), f"نخدم عند روحي → libéral : {r}")
+r = app.bot_prequal("pq_loan|{}", "ar", "", "واه"); ok(r[0].startswith("pq_loan_amount"), f"واه → oui : {r}")
+r = app.bot_prequal("pq_income|{}", "ar", "", "4000"); ok(r[0].startswith("pq_income") and "4 000" in r[2], f"revenu bas : confirmation d'abord → {r}")
+r2 = app.bot_prequal(r[0], "ar", "", "4000"); ok(r2[0].startswith("waiting_agent") and '"verdict":"income"' in r2[0], f"même montant confirmé → refus : {r2}")
+r2 = app.bot_prequal(r[0], "ar", "", "40000"); ok(r2[0].startswith("pq_loan") and "income_check" not in r2[0], f"montant corrigé → suite : {r2}")
+ok(app.bot_prequal("pq_income|{}", "ar", "", "45000")[0].startswith("pq_loan"), "revenu suffisant : pas de confirmation")
+# Même phrase trois fois de suite → un conseiller prend la main.
+app.DB_PATH = os.path.join(tempfile.mkdtemp(), "state.db")
+sent = []
+app.wa_send = lambda pnid, payload: sent.append(payload["text"]["body"] if payload["type"] == "text" else payload["interactive"]["body"]["text"]) or "wamid.x"
+app.crm_post = lambda *a, **k: None
+app.hist_append = lambda *a, **k: None
+app.set_bot_state("213555", "price", "ar")
+for _ in range(3):
+    app.reply_with_bot("213555", "213555", "", {}, {"type": "text", "text": "كليماتيزور زرقاء", "ts": __import__("time").time()}, "",
+                       {"created": True, "chatbot": cat2})
+ok(len(sent) == 3 and sent[0] == sent[1] and "مستشارينا" in sent[2] and app.bot_state("213555")[0] == "waiting_agent", f"boucle → conseiller : {sent}")
 print(f"{fail} échec(s)" if fail else "wa-nextcloud : bot moto checks passed"); sys.exit(1 if fail else 0)
 
