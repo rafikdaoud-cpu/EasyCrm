@@ -194,6 +194,7 @@ class WaController extends Controller {
 		}
 		if ($routed) {
 			$this->s->audit(null, 'wa_bot_route', $pid, ($c['wa_id'] ?? '') . ' → ' . $routed . ' (' . $category . ')');
+			$this->s->addClientNote($pid, 'chatbot', 'Attribuée automatiquement par le robot WhatsApp à ' . $this->name($routed) . ' (' . $category . ').');
 			try {
 				$m = Server::get(\OCP\Notification\IManager::class);
 				$n = $m->createNotification();
@@ -260,7 +261,7 @@ class WaController extends Controller {
 			$result = ['income' => 'NON ÉLIGIBLE (revenu : sans revenu fixe ou moins de 25 000 DA)', 'age' => 'NON ÉLIGIBLE (moins de 19 ans)',
 				'cdd' => 'CDD : à rappeler pour confirmer et étudier le dossier', 'self' => 'commerçant / profession libérale : à rappeler pour étudier le dossier', 'senior' => '70 ans ou plus : à rappeler pour traiter le dossier', 'debt' => 'crédits en cours au-delà de 30 % du revenu : à rappeler pour étudier le dossier', 'ok' => 'éligible à étudier'][$verdict] ?? '';
 			$note = 'Pré-qualification WhatsApp : ' . implode(', ', $parts) . ($result !== '' ? '. Résultat : ' . $result . '.' : '.');
-			if ($refused && ($p['status'] ?? '') === 'nouveau') { $upd['status'] = 'non_eligible'; }
+			if ($refused && ($p['status'] ?? '') === 'nouveau') { $upd['status'] = \OCA\CallCrm\Service\Statuses::ROBOT; }
 		}
 		return [$upd, $note, $refused];
 	}

@@ -6,6 +6,8 @@ use OCP\IConfig;
 /** Statuts / réponses d'appel personnalisables (libellé, couleur, règles de saisie). */
 class Statuses {
 	public const MAX_CUSTOM = 20;
+	/** Classement automatique du robot WhatsApp (pré-qualification refusée) : posé par le robot seul, jamais proposé comme réponse d'appel. */
+	public const ROBOT = 'non_eligible_robot';
 	/** clé => [libellé, couleur, rappel obligatoire, note obligatoire, motif obligatoire] */
 	private const BUILTIN = [
 		'nouveau' => ['Nouveau', '#3b82f6', false, false, false],
@@ -15,6 +17,7 @@ class Statuses {
 		'pas_interesse' => ['Pas intéressé', '#888888', false, true, true],
 		'non_eligible' => ['Non éligible', '#8a4b9d', false, false, true],
 		'faux_numero' => ['Injoignable / faux numéro', '#c0392b', false, false, false],
+		'non_eligible_robot' => ['Non éligible (robot)', '#b48ac6', false, false, false],
 	];
 
 	private const REASONS = [
@@ -27,7 +30,7 @@ class Statuses {
 	];
 	private static function reasonOptions(string $key, array $f): array {
 		if (array_key_exists('reason_options',$f)) return self::cleanReasons($f['reason_options']);
-		if ($key==='nouveau') return [];
+		if ($key==='nouveau' || $key===self::ROBOT) return [];
 		// Preserve the existing administrator-defined refusal list on upgrade.
 		if (in_array($key,['pas_interesse','non_eligible'],true)) {
 			$old=json_decode((string)\OCP\Server::get(IConfig::class)->getAppValue('callcrm','reasons',''),true);
@@ -73,7 +76,7 @@ class Statuses {
 	private static function builtin(string $k, array $f): array {
 		[$label, $color, $cb, $note, $rs] = self::BUILTIN[$k];
 		$l = mb_substr(trim((string)($f['label'] ?? '')), 0, 40);
-		$isNew = $k === 'nouveau';
+		$isNew = $k === 'nouveau' || $k === self::ROBOT;   // statuts posés automatiquement : ni rappel, ni note, ni motif, pas une réponse d'appel
 		return ['key' => $k, 'label' => $l !== '' ? $l : $label, 'color' => self::color($f['color'] ?? '', $color),
 			'callback' => $isNew ? false : (array_key_exists('callback', $f) ? !empty($f['callback']) : $cb),
 			'note' => $isNew ? false : (array_key_exists('note', $f) ? !empty($f['note']) : $note),

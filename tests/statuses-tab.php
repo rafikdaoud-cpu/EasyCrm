@@ -10,6 +10,8 @@ class Config implements \OCP\IConfig {public array $v=[];public function getAppV
 $by = fn() => array_column(Statuses::all(), null, 'key');
 $s = $by();
 ok($s['rappel']['callback'] && !$s['rappel']['tab'] && $s['pas_interesse']['tab'], 'par défaut : onglet si pas de date de rappel');
+$r = $s[Statuses::ROBOT];
+ok($r['label']==='Non éligible (robot)' && !$r['result'] && !$r['reason'] && $r['active'] && $r['tab'] && !in_array(Statuses::ROBOT, Statuses::results(), true), 'classement du robot : visible, jamais proposé à l’appel');
 $cfg->v['statuses_cfg'] = json_encode([['key'=>'interesse','label'=>'Intéressé','callback'=>true,'active'=>true,'tab'=>true],['key'=>'s2a0d20','label'=>'Qualifié','active'=>true]]);
 $s = $by();
 ok($s['interesse']['tab'] && $s['interesse']['callback'], 'Intéressé : onglet tout en gardant la date de rappel');
