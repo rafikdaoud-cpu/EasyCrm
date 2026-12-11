@@ -6426,7 +6426,7 @@ function anaBoard(cat, saved, shared, board, query, saveBoard, toBuild) {
     h('p', {class:'muted'}, 'Faites glisser un graphique pour le déplacer, ou utilisez les flèches. Chaque graphique est recalculé à l’ouverture sur sa période (ex. « ce mois-ci »).'), msg, grid);
 }
 
-/** Pilotage → Catalogues (super administrateur) : visites des catalogues publics, produits consultés et clics WhatsApp (calcul horaire). */
+/** Pilotage → Catalogues (administrateurs et superviseurs) : visites des catalogues publics, produits consultés et clics WhatsApp (calcul horaire). */
 const CATALOGUES={electromenager:'Électroménager',electronique:'Électronique',meubles:'Meubles',motos:'Motos et quads',packs:'Packs électroménager'};
 function statTable(headers,rows,note){
  return h('div',{},h('div',{class:'crm-table-wrap'},h('table',{class:'t'},

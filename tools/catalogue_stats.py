@@ -14,6 +14,8 @@ import collections, datetime, glob, gzip, itertools, json, os, re, subprocess, s
 LOGS = '/var/log/apache2/domlogs/csmtak11/'
 ARCHIVES = '/home/csmtak11/logs/'
 OUT = '/home/csmtak11/.config/callcrm/catalogue-stats.json'
+# copie pour gestion (Support → Marketing), dans son volume privé monté sur /app/data ; propriétaire = utilisateur du conteneur
+GESTION = ('/var/lib/containers/storage/volumes/csmtaksit_gestion_private_data/_data/marketing/catalogue-stats.json', 10001)
 INTERNAL = ('197.140.142.231', '127.0.0.1', '::1', '100.')   # serveur et Netbird
 OFFICE = {'105.96.54.136'}                                   # adresse du bureau (annuaire AD)
 CATS = ('electromenager', 'electronique', 'meubles', 'motos', 'packs')
@@ -219,6 +221,17 @@ def main():
     except (KeyError, PermissionError):
         pass
     os.replace(tmp, OUT)
+    path, uid = GESTION
+    if os.path.isdir(os.path.dirname(os.path.dirname(path))):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + '.tmp', 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False)
+        for p in (os.path.dirname(path), path + '.tmp'):
+            try:
+                os.chown(p, uid, uid)
+            except PermissionError:
+                pass
+        os.replace(path + '.tmp', path)
 
 
 if __name__ == '__main__':
