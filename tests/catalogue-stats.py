@@ -53,4 +53,20 @@ assert (c['campagne'], c['vues'], c['visiteurs'], c['fiches'], c['whatsapp'], c[
 ct = {r['produit']: r for r in d['contacts']}
 assert ct['Frigo · VD5111BS']['contacts'] == 2 and ct['(catalogue)']['catalogue'] == 'packs' and d['total']['contacts'] == 3, d['contacts']
 assert d['statuts'] == ['Intéressé', 'Pas encore fiche client']
+# formulaire de demande /prospects/
+form = [
+    L('7.7.7.7', '/prospects/?fbclid=abc', ref='http://m.facebook.com/'), L('7.7.7.7', '/prospects/?fbclid=abc', st='304'),
+    L('7.7.7.7', '/catalogue/v.gif?c=prospects&t=debut&n=name&u=facebook&r=1'), L('7.7.7.7', '/catalogue/v.gif?c=prospects&t=abandon&n=salary&u=facebook&r=2'),
+    L('8.8.8.8', '/prospects/'), L('8.8.8.8', '/catalogue/v.gif?c=prospects&t=debut&n=name&r=3'), L('8.8.8.8', '/catalogue/v.gif?c=prospects&t=envoi&n=consent&r=4'),
+    L('8.8.8.8', '/catalogue/v.gif?c=prospects&t=abandon&n=consent&r=5'),       # pagehide après envoi : pas un abandon
+    L('8.8.8.8', '/prospects/index.php?r=' + 'a' * 64 + '&lang=ar'),            # page de confirmation : pas une visite
+]
+regs = [('2026-12-10', 'Motos', 'Facebook', 'facebook', 'Alger', 'Intéressé'), ('2026-12-10', 'Motos', 'Lien direct (WhatsApp, SMS, favori)', '(sans campagne)', 'Blida', 'Nouveau'),
+        ('2026-11-01', 'Meuble', 'Facebook', 'facebook', 'Alger', 'Nouveau')]   # avant la période des journaux : hors comptage
+p = cs.compute(form, regs=regs)['prospects']
+assert (p['vues'], p['visiteurs'], p['commences'], p['envoyes'], p['abandons'], p['demandes'], p['demandes_total']) == (2, 2, 2, 1, 1, 2, 3), p
+assert p['abandon_champs'] == [{'champ': 'Salaire', 'abandons': 1}], p['abandon_champs']
+src = {r['nom']: r for r in p['par_source']}
+assert src['Facebook']['visites'] == 1 and src['Facebook']['demandes'] == 1 and src['Facebook']['statuts'] == {'Intéressé': 1}, src
+assert p['jours'] == [{'jour': '2026-12-10', 'vues': 2, 'visiteurs': 2, 'demandes': 2}], p['jours']
 print('catalogue-stats ok')

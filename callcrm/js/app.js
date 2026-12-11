@@ -6444,6 +6444,22 @@ function campaignLink(){
  sel.onchange=upd;name.oninput=upd;upd();
  return h('div',{class:'bar'},h('strong',{},'Créer un lien : '),sel,name,out,copy);
 }
+/** Formulaire de demande (cloud.csmtaksit.dz/prospects/) : visites, formulaires commencés / envoyés / abandonnés, demandes et suite donnée dans Call CRM. */
+function prospectsStats(p,n,day){
+ if(!p)return h('p',{class:'muted'},'Pas encore calculé.');
+ const st=p.statuts||[],grp=(rows,label,visits)=>statTable([label,...(visits?['Visites']:[]),'Demandes',...st],
+  rows.map(r=>[[r.nom],...(visits?[n(r.visites)]:[]),n(r.demandes),...st.map(k=>n(r.statuts[k]))]));
+ return h('div',{},
+  priorityCards([['Visites du formulaire',p.vues],['Visiteurs',p.visiteurs],['Formulaires commencés',p.commences],['Abandonnés',p.abandons],['Demandes reçues',p.demandes]]),
+  h('p',{class:'muted'},'Taux de demande : '+(p.visiteurs?Math.round(100*p.demandes/p.visiteurs):0)+' % des visiteurs. « Commencés » et « abandonnés » sont mesurés depuis le 11/12/2026 (sans cookie) ; les demandes viennent du formulaire lui-même, avec le statut actuel de la fiche dans Call CRM.'),
+  h('h4',{},'Par jour'),statTable(['Jour','Visites','Visiteurs','Demandes'],(p.jours||[]).map(r=>[day(r.jour),n(r.vues),n(r.visiteurs),n(r.demandes)])),
+  h('h4',{},'Par source'),grp(p.par_source||[],'Source',true),
+  h('h4',{},'Par campagne'),grp(p.par_campagne||[],'Campagne'),
+  h('h4',{},'Par catégorie'),grp(p.par_categorie||[],'Catégorie'),
+  h('h4',{},'Par wilaya'),grp(p.par_wilaya||[],'Wilaya'),
+  h('h4',{},'Où les visiteurs abandonnent'),(p.abandon_champs||[]).length?statTable(['Dernier champ rempli','Abandons'],p.abandon_champs.map(r=>[[r.champ],n(r.abandons)]),'Le formulaire a été commencé puis quitté sans envoi ; le champ indiqué est le dernier touché.')
+   :h('p',{class:'muted'},'Aucun abandon mesuré pour l’instant (suivi depuis le 11/12/2026).'));
+}
 async function catalogueStatsPage(){
  const box=h('div',{},h('p',{class:'muted'},'Chargement…'));let d=null;
  // Actualiser : demande un recalcul (cron du serveur, chaque minute) puis attend le nouveau fichier.
@@ -6471,6 +6487,7 @@ async function catalogueStatsPage(){
   h('section',{class:'card'},h('h3',{},'Campagnes'),campaignLink(),(d.campagnes||[]).length?statTable(['Campagne','Pages vues','Visiteurs','Fiches ouvertes','Clics WhatsApp','Contacts',...st],
    d.campagnes.map(c=>[[c.campagne],n(c.vues),n(c.visiteurs),n(c.fiches),n(c.whatsapp),n(c.contacts),...st.map(k=>n(c.statuts[k]))]),'Une campagne = un lien créé ci-dessus (publicité Facebook, SMS, affiche…). Seule la page d’arrivée porte la campagne.')
    :h('p',{class:'muted'},'Aucune visite par lien de campagne pour l’instant.')),
+  h('section',{class:'card'},h('h3',{},'Formulaire de demande (page prospects)'),prospectsStats(d.prospects,n,day)),
   h('section',{class:'card'},h('h3',{},'Par jour'),statTable(['Jour','Pages vues','Visiteurs',...Object.values(CATALOGUES)],
    d.jours.map(r=>[day(r.jour),n(r.vues),n(r.visiteurs),...Object.keys(CATALOGUES).map(k=>n(r[k]))]))),
   h('section',{class:'card'},h('h3',{},'Produits les plus consultés'),d.produits.length?statTable(['Produit','Catalogue','Vus à l’écran','Fiches ouvertes','Taux d’ouverture','Clics WhatsApp'],

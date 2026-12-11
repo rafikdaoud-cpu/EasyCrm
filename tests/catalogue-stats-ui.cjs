@@ -11,7 +11,8 @@ test('callcrm: page Catalogues (super administrateur) affiche totaux, catalogues
   recherches:[{catalogue:'electromenager',terme:'samsung',recherches:3,sans_resultat:3}],filtres:[{catalogue:'motos',filtre:'quad',clics:5}],
   profondeur:[{catalogue:'motos',visites:10,'25':2,'50':3,'75':1,'100':4}],statuts:['Intéressé','Qualifié'],
   contacts:[{catalogue:'electromenager',produit:'Frigo · VD5111BS',contacts:2,statuts:{'Intéressé':1,'Qualifié':1}}],
-  campagnes:[{campagne:'fb-dec',vues:9,visiteurs:7,fiches:4,whatsapp:2,contacts:1,statuts:{'Qualifié':1}}]};
+  campagnes:[{campagne:'fb-dec',vues:9,visiteurs:7,fiches:4,whatsapp:2,contacts:1,statuts:{'Qualifié':1}}],
+  prospects:{vues:3063,visiteurs:2313,commences:4,envoyes:1,abandons:3,demandes:380,statuts:['Intéressé'],abandon_champs:[{champ:'Salaire',abandons:3}],par_categorie:[],par_source:[{nom:'Facebook',demandes:207,visites:2897,statuts:{'Intéressé':16}}],par_campagne:[],par_wilaya:[{nom:'Ghardaïa',demandes:15,statuts:{}}],jours:[{jour:'2026-12-11',vues:38,visiteurs:26,demandes:10}]}};
  const ctx=vm.createContext({document:doc,window:dom.window,setTimeout,Node:dom.window.Node,tab:'catalogues',api:async u=>{assert.equal(u,'/catalogue-stats');return data;},
   show:(...n)=>doc.querySelector('main').replaceChildren(...n)});
  vm.runInContext(source.slice(source.indexOf('const h ='),source.indexOf('async function api('))+source.slice(source.indexOf('const fmt ='),source.indexOf('\n',source.indexOf('const fmt =')))
@@ -19,7 +20,7 @@ test('callcrm: page Catalogues (super administrateur) affiche totaux, catalogues
   +source.slice(source.indexOf('const CATALOGUES='),source.indexOf("/** Rapport d'activité")),ctx);
  await vm.runInContext('catalogueStatsPage()',ctx);
  const text=doc.querySelector('main').textContent;
- for(const s of ['Pages vues','121','Motos et quads','CUXI 1','Facebook','53 %','20 h','samsung','quad','fb-dec','Frigo · VD5111BS','Qualifié','50 %']) assert.ok(text.includes(s),s);
+ for(const s of ['Pages vues','121','Motos et quads','CUXI 1','Facebook','53 %','20 h','samsung','quad','fb-dec','Frigo · VD5111BS','Qualifié','50 %','Formulaire de demande','Ghardaïa','Salaire']) assert.ok(text.includes(s),s);
  const [sel,name,link]=doc.querySelectorAll('main .bar select, main .bar input');name.value='FB Frigos!';name.dispatchEvent(new dom.window.Event('input'));
  assert.equal(link.value,'https://cloud.csmtaksit.dz/catalogue/electromenager/?utm_campaign=fbfrigos');
  const rows=[...doc.querySelectorAll('table')][0].querySelectorAll('tbody tr');assert.equal(rows.length,2);
