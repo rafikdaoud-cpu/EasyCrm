@@ -57,7 +57,13 @@ class Notifier implements INotifier {
 		if ($n->getSubject() === 'client_message') {
 			$what = ['image' => 'une photo', 'document' => 'une pièce jointe', 'audio' => 'un message vocal', 'video' => 'une vidéo'][$p['kind'] ?? ''] ?? 'un message';
 			$text = trim((string)($p['text'] ?? ''));
-			$n->setParsedSubject($name . (($p['kind'] ?? 'text') === 'text' && $text !== '' ? ' vous a écrit sur WhatsApp : « ' . $text . ' »' : ' vous a envoyé ' . $what . ' sur WhatsApp'));
+			$wait = (int)($p['waiting_minutes'] ?? 0);
+			if ($wait > 0) {
+				$n->setParsedSubject($name . ' vous relance sur WhatsApp après ' . $wait . ' min d’attente.');
+				$n->setParsedMessage($text === '' ? 'Ouvrez la conversation pour lui répondre.' : '« ' . $text . ' »');
+			} else {
+				$n->setParsedSubject($name . (($p['kind'] ?? 'text') === 'text' && $text !== '' ? ' vous a écrit sur WhatsApp : « ' . $text . ' »' : ' vous a envoyé ' . $what . ' sur WhatsApp'));
+			}
 			$n->setLink($this->url->linkToRouteAbsolute('callcrm.page.index') . '#wa=' . (int)$n->getObjectId());
 			$n->setIcon($this->url->getAbsoluteURL($this->url->imagePath('core', 'actions/comment.svg')));
 			return $n;

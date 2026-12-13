@@ -15,7 +15,9 @@ class WaInsights {
 
 	public function __construct(private IDBConnection $db) {}
 
-	public static function isHandoff(string $text): bool {
+	public static function isHandoff(string $text, string $type = ''): bool {
+		if ($type === 'bot_resume') return false;
+		if ($type === 'bot_handoff') return true;
 		foreach (self::HANDOFF as $mark) { if (str_contains($text, $mark)) return true; }
 		return false;
 	}
@@ -39,7 +41,7 @@ class WaInsights {
 				continue;
 			}
 			$user = (string)($r['user_id'] ?? '');
-			if ($user === 'auto') { if (!self::isHandoff($body)) $question = []; continue; }
+			if ($user === 'auto') { if (!self::isHandoff($body, (string)($r['type'] ?? ''))) $question = []; continue; }
 			if ($user === '' || !$question || $body === '' || (int)$r['created_at'] - $asked > 12 * 3600) { $question = []; continue; }
 			$q = mb_substr(implode(' / ', $question), 0, 300);
 			$hash = substr(hash('sha256', mb_strtolower($q) . "\n" . $body), 0, 16);
@@ -67,7 +69,7 @@ class WaInsights {
 			$out[$k]['conversations'][$r['conv_id']] = true;
 			$user = (string)($r['user_id'] ?? '');
 			if ($r['direction'] === 'in') $out[$k]['questions']++;
-			elseif ($user === 'auto') { $out[$k]['bot']++; if (self::isHandoff((string)$r['body'])) $out[$k]['handoffs']++; }
+			elseif ($user === 'auto') { $out[$k]['bot']++; if (self::isHandoff((string)$r['body'], (string)($r['type'] ?? ''))) $out[$k]['handoffs']++; }
 			elseif ($user !== '') $out[$k]['agents']++;
 		}
 		foreach ($out as $k => $v) {

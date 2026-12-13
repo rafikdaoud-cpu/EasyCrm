@@ -179,6 +179,7 @@ return ['routes' => [
 	['name' => 'api#create', 'url' => '/api/prospects', 'verb' => 'POST'],
 	['name' => 'api#update', 'url' => '/api/prospects/{id}/update', 'verb' => 'POST'],
 	['name' => 'wa#inbound', 'url' => '/api/wa/inbound', 'verb' => 'POST'],
+	['name' => 'wa#resumePending', 'url' => '/api/wa/resume-pending', 'verb' => 'POST'],
 	['name' => 'wa#status', 'url' => '/api/wa/status', 'verb' => 'POST'],
 	['name' => 'wa#bot', 'url' => '/api/wa/bot', 'verb' => 'POST'],
 	['name' => 'wa#list', 'url' => '/api/wa', 'verb' => 'GET'],

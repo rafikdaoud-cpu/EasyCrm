@@ -203,6 +203,25 @@ for _ in range(3):
                        {"created": True, "chatbot": cat2})
 ok(len(sent) == 3 and sent[0] == sent[1] and "مستشارينا" in sent[2] and app.bot_state("213555")[0] == "waiting_agent", f"boucle → conseiller : {sent}")
 
+phone = "213556"
+event = {"type": "text", "text": "Tab3tou l dar ?", "ts": __import__("time").time()}
+crm = {"created": True, "conv": 1, "msg": 2, "chatbot": cat2}
+with patch.object(app, "crm_post", return_value={"pending": True}) as post, patch.object(app, "business_open", return_value=False):
+    sent.clear()
+    app.reply_with_bot(phone, phone, "", {}, event, "", {**crm, "human_reply": True})
+    ok(not sent and app.bot_state(phone)[0] == "done", "le robot laisse répondre le commercial pendant l’attente")
+    app.reply_with_bot(phone, phone, "", {}, event, "", {**crm, "bot_resume": True})
+    ok(len(sent) == 1 and "رسالة آلية" in sent[0] and "التوصيل" in sent[0] and app.bot_state(phone)[0] == "closed_bot:faq",
+       f"reprise et réponse CRM en darija après la fermeture → {sent}")
+    ok(post.call_args_list[0].args == ("/resume-pending", {"conv": 1, "msg": 2})
+       and post.call_args_list[1].args[1]["type"] == "bot_resume", "vérification du CRM et reprise historisée")
+    post.return_value = {"pending": False}
+    app.reply_with_bot(phone, phone, "", {}, event, "", {**crm, "bot_resume": True})
+    ok(len(sent) == 1, "un commercial ayant répondu entre-temps annule la réponse automatique")
+    post.return_value = {"pending": True}
+    app.reply_with_bot(phone, phone, "", {}, {**event, "text": "Vous livrez à Oran ?"}, "", {**crm, "bot_resume": True})
+    ok(len(sent) == 2 and "Message automatique" in sent[-1] and "La livraison" in sent[-1], "reprise en français")
+
 # Ollama se limite au choix du thème. Le CRM rédige et fournit les chiffres.
 ollama_settings = {
     "DARIJA_OLLAMA_URL": "https://ollama.example.test:11434/",

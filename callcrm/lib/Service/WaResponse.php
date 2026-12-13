@@ -31,7 +31,7 @@ class WaResponse {
 
 	/**
 	 * Parcourt les messages (triés par conversation puis par date) : délais de première réponse par conseiller, et conversations
-	 * dont le client attend encore à $now. $rows : conv_id, direction, user_id, body, created_at.
+	 * dont le client attend encore à $now. $rows : conv_id, direction, type, user_id, body, created_at.
 	 */
 	public static function analyse(array $rows, int $now): array {
 		$delays = []; $waiting = []; $conv = null; $pending = null;
@@ -42,7 +42,7 @@ class WaResponse {
 			if ($r['conv_id'] !== $conv) { $flush(); $conv = $r['conv_id']; $pending = null; }
 			$at = (int)$r['created_at']; $user = (string)($r['user_id'] ?? '');
 			if ($r['direction'] === 'in') { $pending ??= $at; continue; }
-			if ($user === 'auto') { if (!WaInsights::isHandoff((string)$r['body'])) $pending = null; continue; }
+			if ($user === 'auto') { if (!WaInsights::isHandoff((string)$r['body'], (string)($r['type'] ?? ''))) $pending = null; continue; }
 			if ($user !== '' && $pending !== null) { $delays[] = ['agent' => $user, 'at' => $at, 'delay' => self::businessSeconds($pending, $at)]; $pending = null; }
 		}
 		$flush();
@@ -50,7 +50,7 @@ class WaResponse {
 	}
 
 	private function messages(int $since): array {
-		return $this->db->executeQuery('SELECT conv_id, direction, user_id, body, created_at FROM `*PREFIX*callcrm_wa_msg` WHERE created_at >= ? ORDER BY conv_id, created_at, id', [$since])->fetchAll();
+		return $this->db->executeQuery('SELECT conv_id, direction, type, user_id, body, created_at FROM `*PREFIX*callcrm_wa_msg` WHERE created_at >= ? ORDER BY conv_id, created_at, id', [$since])->fetchAll();
 	}
 
 	/** Par conseiller : réponses, délai moyen et médian (heures ouvrées), part sous 1 h — 7 derniers jours et 7 précédents. */

@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.90 · Le robot répond après une relance WhatsApp
+
+**Codex (OpenAI)** a ajouté la reprise sur un nouveau message texte après 30 minutes écoulées sans réponse humaine. Le délai débute au premier message client resté sans réponse ou au transfert explicite par le robot. La notification Nextcloud du commercial assigné indique la durée d’attente et ouvre la conversation, avec une seule notification en cours par conversation. Le relais utilise les réponses du CRM en français ou en darija et vérifie que la relance est toujours en attente avant l’envoi. Une réponse humaine récente rend la main au conseiller. Les tests couvrent le seuil, les messages périmés, les réponses humaines pendant la reprise et la réponse bilingue. [Déploiement](DEPLOY_NEXTCLOUD.md)
+
 ### Robot WhatsApp · questions en darija et exemples publiés dans Call CRM
 
 **Codex (OpenAI)** a amélioré les questions sur la livraison, les showrooms, le rappel et les pièces à fournir pendant l’attente d’un modèle. Une réponse d’information conserve l’étape du modèle. Les questions sur les pièces et les demandes explicites de conseiller ouvrent leur parcours habituel. Pour une question libre à classer, Ollama reçoit jusqu’à huit exemples filtrés des formulations et du dictionnaire publiés dans l’apprentissage Call CRM. Le classement privilégie les mots communs et la langue. Le modèle reste inchangé et les réponses s’appuient sur le catalogue et les règles du CRM. Les tests locaux couvrent le retour au modèle, la sélection d’exemples, le filtrage et la panne simulée. [Recette VPS](DEPLOY_NEXTCLOUD.md)

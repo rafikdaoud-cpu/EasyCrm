@@ -98,31 +98,40 @@ class WaController extends Controller {
 		$route = $this->routeByExtension($ev);
 		try { $r = $this->wa->record($ev, $route); } catch (\InvalidArgumentException $e) { return $this->err($e->getMessage()); }
 		$c = null;
+		$survey = null;
+		$next = null;
+		$data = ['ok'=>true, 'routed'=>$route !== null, 'recent_reply'=>false] + $r;
 		if ($r['created'] && ($ev['direction'] ?? 'in') === 'in') {
 			$c = $this->wa->conv($r['conv']);
 			$this->s->audit(null, 'wa_in', $c && $c['linked'] ? (int)$c['prospect_id'] : null, ($c['wa_id'] ?? '') . ' → ' . ($c && $c['owner'] ? $c['owner'] : 'file d’attente'));
+			$now = time();
+			$type = (string)($ev['type'] ?? 'text');
+			if ($c && $type === 'text') {
+				$survey = Server::get(WaSurvey::class);
+				$next = $survey->answer((int)$c['id'], (string)($ev['text'] ?? ''), $now);
+			}
+			$data['recent_reply'] = !empty($c['last_out_at']) && (int)$c['last_out_at'] > $now - Wa::WINDOW;
+			if ($c && !$route && $next === null && ($ev['chatbot'] ?? false) === true) {
+				$at = (int)($ev['ts'] ?? 0);
+				if ($at <= 0 || $at > $now + 300) $at = $now;
+				$data['stale_inbound'] = (int)$c['last_in_at'] > $at;
+				$canResume = !$data['stale_inbound'] && $type === 'text' && $at <= $now && $at > $now - Wa::WINDOW
+					&& trim((string)($ev['text'] ?? '')) !== '';
+				$data += $this->wa->chatbotControl((int)$c['id'], $at, $canResume);
+			}
 			if ($c && $c['owner']) {
 				$who = ($c['linked'] ? trim(($c['p_firstname'] ?? '') . ' ' . ($c['p_lastname'] ?? '')) : '') ?: ((string)($c['name'] ?? '') ?: (string)($c['wa_id'] ?? ''));
 				\OCA\CallCrm\Service\ClientNotify::send((string)$c['owner'], 'client_message', 'wa', (string)$c['id'],
-					['name' => $who, 'kind' => (string)($ev['type'] ?? 'text'), 'text' => mb_substr(trim((string)($ev['text'] ?? '')), 0, 120)]);
+					['name' => $who, 'kind' => $type, 'text' => mb_substr(trim((string)($ev['text'] ?? '')), 0, 120),
+						'waiting_minutes' => $data['waiting_minutes'] ?? 0]);
 			}
 		}
-		if ($c && ($ev['direction'] ?? 'in') === 'in' && ($ev['type'] ?? 'text') === 'text') {
-			$survey = Server::get(WaSurvey::class);
-			$next = $survey->answer((int)$c['id'], (string)($ev['text'] ?? ''), time());
-			if ($next !== null) {
-				$survey->deliver((string)$c['wa_id'], $next);
-				return new JSONResponse(['ok' => true, 'survey' => true, 'routed' => false] + $r);
-			}
+		if ($next !== null) {
+			$survey->deliver((string)$c['wa_id'], $next);
+			return new JSONResponse(['ok' => true, 'survey' => true, 'routed' => false] + $r);
 		}
-		$data = ['ok'=>true, 'routed'=>$route !== null,
-			'recent_reply'=>!empty($c['last_out_at']) && (int)$c['last_out_at'] > time()-Wa::WINDOW] + $r;
-		if ($c && !$route && ($ev['chatbot'] ?? false) === true) {
-			$at = (int)($ev['ts']??0);
-			if ($at<=0 || $at>time()+300) $at=time();
-			$data['stale_inbound'] = (int)$c['last_in_at']>$at;
-			$data['human_reply'] = $this->wa->humanHasControl((int)$c['id']);
-			if ((!$data['human_reply'] || ($ev['chatbot_requested'] ?? false) === true) && !$data['stale_inbound']) {
+		if (isset($data['human_reply']) && !$data['stale_inbound']) {
+			if (!$data['human_reply'] || ($ev['chatbot_requested'] ?? false) === true) {
 				$data['chatbot'] = Server::get(WaChatbot::class)->publishedConfig(true);
 				$data['chatbot']['learning_enabled'] = true;
 				$learning = Server::get(WaLearning::class);
@@ -133,6 +142,14 @@ class WaController extends Controller {
 		}
 		return new JSONResponse($data);
 	}
+
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function resumePending(int $conv, int $msg): JSONResponse {
+		if (!$this->secretOk()) { return $this->deny(); }
+		return new JSONResponse(['pending' => $this->wa->resumePending($conv, $msg, time())]);
+	}
+
 	/**
 	 * Réponses du chatbot (produit, modèle, wilaya) : la fiche prospect est créée ou complétée, et une fiche
 	 * sans commercial va au commercial le moins chargé de l'équipe du produit, qui est prévenu.

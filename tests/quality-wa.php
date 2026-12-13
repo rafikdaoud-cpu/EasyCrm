@@ -4,8 +4,9 @@ namespace OCP { interface IConfig {} interface IDBConnection {} }
 namespace OCP\DB\QueryBuilder { interface IQueryBuilder { const PARAM_INT=1,PARAM_STR=2,PARAM_INT_ARRAY=101,PARAM_STR_ARRAY=102; } }
 namespace {
 require __DIR__.'/../callcrm/lib/Service/WaInsights.php';require __DIR__.'/../callcrm/lib/Service/WaResponse.php';
+require __DIR__.'/../callcrm/lib/Service/Wa.php';
 require_once __DIR__.'/../callcrm/lib/Service/TeamScope.php';require __DIR__.'/../callcrm/lib/Service/Quality.php';
-use OCA\CallCrm\Service\{Quality,WaResponse};
+use OCA\CallCrm\Service\{Quality,Wa,WaResponse};
 $fail=0;$n=0;function ok($c,$m){global $fail,$n;$n++;if(!$c){$fail++;echo "FAIL $m\n";}}
 $t=fn(string $s)=>(new DateTimeImmutable($s,new DateTimeZone('Africa/Algiers')))->getTimestamp();
 // 2026-12-06 = dimanche ; 2026-12-04 = vendredi ; 2026-12-05 = samedi.
@@ -20,6 +21,7 @@ $rows=[
  $m(1,'out','ali','Bonjour, la CUXI II…',$t('2026-12-06 09:45')),
  $m(2,'in',null,'kayen frigo ?',$t('2026-12-06 10:00')),$m(2,'out','auto','إيه، عندنا الثلاجات…',$t('2026-12-06 10:00')),
  $m(3,'in',null,'allo ?',$t('2026-12-06 11:00')),$m(3,'out','auto','Merci de nous avoir contactés. Comment puis-je vous aider ?',$t('2026-12-06 11:10')),
+ $m(4,'in',null,'livraison ?',$t('2026-12-06 11:00')),$m(4,'out','auto','Message automatique. La livraison est gratuite.',$t('2026-12-06 11:35')) + ['type'=>'bot_resume'],
 ];
 $a=WaResponse::analyse($rows,$t('2026-12-06 14:00'));
 ok(count($a['delays'])===1 && $a['delays'][0]['agent']==='ali' && $a['delays'][0]['delay']===2700,'délai depuis le premier message, malgré le passage de main du robot');
@@ -29,5 +31,42 @@ ok($w['ali']['current']===['replies'=>2,'avg'=>3000,'median'=>5400,'within_hour'
 [$scores,$score,$elim]=Quality::score(Quality::defaultGridWa()['criteria'],[2,2,1,2,2,1,2,0,0,0]);
 ok($score===92 && !$elim && count($scores)===10,"notation WhatsApp : 12 / 13 points = 92");
 ok(Quality::score(Quality::defaultGridWa()['criteria'],[2,2,2,2,2,1,2,1])[1]===0,'critère éliminatoire : 0');
+$db = new PDO('sqlite::memory:');
+$db->exec('CREATE TABLE callcrm_wa_msg (id INTEGER PRIMARY KEY, conv_id INTEGER, direction TEXT, type TEXT, user_id TEXT, created_at INTEGER)');
+$wa = new Wa(new class($db) implements \OCP\IDBConnection {
+	public function __construct(private PDO $db) {}
+	public function executeQuery(string $sql, array $args): PDOStatement {
+		$statement = $this->db->prepare(str_replace('*PREFIX*', '', $sql));
+		$statement->execute($args);
+		return $statement;
+	}
+}, new class implements \OCP\IConfig {});
+$add = $db->prepare('INSERT INTO callcrm_wa_msg (conv_id, direction, type, user_id, created_at) VALUES (?, ?, ?, ?, ?)');
+$add->execute([1, 'out', 'text', 'ali', 900]);
+$add->execute([1, 'in', 'text', null, 1000]);
+$add->execute([1, 'out', 'text', 'auto', 1500]);
+ok($wa->chatbotControl(1, 1000, true)['human_reply'], 'le premier message démarre l’attente');
+ok(!$wa->chatbotControl(1, 2799, true)['bot_resume'], 'pas de reprise avant 30 min');
+ok($wa->chatbotControl(1, 2800, true) === ['human_reply'=>false, 'bot_resume'=>true, 'waiting_minutes'=>30],
+	'relance à 30 min malgré un accusé automatique');
+ok(!$wa->chatbotControl(1, 2900, false)['bot_resume'], 'message périmé ou non textuel : pas de reprise');
+$add->execute([1, 'in', 'text', null, 2800]);
+$msg = (int)$db->lastInsertId();
+ok($wa->resumePending(1, $msg, 2801), 'la relance est encore le dernier message client');
+$add->execute([1, 'out', 'text', 'ali', 2800]);
+ok(!$wa->resumePending(1, $msg, 2801) && $wa->chatbotControl(1, 2800, true)['human_reply'],
+	'la réponse commerciale à la même seconde annule l’envoi');
+$add->execute([1, 'in', 'text', null, 2800]);
+ok($wa->chatbotControl(1, 4600, true)['bot_resume'], 'un message après la réponse à la même seconde démarre une nouvelle attente');
+$add->execute([2, 'out', 'bot_handoff', 'auto', 1000]);
+ok($wa->chatbotControl(2, 2799, true)['human_reply'] && $wa->chatbotControl(2, 2800, true)['bot_resume'],
+	'le passage au conseiller établit aussi une attente');
+$add->execute([2, 'in', 'text', null, 2800]);
+$previous = (int)$db->lastInsertId();
+$add->execute([2, 'in', 'text', null, 2800]);
+ok(!$wa->resumePending(2, $previous, 2801), 'un message plus récent à la même seconde annule l’envoi');
+$add->execute([2, 'out', 'bot_resume', 'auto', 2801]);
+ok($wa->chatbotControl(2, 2802, true) === ['human_reply'=>false, 'bot_resume'=>false, 'waiting_minutes'=>0],
+	'pas de deuxième reprise après une réponse du robot');
 echo $fail?"$fail/$n quality wa checks FAILED\n":"callcrm: $n quality wa checks passed\n";exit($fail?1:0);
 }
