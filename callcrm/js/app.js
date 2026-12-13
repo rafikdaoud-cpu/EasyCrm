@@ -6560,6 +6560,7 @@ function assistantPage() {
   const reports = {
     activity:'Activité commerciale', sources:'Prospects par source', statuses:'Dossiers par statut', agents:'Appels par commercial',
     reasons:'Motifs de refus', callbacks:'Rappels programmés', late_callbacks:'Rappels en retard', interested:'Intéressés sans rappel',
+    client:'Rechercher une fiche client',
   };
   const report = h('select', {id:'crm-assistant-report'}, h('option', {value:''}, 'Choisir selon ma question'),
     Object.entries(reports).map(([value,label]) => h('option', {value}, label)));
@@ -6569,8 +6570,11 @@ function assistantPage() {
   const from = h('input', {type:'date', id:'crm-assistant-from'});
   const to = h('input', {type:'date', id:'crm-assistant-to'});
   const dates = h('div', {class:'bar', hidden:true}, h('label', {for:from.id}, 'Du'), from, h('label', {for:to.id}, 'Au'), to);
+  const clientQuery = h('input', {type:'search', maxlength:120, id:'crm-assistant-client'});
+  const lookup = h('div', {class:'bar', hidden:true}, h('label', {for:clientQuery.id}, 'Nom ou numéro'), clientQuery);
   const submit = h('button', {type:'submit', class:'primary'}, 'Afficher le résultat');
   period.addEventListener('change', () => { dates.hidden = period.value !== 'custom'; });
+  report.addEventListener('change', () => { lookup.hidden = report.value !== 'client'; });
 
   function excel(data) {
     const xlsx = window.XLSX;
@@ -6602,7 +6606,7 @@ function assistantPage() {
   const form = h('form', {class:'card crm-assistant-form'},
     h('label', {for:question.id}, 'Question sur le CRM'), question,
     h('div', {class:'bar'}, h('label', {for:report.id}, 'Rapport'), report,
-      h('label', {for:period.id}, 'Période'), period, submit), dates, message);
+      h('label', {for:period.id}, 'Période'), period, submit), dates, lookup, message);
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (submit.disabled) return;
@@ -6611,6 +6615,7 @@ function assistantPage() {
     message.textContent = report.value ? 'Calcul du rapport…' : 'Analyse de la question…';
     try {
       const body = {question:question.value.trim(), report:report.value, period:period.value};
+      if (report.value === 'client') body.query = clientQuery.value.trim();
       if (period.value === 'custom') { body.from = from.value; body.to = to.value; }
       const data = await api('/assistant', {method:'POST', body});
       renderReport(data);

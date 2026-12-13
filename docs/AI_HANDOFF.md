@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.89 · Recherche de fiches dans l’assistant IA
+
+**Codex (OpenAI)** a ajouté la recherche par nom ou numéro dans les fiches actives et le résultat avec lien, titulaire, statut et rappel. La recherche reprend la portée de `Store` et le masquage des coordonnées. Pour une question libre, le terme proposé par Ollama doit figurer dans le texte donné par l’utilisateur. La sélection directe du rapport accepte le terme dans son champ dédié. Le module ne conserve aucune question pour entraîner le modèle.
+
 ### Call CRM 0.61.88 · Assistant IA
 
 Pilote réalisé par **Codex (OpenAI)**. Accès limité aux administrateurs et aux superviseurs ayant les droits **Rapport** et **Utiliser l’assistant IA**. Le modèle `qwen3:14b` reçoit la question seule sur le tunnel SSH Ollama du VPS, à `127.0.0.1:11435`. Le code vérifie le thème et la période renvoyés, puis interroge les services du CRM dans le périmètre du compte connecté. Les huit rapports sont également accessibles par sélection directe. Les liens vers les fiches utilisent les droits habituels. Le bouton Excel suit le droit d’export et reprend les résultats affichés. `tests/assistant.php` couvre les permissions, les dates, le contrat Ollama et la validation du résultat. Aucun changement du relais WhatsApp.

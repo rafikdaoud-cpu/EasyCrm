@@ -22,7 +22,16 @@ namespace OCA\CallCrm\Service {
 			$this->queries[] = [$uid, $filters];
 			return [['source' => 'WhatsApp', 'n' => '4'], ['source' => 'WhatsApp', 'n' => '2']];
 		}
+		public function count(?string $uid, array $filters): int {
+			$this->queries[] = [$uid, $filters];
+			return 1;
+		}
+		public function search(?string $uid, array $filters, int $limit, int $offset): array {
+			return [['id' => 7, 'firstname' => 'Karim', 'lastname' => 'Test', 'phone' => '0550000000',
+				'assigned_to' => null, 'status' => 'nouveau', 'callback_at' => null]];
+		}
 	}
+	class Statuses { public static function labels(): array { return ['nouveau' => 'Nouveau']; } }
 	class Schedule { public static function current(): array { return ['week_start' => 7]; } }
 }
 namespace {
@@ -73,6 +82,11 @@ namespace {
 	verify($store->queries[1] === [null, ['reg_from' => strtotime('2026-12-07 Africa/Algiers'), 'reg_to' => strtotime('2026-12-09 Africa/Algiers')]], 'Les dates correspondent à la création, borne finale comprise.');
 	$request->fields['to'] = '2027-06-01';
 	verify((new AssistantController($request, $scope, $assistant))->ask()->status === 400, 'La période est bornée côté serveur.');
+	$request->fields = ['report' => 'client', 'query' => ' Karim Test '];
+	$masked = new Access('superviseur', ['mask', 'report', 'ai_assistant']);
+	$res = (new AssistantController($request, $masked, $assistant))->ask();
+	verify($store->queries[2] === ['superviseur-test', ['assistant_client'=>'Karim Test', 'nophone'=>true]], 'La recherche suit le périmètre et le masquage des coordonnées.');
+	verify($res->data['ids'] === [7] && $res->data['rows'] === [['Karim Test','Non attribué','Nouveau','—']], 'La liste renvoie la fiche sans coordonnées.');
 	verify(Assistant::parseIntent('{"report":"sources","period":"day","sql":"DROP TABLE prospects"}')['report'] === 'unsupported', 'Le modèle ne peut injecter aucun paramètre additionnel.');
 	verify(Assistant::parseIntent('{"report":"sources","period":["day"]}')['report'] === 'unsupported', 'Les données du modèle sont typées.');
 	echo "callcrm: assistant checks passed\n";

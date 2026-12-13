@@ -100,6 +100,15 @@ class Store {
 			foreach (empty($f['nophone']) ? ['lastname', 'firstname', 'email', 'phone', 'remarque', 'last_note'] : ['lastname', 'firstname', 'email'] as $c) { $or->add($qb->expr()->iLike($c, $qb->createNamedParameter($l))); }
 			$qb->andWhere($or);
 		}
+		if (!empty($f['assistant_client'])) {
+			foreach (preg_split('/\s+/u', $f['assistant_client'], -1, PREG_SPLIT_NO_EMPTY) as $term) {
+				$or = $qb->expr()->orX();
+				foreach (empty($f['nophone']) ? ['firstname', 'lastname', 'phone'] : ['firstname', 'lastname'] as $column) {
+					$or->add($qb->expr()->iLike($column, $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($term) . '%')));
+				}
+				$qb->andWhere($or);
+			}
+		}
 	}
 	/** Dernière modification : inscription, dernier appel consigné ou dernier événement de la fiche (note, modification, attribution…). */
 	private const MODIFIED_SQL = 'GREATEST(p.created_at, COALESCE(p.last_call_at, 0), COALESCE((SELECT MAX(e.created_at) FROM *PREFIX*callcrm_client_events e WHERE e.prospect_id = p.id), 0))';

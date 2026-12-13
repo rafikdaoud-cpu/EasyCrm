@@ -24,8 +24,10 @@ final class AssistantController extends Controller {
 		$report = $this->request->getParam('report', '');
 		$period = $this->request->getParam('period', 'default');
 		$question = $this->request->getParam('question', '');
+		$query = $this->request->getParam('query', '');
 		if (!is_string($report) || ($report !== '' && !isset(Assistant::REPORTS[$report])) ||
-			!in_array($period, Assistant::PERIODS, true) || !is_string($question) || mb_strlen($question) > 500) {
+			!in_array($period, Assistant::PERIODS, true) || !is_string($question) || mb_strlen($question) > 500 ||
+			!is_string($query) || mb_strlen($query) > 120) {
 			return new JSONResponse(['error' => 'Question ou filtre invalide.'], 400);
 		}
 		if ($report === '') {
@@ -41,12 +43,20 @@ final class AssistantController extends Controller {
 				return new JSONResponse(['error' => 'Cette demande ne correspond pas aux rapports disponibles pour ce test.'], 422);
 			}
 			if ($period === 'default') $period = $plan['period'];
+			if ($report === 'client' && trim($query) === '') {
+				$candidate = trim($plan['query'] ?? '');
+				if ($candidate !== '' && mb_stripos($question, $candidate) !== false) $query = $candidate;
+			}
+		}
+		$query = trim($query);
+		if ($report === 'client' && mb_strlen($query) < 3) {
+			return new JSONResponse(['error' => 'Renseignez le nom ou le numéro du client (au moins trois caractères).'], 400);
 		}
 		try {
 			$range = Assistant::range($period, $report, $this->request->getParam('from'), $this->request->getParam('to'), time());
 		} catch (\InvalidArgumentException $e) {
 			return new JSONResponse(['error' => $e->getMessage()], 400);
 		}
-		return new JSONResponse($this->assistant->run($this->access, $report, $range));
+		return new JSONResponse($this->assistant->run($this->access, $report, $range, $query));
 	}
 }
