@@ -1,5 +1,5 @@
 """Robot WhatsApp : questions sur l'offre de motos (« أنواع الدراجات المتوفرة ») → liste des modèles, pas de passage au conseiller."""
-import importlib.util, os, sys, tempfile
+import importlib.util, json, os, sys, tempfile
 from unittest.mock import Mock, patch
 os.environ.update({"WA_VERIFY_TOKEN": "t", "WA_APP_SECRET": "s", "WA_ACCESS_TOKEN": "a", "NC_URL": "https://nc.invalid", "NC_LOGIN": "x", "NC_APP_PASSWORD": "x"})
 spec = importlib.util.spec_from_file_location("wa_app", os.path.join(os.path.dirname(__file__), "..", "wa-nextcloud", "app.py"))
@@ -160,6 +160,18 @@ def say2(q, state=("faq", "ar")):
 for q in ("فيماس 200", "حاب ندي فيماس 200", "فيماكس ٢٠٠", "في ماكس 200"):
     r = say2(q); ok("VMAX 200" in r[2] and r[1] == "ar", f"{q} → VMAX 200 en arabe : {r}")
 r = say2("فيماس 200", ("price", "ar")); ok("16" in r[2] and "305" in r[2], f"étape prix : mensualité VMAX 200 → {r}")
+for step in ("price", "model"):
+    for wording, expected in (("Tab3tou l dar", "التوصيل"), ("Win rakom m7alkom", "دالي إبراهيم"),
+                              ("وقتاش تعيطولي", "سيتصل"), ("Vous livrez à Oran ?", "livraison")):
+        lang = "fr" if wording.startswith("Vous") else "ar"
+        reply = say2(wording, (step, "fr"))
+        ok(reply[:2] == (step, lang) and expected in reply[2], f"question annexe pendant {step} → {reply}")
+        follow_up = say2("فيماس 200", reply[:2])
+        ok("VMAX 200" in follow_up[2] and "305" in follow_up[2], f"modèle repris après la question → {follow_up}")
+    reply = say2("Nheb nhder m3a un conseiller", (step, "fr"))
+    ok(reply[:2] == ("waiting_agent", "ar"), f"demande explicite de conseiller pendant {step} → {reply}")
+    reply = say2("واش يلزمني من ورق", (step, "ar"))
+    ok(reply[0] == "dossier", f"question sur les pièces pendant {step} → {reply}")
 r = say2("كلايت"); ok("K-LIGHT" in r[2], f"كلايت → K-LIGHT : {r}")
 r = say2("Vms rk 200"); ok("RK200" in r[2] and r[1] == "ar", f"conversation arabe, modèle en latin : réponse en arabe → {r}")
 ok(app.bot_message_lang("Rafik Daoud", "ar") == "ar" and app.bot_message_lang("Bnp paribas", "ar") == "ar"
@@ -209,9 +221,32 @@ with patch.dict(os.environ, ollama_settings), patch.object(app.requests, "post",
        and payload["messages"][-1] == {"role": "user", "content": question} and not payload["think"]
        and not kwargs["allow_redirects"] and kwargs["headers"]["Authorization"] == "Bearer fake-proxy-token",
        "Ollama : requête native, modèle local et contenu limité à la question")
-    reply, _ = app.bot_learned_reply(("faq", "ar"), "", question, {})
+    reply, _ = app.bot_learned_reply(("faq", "ar"), "", question, {"aliases": [], "dictionary": []})
     ok(reply and reply[1] == "ar" and "التوصيل" in reply[2] and post.call_count == 2,
        f"Ollama : sélection d’une réponse CRM en arabe → {reply}")
+    for step in ("price", "model"):
+        post.reset_mock()
+        crm = {
+            "aliases": {"واش توصلو حدا الدار": "delivery", "رقمي 0551234567": "delivery",
+                        "question non validée": None, **{f"question banque {i}": "cash" for i in range(8)}},
+            "dictionary": {"توصلو": "delivery", "واه": "yes"},
+            "answers": [{"fr": "Réponse interne"}],
+            "listing": cat["listing"],
+        }
+        reply, _ = app.bot_learned_reply((step, "ar"), "", question, crm)
+        ok(reply[:2] == (step, "ar") and "التوصيل" in reply[2] and post.call_count == 1,
+           f"Ollama : question libre pendant {step} → {reply}")
+        prompt = post.call_args.kwargs["json"]["messages"][0]["content"]
+        examples = json.loads(prompt.split("Labelled examples from the CRM:\n")[1])
+        ok(len(examples) == 8 and examples[0] == {"text": "واش توصلو حدا الدار", "intent": "delivery"}
+           and {"text": "توصلو", "intent": "delivery"} in examples
+           and all(value not in prompt for value in ("0551234567", "non validée", "واه", "Réponse interne", "CUXI")),
+           "Ollama : exemples CRM publiés et filtrés, aucun catalogue ni réponse type dans le prompt")
+        post.reset_mock()
+        app.bot_learned_reply((step, "ar"), "", "cuxi ii", crm)
+        app.bot_learned_reply((step, "ar"), "", "VMX?", crm)
+        app.bot_learned_reply((step, "ar"), "", "نحب نهدر مع واحد", crm)
+        ok(not post.called, f"Ollama : modèle et demande explicite traités localement pendant {step}")
     post.reset_mock()
     app.bot_learned_reply(("faq", "ar"), "", "رقمي 0551234567 كيفاش؟", {})
     app.bot_learned_reply(("faq", "fr"), "", "je voudrais un conseiller", {})

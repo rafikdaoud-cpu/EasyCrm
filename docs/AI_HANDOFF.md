@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Robot WhatsApp · questions en darija et exemples publiés dans Call CRM
+
+**Codex (OpenAI)** a amélioré les questions sur la livraison, les showrooms, le rappel et les pièces à fournir pendant l’attente d’un modèle. Une réponse d’information conserve l’étape du modèle. Les questions sur les pièces et les demandes explicites de conseiller ouvrent leur parcours habituel. Pour une question libre à classer, Ollama reçoit jusqu’à huit exemples filtrés des formulations et du dictionnaire publiés dans l’apprentissage Call CRM. Le classement privilégie les mots communs et la langue. Le modèle reste inchangé et les réponses s’appuient sur le catalogue et les règles du CRM. Les tests locaux couvrent le retour au modèle, la sélection d’exemples, le filtrage et la panne simulée. [Recette VPS](DEPLOY_NEXTCLOUD.md)
+
 ### Atelier de code local mis de côté
 
 Le projet d’atelier de code a été mis de côté le 13 décembre 2026 à la demande de l’utilisateur. **Codex (OpenAI)** conserve la description et la référence de la version d’essai dans la note de reprise. [Note de reprise](ATELIER_OLLAMA.md)

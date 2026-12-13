@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Robot WhatsApp · darija et apprentissage Call CRM**. Déployer le relais seul avec `crm-deploy deploy <commit> --only wa`. Le relais réutilise le tunnel Ollama et les formulations publiées dans Call CRM. Pour la recette, demander une mensualité sans préciser le modèle, écrire « Tab3tou l dar ? », puis donner une référence du catalogue et vérifier sa mensualité. Tester aussi « Nheb nhder m3a un conseiller ». Aucune migration. Modification réalisée par **Codex (OpenAI)**.
+
 **Call CRM 0.61.89** ajoute la recherche de fiches dans l’assistant IA. Le superviseur retrouve les fiches de son périmètre et leur état, leur titulaire et la date de rappel. Le masquage des coordonnées s’applique aussi à la recherche. Le pilote utilise les données actuelles du CRM. Le tunnel VPS et les droits de la version 0.61.88 s’appliquent. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
 
 **Call CRM 0.61.88** ajoute **Pilotage → Assistant IA** pour le pilote administrateurs et superviseurs. Déployer Call CRM seul avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration de données. Les questions libres utilisent le tunnel SSH Ollama existant à `127.0.0.1:11435` et le modèle `qwen3:14b`. Les rapports sélectionnés directement utilisent le CRM seul. En recette, vérifier une question en darija, un rapport sur une période personnalisée, l’export et le refus avec un compte commercial. Modification réalisée par **Codex (OpenAI)**.
