@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.91 · « Jeton refusé » dans Transcription des appels**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Avec le compte `Admin.csm.nextcloud`, vérifier que **Autoriser le service (créer un jeton)** affiche le jeton et que l’état passe à **Service autorisé**. Le jeton est à renseigner dans le service Whisper. Modification réalisée par **Codex (OpenAI)**.
+
 **Call CRM 0.61.90 et relais WhatsApp · reprise après 30 minutes**. Déployer les deux composants ensemble avec `crm-deploy deploy <commit>`. Aucune migration de données. Pour la recette, faire répondre le commercial, envoyer un premier message client, puis relancer depuis le téléphone après 30 minutes sans réponse. Vérifier la réponse automatique et la notification du commercial assigné. Répondre depuis le CRM puis vérifier qu’un nouveau message client déclenche une nouvelle période d’attente. Modification réalisée par **Codex (OpenAI)**.
 
 **Robot WhatsApp · darija et apprentissage Call CRM**. Déployer le relais seul avec `crm-deploy deploy <commit> --only wa`. Le relais réutilise le tunnel Ollama et les formulations publiées dans Call CRM. Pour la recette, demander une mensualité sans préciser le modèle, écrire « Tab3tou l dar ? », puis donner une référence du catalogue et vérifier sa mensualité. Tester aussi « Nheb nhder m3a un conseiller ». Aucune migration. Modification réalisée par **Codex (OpenAI)**.

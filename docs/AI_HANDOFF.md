@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.91 · Autorisation de la transcription des appels
+
+**Codex (OpenAI)** a corrigé la priorité des routes de transcription. `POST /api/transcribe/token` aboutissait à la réception des résultats Whisper, qui renvoyait « Jeton refusé ». Les routes statiques passent en premier et les routes d’enregistrement exigent un identifiant numérique. Le jeton administrateur reste géré par le compte `Admin.csm.nextcloud`. [Déploiement](DEPLOY_NEXTCLOUD.md)
+
 ### Call CRM 0.61.90 · Le robot répond après une relance WhatsApp
 
 **Codex (OpenAI)** a ajouté la reprise sur un nouveau message texte après 30 minutes écoulées sans réponse humaine. Le délai débute au premier message client resté sans réponse ou au transfert explicite par le robot. La notification Nextcloud du commercial assigné indique la durée d’attente et ouvre la conversation, avec une seule notification en cours par conversation. Le relais utilise les réponses du CRM en français ou en darija et vérifie que la relance est toujours en attente avant l’envoi. Une réponse humaine récente rend la main au conseiller. Les tests couvrent le seuil, les messages périmés, les réponses humaines pendant la reprise et la réponse bilingue. [Déploiement](DEPLOY_NEXTCLOUD.md)

@@ -19,5 +19,14 @@ ok($c['text']==='Allô, CSM Taksit نعم'&&$c['model']==='large-v3','texte reco
 try{Transcripts::clean(['segments'=>[['start'=>'x','end'=>1]]]);ok(false,'segment invalide accepté');}catch(\InvalidArgumentException $e){ok(true,'');}
 ok(count(Transcripts::clean(['segments'=>array_fill(0,6000,['start'=>0,'end'=>1,'text'=>'a'])])['segments'])===5000,'5 000 segments au plus');
 ok(Transcripts::isOwner('Admin.csm.nextcloud')&&!Transcripts::isOwner('admin')&&!Transcripts::isOwner('admin.csm.nextcloud2'),'seul admin.csm.nextcloud gère le service');
+$routes = (require __DIR__.'/../callcrm/appinfo/routes.php')['routes'];
+$byName = array_column($routes, null, 'name');
+$routeNames = array_keys($byName);
+$result = $byName['transcribe#result'];
+ok(array_search('transcribe#token', $routeNames, true) < array_search('transcribe#result', $routeNames, true),
+	'la création du jeton est déclarée avant la réception de résultats');
+ok(preg_match('~^(?:'.($result['requirements']['id'] ?? '[^/]+').')$~D', '17') === 1
+	&& preg_match('~^(?:'.($result['requirements']['id'] ?? '[^/]+').')$~D', 'token') === 0,
+	'la route de résultat accepte un identifiant numérique et exclut le chemin token');
 echo $fail?"$fail/$n transcript checks FAILED\n":"callcrm: $n transcript checks passed\n";exit($fail?1:0);
 }
