@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Atelier de code local pour les deux CRM
+
+**Codex (OpenAI)** a ajouté `tools/crm-atelier.sh` pour ouvrir Aider avec Qwen sur des branches indépendantes de Call CRM Nextcloud et Gestion. Le contexte initial comprend la carte des fichiers Git et la documentation du projet. Une demande en langage naturel peut aboutir à un correctif local. L’administrateur relit le diff et déclenche les tests et l’intégration dans le circuit de déploiement existant. [Installation, usage et récupération d’un correctif](ATELIER_OLLAMA.md)
+
 ### Call CRM 0.61.89 · Recherche de fiches dans l’assistant IA
 
 **Codex (OpenAI)** a ajouté la recherche par nom ou numéro dans les fiches actives et le résultat avec lien, titulaire, statut et rappel. La recherche reprend la portée de `Store` et le masquage des coordonnées. Pour une question libre, le terme proposé par Ollama doit figurer dans le texte donné par l’utilisateur. La sélection directe du rapport accepte le terme dans son champ dédié. Le module ne conserve aucune question pour entraîner le modèle.

@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+Pour examiner le code des deux CRM et préparer des modifications avec Ollama, utiliser l’atelier de code publié par **Codex (OpenAI)**. Il se lance sur le VPS et utilise le tunnel Ollama existant. [Atelier de code avec Ollama](ATELIER_OLLAMA.md)
+
 **Call CRM 0.61.89** ajoute la recherche de fiches dans l’assistant IA. Le superviseur retrouve les fiches de son périmètre et leur état, leur titulaire et la date de rappel. Le masquage des coordonnées s’applique aussi à la recherche. Le pilote utilise les données actuelles du CRM. Le tunnel VPS et les droits de la version 0.61.88 s’appliquent. Aucune migration. Modification réalisée par **Codex (OpenAI)**.
 
 **Call CRM 0.61.88** ajoute **Pilotage → Assistant IA** pour le pilote administrateurs et superviseurs. Déployer Call CRM seul avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration de données. Les questions libres utilisent le tunnel SSH Ollama existant à `127.0.0.1:11435` et le modèle `qwen3:14b`. Les rapports sélectionnés directement utilisent le CRM seul. En recette, vérifier une question en darija, un rapport sur une période personnalisée, l’export et le refus avec un compte commercial. Modification réalisée par **Codex (OpenAI)**.
