@@ -176,3 +176,23 @@ Le chatbot répond aussi aux questions sur la livraison, gratuite dans toutes le
 ### Relance après 23 h sans réponse commerciale
 
 Le cron Nextcloud appelle le service pour relancer un client entre 23 h et 24 h après son dernier message, quand aucun commercial n’a répondu. Le texte est sélectionné en français ou en arabe suivant le dernier message. Le service vérifie la fenêtre WhatsApp et conserve le résultat dans SQLite pour éviter les doublons par message entrant. Déployer avec Call CRM 0.58.58 et laisser le cron Nextcloud actif.
+
+## Ollama pour le robot WhatsApp
+
+Sur le VPS, vérifier que l’adresse prévue répond et que la liste contient le modèle local. Utiliser une URL HTTPS pour une connexion via Internet ou une adresse joignable par un tunnel privé.
+
+```sh
+curl -fsS --connect-timeout 4 --max-time 8 'https://erp.csmtaksit.dz:11434/api/tags'
+```
+
+Renseigner ces variables dans `/home/csmtak11/wa-nextcloud/.env` après vérification de la connexion. L’URL de base se termine avant `/api/chat`. Si le proxy HTTPS utilise un jeton Bearer, le renseigner dans `DARIJA_OLLAMA_TOKEN` sur le VPS.
+
+```dotenv
+DARIJA_OLLAMA_URL=https://erp.csmtaksit.dz:11434
+DARIJA_OLLAMA_MODEL=qwen3:14b
+DARIJA_OLLAMA_TIMEOUT=12
+```
+
+Déployer le relais avec `crm-deploy deploy <commit> --only wa`. Si le relais est déjà à jour et que seul le `.env` change, le recharger avec `systemctl restart wa-nextcloud`. Vérifier ensuite le service avec `systemctl is-active wa-nextcloud`.
+
+Ollama ne reçoit qu’une question libre passée par le filtre du chatbot. Le filtre écarte notamment les liens, les e-mails et les longues suites de chiffres. Des informations personnelles saisies en texte libre peuvent subsister. Le modèle choisit un thème et le CRM construit la réponse à partir de son catalogue et des règles. Les demandes reconnues par le CRM gardent leur priorité. Une panne ou l’absence de thème exploitable laisse le CRM répondre selon ses règles habituelles. Retirer les deux variables `DARIJA_OLLAMA_URL` et `DARIJA_OLLAMA_MODEL` puis relancer le relais pour désactiver Ollama.

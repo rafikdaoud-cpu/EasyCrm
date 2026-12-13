@@ -1,5 +1,6 @@
 """Robot WhatsApp : questions sur l'offre de motos (« أنواع الدراجات المتوفرة ») → liste des modèles, pas de passage au conseiller."""
 import importlib.util, os, sys, tempfile
+from unittest.mock import Mock, patch
 os.environ.update({"WA_VERIFY_TOKEN": "t", "WA_APP_SECRET": "s", "WA_ACCESS_TOKEN": "a", "NC_URL": "https://nc.invalid", "NC_LOGIN": "x", "NC_APP_PASSWORD": "x"})
 spec = importlib.util.spec_from_file_location("wa_app", os.path.join(os.path.dirname(__file__), "..", "wa-nextcloud", "app.py"))
 app = importlib.util.module_from_spec(spec); spec.loader.exec_module(app)
@@ -189,5 +190,42 @@ for _ in range(3):
     app.reply_with_bot("213555", "213555", "", {}, {"type": "text", "text": "كليماتيزور زرقاء", "ts": __import__("time").time()}, "",
                        {"created": True, "chatbot": cat2})
 ok(len(sent) == 3 and sent[0] == sent[1] and "مستشارينا" in sent[2] and app.bot_state("213555")[0] == "waiting_agent", f"boucle → conseiller : {sent}")
+
+# Ollama se limite au choix du thème. Le CRM rédige et fournit les chiffres.
+ollama_settings = {
+    "DARIJA_OLLAMA_URL": "https://ollama.example.test:11434/",
+    "DARIJA_OLLAMA_MODEL": "qwen3:14b",
+    "DARIJA_OLLAMA_TOKEN": "fake-proxy-token",
+    "DARIJA_OPENAI_API_KEY": "unused-fallback",
+}
+question = "واش تجيبوه حدا الباب؟"
+result = Mock(status_code=200)
+result.json.return_value = {"message": {"content": '{"intent":"delivery"}'}}
+with patch.dict(os.environ, ollama_settings), patch.object(app.requests, "post", return_value=result) as post:
+    ok(app.bot_classify_intent(question) == "delivery", "Ollama : thème validé")
+    target, kwargs = post.call_args.args[0], post.call_args.kwargs
+    payload = kwargs["json"]
+    ok(target == "https://ollama.example.test:11434/api/chat" and payload["model"] == "qwen3:14b"
+       and payload["messages"][-1] == {"role": "user", "content": question} and not payload["think"]
+       and not kwargs["allow_redirects"] and kwargs["headers"]["Authorization"] == "Bearer fake-proxy-token",
+       "Ollama : requête native, modèle local et contenu limité à la question")
+    reply, _ = app.bot_learned_reply(("faq", "ar"), "", question, {})
+    ok(reply and reply[1] == "ar" and "التوصيل" in reply[2] and post.call_count == 2,
+       f"Ollama : sélection d’une réponse CRM en arabe → {reply}")
+    post.reset_mock()
+    app.bot_learned_reply(("faq", "ar"), "", "رقمي 0551234567 كيفاش؟", {})
+    app.bot_learned_reply(("faq", "fr"), "", "je voudrais un conseiller", {})
+    app.bot_learned_reply(('pq_name|{}', "fr"), "", "Comment Karim ?", {})
+    ok(not post.called, "Ollama : ignorer le numéro, le conseiller explicite et la qualification")
+    for content in ('{"intent":"unknown"}', '{"intent":"prix_achat"}', '{"intent":["delivery"]}',
+                    '{"intent":"delivery","reply":"prix de vente interne"}', 'Texte libre'):
+        result.json.return_value = {"message": {"content": content}}
+        ok(app.bot_classify_intent(question) is None, f"Ollama : résultat non autorisé ignoré → {content}")
+    post.reset_mock()
+    post.side_effect = app.requests.Timeout()
+    reply, _ = app.bot_learned_reply(("faq", "ar"), "", question, {})
+    baseline = app.bot_step(("faq", "ar"), "", question, {})
+    ok(reply == baseline and post.call_count == 1, "Ollama : panne, parcours CRM et aucun renvoi vers OpenAI")
+
 print(f"{fail} échec(s)" if fail else "wa-nextcloud : bot moto checks passed"); sys.exit(1 if fail else 0)
 

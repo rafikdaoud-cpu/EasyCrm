@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Robot WhatsApp · Ollama**. Déployer le relais avec `crm-deploy deploy <commit> --only wa`. L’intégration est facultative et se règle dans le `.env` du relais. Le modèle classe les questions en darija et le CRM fournit les réponses. Aucune migration. Modification réalisée par **Codex (OpenAI)**. [Configuration et test depuis le VPS](../wa-nextcloud/README.md#ollama-pour-le-robot-whatsapp)
+
 **Call CRM 0.61.47** accepte les horodatages Google Sheets du type `2026/10/28 9:10:48 PM GMT+1`. Pour rattraper des réponses antérieures au curseur, sélectionner la source concernée, enregistrer une date de départ antérieure et relancer son import. Aucune migration. 
 **Call CRM 0.61.46** étend **Vider le catalogue** aux produits ajoutés aux fiches clients. Le récapitulatif indique le nombre de produits du catalogue et le nombre de retraits des fiches. La chronologie conserve la désignation, la référence, la marque, la famille, la date d’ajout et son auteur. Le nouveau fichier Excel peut ensuite être publié. Aucune migration.
 

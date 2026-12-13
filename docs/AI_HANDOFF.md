@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Robot WhatsApp · classification Darija par Ollama
+
+**Codex (OpenAI)** a ajouté le fournisseur local Ollama dans `wa-nextcloud/app.py`. Les règles CRM, le dictionnaire et les demandes explicites de conseiller sont évalués dans le parcours existant. Le fournisseur reçoit une question filtrée et ne renvoie qu’un thème validé dans la liste du CRM. Les communications de prix, de disponibilité et de qualification se fondent sur les règles du CRM. Quand Ollama est configuré et indisponible, le robot suit son parcours habituel sans envoyer la question à OpenAI. `tests/wa-bot.py` couvre le contrat HTTP, la réponse CRM, les contenus exclus et la panne simulée. [Configuration du relais](../wa-nextcloud/README.md#ollama-pour-le-robot-whatsapp)
+
 ### Call CRM 0.61.47 · Horodatages Google Sheets
 
 Nous avons étendu le parseur au format année/mois/jour avec AM/PM et décalage GMT. La date est convertie en heure d’Alger avant la comparaison avec le curseur par source. Le format historique reste accepté. Cas couverts dans `tests/gsheet-import.php`.
