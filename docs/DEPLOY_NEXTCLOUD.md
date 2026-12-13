@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.88** ajoute **Pilotage → Assistant IA** pour le pilote administrateurs et superviseurs. Déployer Call CRM seul avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration de données. Les questions libres utilisent le tunnel SSH Ollama existant à `127.0.0.1:11435` et le modèle `qwen3:14b`. Les rapports sélectionnés directement utilisent le CRM seul. En recette, vérifier une question en darija, un rapport sur une période personnalisée, l’export et le refus avec un compte commercial. Modification réalisée par **Codex (OpenAI)**.
+
 **Robot WhatsApp · Ollama**. Déployer le relais avec `crm-deploy deploy <commit> --only wa`. L’intégration est facultative et se règle dans le `.env` du relais. Le modèle classe les questions en darija et le CRM fournit les réponses. Aucune migration. Modification réalisée par **Codex (OpenAI)**. [Configuration et test depuis le VPS](../wa-nextcloud/README.md#ollama-pour-le-robot-whatsapp)
 
 **Call CRM 0.61.47** accepte les horodatages Google Sheets du type `2026/10/28 9:10:48 PM GMT+1`. Pour rattraper des réponses antérieures au curseur, sélectionner la source concernée, enregistrer une date de départ antérieure et relancer son import. Aucune migration. 

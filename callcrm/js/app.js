@@ -1117,11 +1117,12 @@ function nav() {
   if (['admin','superviseur','commercial'].includes(me.role) && !me.can.mask) t.push(['call-history','Historique des appels']);
   if (me.can.quality || me.can.quality_scope || me.can.satisfaction) t.push(['qualite','Qualité']);
   if (me.can.report) t.push(['rapport','Rapport']);
+  if (me.can.ai_assistant) t.push(['assistant','Assistant IA']);
   if (me.can.catalogue_stats) t.push(['catalogues','Catalogues']);
   if (me.can.quality_mine) t.push(['evaluations','Mes évaluations']);
   if (['admin','superviseur'].includes(me.role)) t.push(['manques','Appels manqués'],['commerciaux','Commerciaux'],['documents','Pièces reçues'],['enregistrements','Enregistrements'],['annonce','Annonce']);
   if (me.role==='admin'||me.role==='superviseur'||me.can.report_settings) t.push(['gsheet-monitor','Suivi Google Sheets']);
-  const SEC = {priorities:'Travail','gsheet-monitor':'Gestion',pilotage:'Pilotage',catalogues:'Pilotage','mon-tableau':'Pilotage',qualite:'Pilotage',rapport:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
+  const SEC = {priorities:'Travail','gsheet-monitor':'Gestion',pilotage:'Pilotage',catalogues:'Pilotage','mon-tableau':'Pilotage',qualite:'Pilotage',rapport:'Pilotage',assistant:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
   const items = []; let last = '';
   for (const [key, label] of t) { const sec = SEC[key] || 'Outils'; if (sec !== last) { items.push(h('div', {class:'crm-nav-sec'}, sec)); last = sec; }
     items.push(h('button', {class:(key === 'dossiers' ? inDossiers : tab === key) ? 'on' : '', 'data-k':key,
@@ -1138,7 +1139,7 @@ function nav() {
       h('span', {}, h('strong', {}, who), h('small', {class:'muted'}, role))),
     h('div', {class:'crm-credit muted'}, 'By Rafik DAOUD'));
 }
-function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='priorities'){prioritiesPage();return;} if(k==='gsheet-monitor'){gsheetMonitorPage();return;} if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='catalogues'){catalogueStatsPage();return;} if(k==='analyses'){analysesPage();return;} if(k==='mon-tableau'){analysesPage('board');return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),catalogBar(),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
+function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='priorities'){prioritiesPage();return;} if(k==='gsheet-monitor'){gsheetMonitorPage();return;} if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='assistant'){assistantPage();return;} if(k==='catalogues'){catalogueStatsPage();return;} if(k==='analyses'){analysesPage();return;} if(k==='mon-tableau'){analysesPage('board');return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),catalogBar(),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
 /** Onglets des états de dossiers (au-dessus de la liste). */
 function dossierTabs() {
   const states = TABS.slice(); if (me.can.all) states.push(['tous','Tous']);
@@ -6550,6 +6551,76 @@ async function catalogueStatsPage(){
 }
 
 /** Rapport d'activité : période au choix (du … au …), analyse et graphiques ; impression / PDF ; réglages de l'envoi automatique (heure, destinataires : droit report_settings). */
+function assistantPage() {
+  const message = h('p', {role:'status', class:'muted'});
+  if (!me.can.ai_assistant) { show(h('h2', {}, 'Assistant IA'), h('p', {}, 'Accès refusé.')); return; }
+  const results = h('section', {class:'card crm-assistant-result', hidden:true, 'aria-label':'Résultat du rapport'});
+  const question = h('textarea', {rows:2, dir:'auto', maxlength:500, id:'crm-assistant-question',
+    placeholder:'Par exemple  ·  Combien de prospects avons-nous reçus cette semaine ?'});
+  const reports = {
+    activity:'Activité commerciale', sources:'Prospects par source', statuses:'Dossiers par statut', agents:'Appels par commercial',
+    reasons:'Motifs de refus', callbacks:'Rappels programmés', late_callbacks:'Rappels en retard', interested:'Intéressés sans rappel',
+  };
+  const report = h('select', {id:'crm-assistant-report'}, h('option', {value:''}, 'Choisir selon ma question'),
+    Object.entries(reports).map(([value,label]) => h('option', {value}, label)));
+  const periods = {default:'Selon la demande', day:'Aujourd’hui', yesterday:'Hier', week:'Cette semaine', last_week:'Semaine dernière',
+    month:'Ce mois', last_month:'Mois dernier', last7:'7 derniers jours', last30:'30 derniers jours', custom:'Dates personnalisées'};
+  const period = h('select', {id:'crm-assistant-period'}, Object.entries(periods).map(([value,label]) => h('option', {value}, label)));
+  const from = h('input', {type:'date', id:'crm-assistant-from'});
+  const to = h('input', {type:'date', id:'crm-assistant-to'});
+  const dates = h('div', {class:'bar', hidden:true}, h('label', {for:from.id}, 'Du'), from, h('label', {for:to.id}, 'Au'), to);
+  const submit = h('button', {type:'submit', class:'primary'}, 'Afficher le résultat');
+  period.addEventListener('change', () => { dates.hidden = period.value !== 'custom'; });
+
+  function excel(data) {
+    const xlsx = window.XLSX;
+    if (!xlsx) { message.textContent = 'Export Excel indisponible. Rechargez la page.'; return; }
+    try {
+      const book = xlsx.utils.book_new();
+      const range = data.range ? ['Période', data.range.from + ' → ' + data.range.to] : ['Période', 'Situation actuelle'];
+      xlsx.utils.book_append_sheet(book, xlsx.utils.aoa_to_sheet([[data.title], range, ['Résultats affichés', data.rows.length],
+        ['Nombre de résultats', data.total], [], data.columns, ...data.rows]), 'Rapport CRM');
+      xlsx.writeFile(book, 'callcrm_assistant.xlsx');
+    } catch (error) { message.textContent = error.message; }
+  }
+
+  function renderReport(data) {
+    const range = data.range ? 'Du ' + data.range.from + ' au ' + data.range.to : 'Situation actuelle';
+    const rows = data.rows.map((row, index) => h('tr', {}, row.map((value, column) => h('td', {},
+      column === 0 && data.ids[index] ? h('button', {type:'button', onclick:() => detail(data.ids[index]), title:'Ouvrir le dossier'}, value) : value))));
+    results.replaceChildren(
+      h('div', {class:'bar'}, h('h3', {}, data.title), h('span', {class:'muted'}, range),
+        data.can_export && me.can.export && data.rows.length ? h('button', {type:'button', onclick:() => excel(data)}, 'Exporter en Excel') : ''),
+      data.total > rows.length ? h('p', {class:'muted'}, rows.length + ' résultats affichés sur ' + data.total + '.') : '',
+      rows.length ? h('div', {class:'crm-assistant-table'}, h('table', {class:'grid'}, h('thead', {},
+        h('tr', {}, data.columns.map(label => h('th', {scope:'col'}, label)))), h('tbody', {}, rows)))
+        : h('p', {class:'muted'}, 'Aucun résultat pour cette sélection.')
+    );
+    results.hidden = false;
+  }
+
+  const form = h('form', {class:'card crm-assistant-form'},
+    h('label', {for:question.id}, 'Question sur le CRM'), question,
+    h('div', {class:'bar'}, h('label', {for:report.id}, 'Rapport'), report,
+      h('label', {for:period.id}, 'Période'), period, submit), dates, message);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    results.hidden = true;
+    message.textContent = report.value ? 'Calcul du rapport…' : 'Analyse de la question…';
+    try {
+      const body = {question:question.value.trim(), report:report.value, period:period.value};
+      if (period.value === 'custom') { body.from = from.value; body.to = to.value; }
+      const data = await api('/assistant', {method:'POST', body});
+      renderReport(data);
+      message.textContent = '';
+    } catch (error) { message.textContent = error.message; }
+    finally { submit.disabled = false; }
+  });
+  show(h('h2', {}, 'Assistant IA'), form, results);
+}
+
 async function reportPage(){
  const today=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
  const from=h('input',{type:'date',value:today,'aria-label':'Du'}),to=h('input',{type:'date',value:today,'aria-label':'Au'});

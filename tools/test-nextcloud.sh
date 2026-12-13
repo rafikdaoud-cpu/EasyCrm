@@ -23,6 +23,7 @@ node tests/source-stats-ui.cjs
 "$PHP_BIN" tests/wa-survey.php
 "$PHP_BIN" tests/statuses-tab.php
 "$PHP_BIN" tests/daily-report.php
+"$PHP_BIN" tests/assistant.php
 "$PHP_BIN" tests/transcripts.php
 node tests/admin-panels-ui.cjs
 node tests/catalogue-stats-ui.cjs

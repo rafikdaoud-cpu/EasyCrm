@@ -65,6 +65,7 @@ class Access {
 		'quality_scope' => ['admin', 'superviseur'],
 		'quality_internal' => ['admin', 'superviseur'],
 		'quality_export' => ['admin', 'superviseur'],
+		'ai_assistant' => ['admin', 'superviseur'],
 		'scripts' => ['admin'], 'quality_grid' => ['admin'], 'statuses' => ['admin', 'superviseur'], 'duplicates' => ['admin', 'superviseur'], 'bot_learning' => ['admin', 'superviseur'], 'satisfaction' => ['admin', 'superviseur'], 'report' => ['admin', 'superviseur'], 'analytics' => ['admin', 'superviseur'],
 	];
 	public function __construct(private IUserSession $us, private IGroupManager $gm) {}
@@ -107,6 +108,7 @@ class Access {
 		'fields' => ['Configurer le CRM', 'Champs, réglages, simulateur.'],
 		'analytics' => ['Construire ses propres statistiques', 'Statistiques → Mes analyses : graphiques par glisser-déposer (barres, courbes, camemberts, tableaux, cartes de chaleur), enregistrés pour soi. Périmètre d’équipe respecté.'],
 		'report' => ['Voir et générer le rapport d’activité', 'Menu Rapport : générer le rapport sur une période, l’imprimer ou l’enregistrer en PDF. L’heure d’envoi automatique et les destinataires sont réservés au super administrateur.'],
+		'ai_assistant' => ['Utiliser l’assistant IA', 'Pilote réservé aux administrateurs et superviseurs disposant du droit Rapport.'],
 		'satisfaction' => ['Gérer l’enquête de satisfaction WhatsApp', 'Activer l’enquête envoyée aux clients après un échange WhatsApp, rédiger les questions (français et arabe) et consulter les notes de satisfaction par commercial.'],
 		'bot_learning' => ['Valider l’apprentissage du robot WhatsApp', 'Publier ou écarter les formulations, transformer les réponses des conseillers en réponses types du robot, voir le bilan du robot.'],
 		'duplicates' => ['Traiter les fiches en double', 'Consulter, fusionner ou écarter les doublons dans son périmètre.'],

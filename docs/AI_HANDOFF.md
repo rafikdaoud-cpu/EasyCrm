@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.88 · Assistant IA
+
+Pilote réalisé par **Codex (OpenAI)**. Accès limité aux administrateurs et aux superviseurs ayant les droits **Rapport** et **Utiliser l’assistant IA**. Le modèle `qwen3:14b` reçoit la question seule sur le tunnel SSH Ollama du VPS, à `127.0.0.1:11435`. Le code vérifie le thème et la période renvoyés, puis interroge les services du CRM dans le périmètre du compte connecté. Les huit rapports sont également accessibles par sélection directe. Les liens vers les fiches utilisent les droits habituels. Le bouton Excel suit le droit d’export et reprend les résultats affichés. `tests/assistant.php` couvre les permissions, les dates, le contrat Ollama et la validation du résultat. Aucun changement du relais WhatsApp.
+
 ### Robot WhatsApp · classification Darija par Ollama
 
 **Codex (OpenAI)** a ajouté le fournisseur local Ollama dans `wa-nextcloud/app.py`. Les règles CRM, le dictionnaire et les demandes explicites de conseiller sont évalués dans le parcours existant. Le fournisseur reçoit une question filtrée et ne renvoie qu’un thème validé dans la liste du CRM. Les communications de prix, de disponibilité et de qualification se fondent sur les règles du CRM. Quand Ollama est configuré et indisponible, le robot suit son parcours habituel sans envoyer la question à OpenAI. `tests/wa-bot.py` couvre le contrat HTTP, la réponse CRM, les contenus exclus et la panne simulée. [Configuration du relais](../wa-nextcloud/README.md#ollama-pour-le-robot-whatsapp)
