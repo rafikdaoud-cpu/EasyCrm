@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Outil de déploiement · interpréteur Python**. Actualiser le clone de déploiement avec `git -C /root/easycrm pull --ff-only origin main`. Les contrôles syntaxiques de `--only callcrm` se limitent à Call CRM. Pour WhatsApp, le contrôle utilise le Python du relais (`/home/csmtak11/wa-nextcloud/venv/bin/python` par défaut, réglable avec `WA_PYTHON`). Le contrôle affiche la cause d’une erreur Python. Modification réalisée par **Codex (OpenAI)**.
+
 **Call CRM 0.61.91 · « Jeton refusé » dans Transcription des appels**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Avec le compte `Admin.csm.nextcloud`, vérifier que **Autoriser le service (créer un jeton)** affiche le jeton et que l’état passe à **Service autorisé**. Le jeton est à renseigner dans le service Whisper. Modification réalisée par **Codex (OpenAI)**.
 
 **Call CRM 0.61.90 et relais WhatsApp · reprise après 30 minutes**. Déployer les deux composants ensemble avec `crm-deploy deploy <commit>`. Aucune migration de données. Pour la recette, faire répondre le commercial, envoyer un premier message client, puis relancer depuis le téléphone après 30 minutes sans réponse. Vérifier la réponse automatique et la notification du commercial assigné. Répondre depuis le CRM puis vérifier qu’un nouveau message client déclenche une nouvelle période d’attente. Modification réalisée par **Codex (OpenAI)**.

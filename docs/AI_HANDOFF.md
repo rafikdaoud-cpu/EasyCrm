@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Déploiement VPS · contrôles de syntaxe par composant
+
+**Codex (OpenAI)** a corrigé le blocage de `--only callcrm` provoqué par la validation systématique du relais avec le Python système du VPS. Le relais est validé avec le Python de son environnement virtuel. Actualiser le clone VPS pour que `crm-deploy` charge le script corrigé. [Déploiement](DEPLOY_NEXTCLOUD.md)
+
 ### Call CRM 0.61.91 · Autorisation de la transcription des appels
 
 **Codex (OpenAI)** a corrigé la priorité des routes de transcription. `POST /api/transcribe/token` aboutissait à la réception des résultats Whisper, qui renvoyait « Jeton refusé ». Les routes statiques passent en premier et les routes d’enregistrement exigent un identifiant numérique. Le jeton administrateur reste géré par le compte `Admin.csm.nextcloud`. [Déploiement](DEPLOY_NEXTCLOUD.md)

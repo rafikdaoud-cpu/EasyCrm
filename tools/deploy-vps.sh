@@ -27,6 +27,7 @@ LOG="${LOG:-/var/log/callcrm-deploy.log}"
 KEEP=5
 WA_SERVICE="${WA_SERVICE:-wa-nextcloud}"
 WA_HEALTH="${WA_HEALTH:-http://127.0.0.1:8085/}"
+WA_PYTHON="${WA_PYTHON:-$WA/venv/bin/python}"
 
 say() { printf '%s\n' "$*"; printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$LOG" 2>/dev/null || true; }
 die() { say "ERREUR : $*"; exit 1; }
@@ -60,11 +61,21 @@ cmd_check() {
   local c; c=$(deployed callcrm); [ -n "$c" ] && { local n; n=$(git -C "$REPO" rev-list --count "$c..origin/main" -- callcrm wa-nextcloud/app.py); say "$n commit(s) à déployer depuis GitHub"; }
 }
 
-lint() { # $1 dossier extrait
+lint() { # $1 dossier extrait, $2 composant demandé (vide pour les deux)
   local bad=0
-  while IFS= read -r -d '' f; do "$PHP" -l "$f" >/dev/null 2>&1 || { say "PHP invalide : ${f#$1/}"; bad=1; }; done < <(find "$1/callcrm/lib" "$1/callcrm/appinfo" -name '*.php' -print0)
-  while IFS= read -r -d '' f; do node --check "$f" 2>/dev/null || { say "JavaScript invalide : ${f#$1/}"; bad=1; }; done < <(find "$1/callcrm/js" -maxdepth 1 -name '*.js' -print0)
-  [ -f "$1/wa-nextcloud/app.py" ] && { python3 -m py_compile "$1/wa-nextcloud/app.py" 2>/dev/null || { say "Python invalide : wa-nextcloud/app.py"; bad=1; }; }
+  if [ "$2" != wa ]; then
+    while IFS= read -r -d '' f; do "$PHP" -l "$f" >/dev/null 2>&1 || { say "PHP invalide : ${f#$1/}"; bad=1; }; done < <(find "$1/callcrm/lib" "$1/callcrm/appinfo" -name '*.php' -print0)
+    while IFS= read -r -d '' f; do node --check "$f" 2>/dev/null || { say "JavaScript invalide : ${f#$1/}"; bad=1; }; done < <(find "$1/callcrm/js" -maxdepth 1 -name '*.js' -print0)
+  fi
+  if [ "$2" != callcrm ]; then
+    if [ ! -x "$WA_PYTHON" ]; then
+      say "Python du relais WhatsApp introuvable ou non exécutable : $WA_PYTHON"
+      bad=1
+    elif ! "$WA_PYTHON" -m py_compile "$1/wa-nextcloud/app.py"; then
+      say "Python invalide : wa-nextcloud/app.py (interpréteur : $WA_PYTHON)"
+      bad=1
+    fi
+  fi
   return $bad
 }
 
@@ -116,15 +127,16 @@ deploy_wa() { # $1 commit, $2 dossier extrait, $3 dry-run, $4 force
 cmd_deploy() {
   local ref=origin/main only='' tests=0 dry=0 force=0
   while [ $# -gt 0 ]; do case "$1" in
-    --only) only=$2; shift ;; --tests) tests=1 ;; --dry-run) dry=1 ;; --force) force=1 ;; -*) die "option inconnue : $1" ;; *) ref=$1 ;; esac; shift; done
+    --only) case "${2:-}" in callcrm|wa) only=$2 ;; *) die "--only attend callcrm ou wa" ;; esac; shift ;;
+    --tests) tests=1 ;; --dry-run) dry=1 ;; --force) force=1 ;; -*) die "option inconnue : $1" ;; *) ref=$1 ;; esac; shift; done
   [ -z "$(git -C "$REPO" status --porcelain)" ] || die "le dépôt $REPO a des modifications non commitées : le déploiement se fait depuis GitHub"
   git -C "$REPO" fetch -q origin
   local c; c=$(git -C "$REPO" rev-parse --verify "$ref^{commit}") || die "référence inconnue : $ref"
   git -C "$REPO" merge-base --is-ancestor "$c" origin/main || [ $force = 1 ] || die "$ref n'est pas dans main sur GitHub (--force pour déployer quand même)"
   local tmp; tmp=$(mktemp -d); trap "rm -rf '$tmp'" EXIT
   git -C "$REPO" archive "$c" callcrm wa-nextcloud | tar -x -C "$tmp"
-  lint "$tmp" || die "vérification de syntaxe en échec : rien n'a été déployé"
-  if [ $tests = 1 ]; then git -C "$REPO" worktree add -f -q "$tmp/wt" "$c"; (cd "$tmp/wt" && PHP_BIN="$PHP" bash tools/test-nextcloud.sh >"$tmp/tests.log" 2>&1) || { git -C "$REPO" worktree remove -f "$tmp/wt"; tail -20 "$tmp/tests.log"; die "tests en échec : rien n'a été déployé"; }
+  lint "$tmp" "$only" || die "vérification de syntaxe en échec : rien n'a été déployé"
+  if [ $tests = 1 ]; then git -C "$REPO" worktree add -f -q "$tmp/wt" "$c"; (cd "$tmp/wt" && PHP_BIN="$PHP" WA_PYTHON="$WA_PYTHON" bash tools/test-nextcloud.sh >"$tmp/tests.log" 2>&1) || { git -C "$REPO" worktree remove -f "$tmp/wt"; tail -20 "$tmp/tests.log"; die "tests en échec : rien n'a été déployé"; }
     git -C "$REPO" worktree remove -f "$tmp/wt"; say "tests : tous passés"; fi
   say "déploiement du commit $(echo "$c" | cut -c1-9) ($(git -C "$REPO" log -1 --format=%s "$c" | cut -c1-70))"
   [ "$only" = wa ] || deploy_callcrm "$c" "$tmp" "$dry" "$force"
