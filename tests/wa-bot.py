@@ -35,6 +35,16 @@ def say(q, state=("faq", "ar")):
 for q in ("Cuxi2 ?", "Ch7al  cuxy2", "cuxy 2"):
     ok("CUXI II" in say(q)[2] or "9868.45" in say(q)[2], f"{q} → CUXI II : {say(q)}")
 ok("CUXI II" in say("Cuxi kayen ?")[2] and "CUXI 1" in say("Cuxi kayen ?")[2], "cuxi seul : les deux versions")
+for phrase in ("Cuxi kayen ?", "Ch7al Cuxi ?"):
+    choices = say(phrase)
+    ok(len(choices[3]) == 2 and choices[0].startswith("pick_variant|"), f"versions cliquables de CUXI : {choices}")
+    pick, _ = app.bot_learned_reply(choices[:2], choices[3][0][0], choices[3][0][1], cat)
+    ok(choices[3][0][1] in pick[2] and pick[0].startswith("product_context|"), "clic : mensualité de la référence choisie")
+    stale, _ = app.bot_learned_reply(choices[:2], choices[3][0][0], "", {"listing": []})
+    ok(stale[0] == "price", "une ancienne option n’autorise aucune réponse sur un modèle retiré")
+multi = say("Kayen Coral ? Ch7al par mois ? Twaslou l’Oran ?")
+ok(all(s in multi[2] for s in ("TWISTER CORAL", "متوفر في المخزون", "13\u00a0057", "التوصيل", "/catalogue/motos/")),
+   f"stock, mensualité, livraison et catalogue dans une seule réponse : {multi}")
 for q in ("Vms rk 200", "درجات ناريه rk200", "K200"):
     ok("RK200" in say(q)[2], f"{q} → RK200 : {say(q)}")
 ok("TWISTER CORAL" in say("Vms coral")[2], "marque + modèle")
@@ -251,6 +261,18 @@ for _ in range(3):
                        {"created": True, "chatbot": cat2})
 ok(len(sent) == 3 and all("livraison" in text for text in sent) and app.bot_state("213557")[0] != "waiting_agent",
    "une réponse valable répétée ne déclenche plus un transfert")
+with patch.object(app, "wa_send", return_value="wamid.variants") as send:
+    app.reply_with_bot("213559", "213559", "", {}, {"type": "text", "text": "Cuxi ?", "ts": __import__("time").time()}, "",
+                       {"created": True, "chatbot": cat2})
+    payload = send.call_args.args[1]
+    ok(payload["interactive"]["type"] == "list" and len(payload["interactive"]["action"]["sections"][0]["rows"]) == 2,
+       "même deux variantes sont envoyées sous forme de liste WhatsApp")
+with patch.object(app, "crm_post") as post, patch.dict(os.environ, {"DARIJA_COLLECT_ENABLED": "0"}):
+    app.set_bot_state("213560", "faq", "ar")
+    app.reply_with_bot("213560", "213560", "", {}, {"type": "text", "text": "واش نقدر ندير تبديل خاص؟", "ts": __import__("time").time()}, "",
+                       {"created": True, "chatbot": {"learning_enabled": True, "learning_collect": True}})
+    ok(any(call.args[0] == "/learning/collect" for call in post.call_args_list),
+       "l’activation de la collecte depuis Call CRM est suivie par le relais")
 
 phone = "213556"
 event = {"type": "text", "text": "Tab3tou l dar ?", "ts": __import__("time").time()}
@@ -335,6 +357,11 @@ with patch.dict(os.environ, ollama_settings), patch.object(app.requests, "post",
         app.bot_learned_reply((step, "ar"), "", "VMX?", crm)
         app.bot_learned_reply((step, "ar"), "", "نحب نهدر مع واحد", crm)
         ok(not post.called, f"Ollama : modèle et demande explicite traités localement pendant {step}")
+    post.reset_mock()
+    combined, unresolved = app.bot_learned_reply(("faq", "ar"), "", "ch7al coral ? " + question, cat)
+    ok("TWISTER CORAL" in combined[2] and "التوصيل" in combined[2] and unresolved is None and post.call_count == 1
+       and post.call_args.kwargs["json"]["messages"][-1]["content"] == question,
+       "Ollama reçoit seulement la clause non comprise, le CRM fournit la mensualité et la livraison")
     post.reset_mock()
     app.bot_learned_reply(("faq", "ar"), "", "رقمي 0551234567 كيفاش؟", {})
     app.bot_learned_reply(("faq", "fr"), "", "je voudrais un conseiller", {})

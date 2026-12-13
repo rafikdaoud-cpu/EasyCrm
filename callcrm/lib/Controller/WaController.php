@@ -135,6 +135,7 @@ class WaController extends Controller {
 				$data['chatbot'] = Server::get(WaChatbot::class)->publishedConfig(true);
 				$data['chatbot']['learning_enabled'] = true;
 				$learning = Server::get(WaLearning::class);
+				$data['chatbot']['learning_collect'] = $learning->collection();
 				$data['chatbot']['aliases'] = $learning->aliases();
 				$data['chatbot']['dictionary'] = $learning->dictionary();
 				$data['chatbot']['answers'] = $learning->botAnswers();
@@ -524,8 +525,10 @@ class WaController extends Controller {
 	#[NoCSRFRequired]
 	public function collectLearning(): JSONResponse {
 		if (!$this->secretOk()) return $this->deny();
+		$learning = Server::get(WaLearning::class);
+		if ($learning->collection() === false) return new JSONResponse(['ok'=>false]);
 		try {
-			Server::get(WaLearning::class)->submit((string)$this->request->getParam('phrase', ''), null, null);
+			$learning->submit((string)$this->request->getParam('phrase', ''), null, null);
 		} catch (\InvalidArgumentException) {
 			return new JSONResponse(['ok'=>false]);
 		}
@@ -616,9 +619,25 @@ class WaController extends Controller {
 	#[NoAdminRequired]
 	public function learningStats(): JSONResponse {
 		if (!$this->a->can('bot_learning')) return $this->deny();
-		$pending = array_filter(Server::get(WaLearning::class)->rows(), fn($r) => $r['status'] === 'pending' && ($r['kind'] ?? 'phrase') === 'phrase');
-		usort($pending, fn($a, $b) => $b['count'] <=> $a['count']);
-		return new JSONResponse(Server::get(WaInsights::class)->stats() + ['unresolved' => array_map(fn($r) => ['phrase' => $r['phrase'], 'count' => $r['count']], array_slice($pending, 0, 20))]);
+		$learning = Server::get(WaLearning::class);
+		$pending = array_filter($learning->rows(), fn($r) => $r['status'] === 'pending'
+			&& ($r['kind'] ?? 'phrase') === 'phrase' && $r['count'] > 0);
+		uasort($pending, fn($a, $b) => ($b['count'] <=> $a['count']) ?: ($b['updated'] <=> $a['updated']));
+		$unresolved = [];
+		foreach (array_slice($pending, 0, 20, true) as $id=>$row) {
+			$unresolved[] = ['id'=>$id, 'phrase'=>$row['phrase'], 'count'=>$row['count']];
+		}
+		return new JSONResponse(Server::get(WaInsights::class)->stats() + ['unresolved'=>$unresolved, 'collection'=>$learning->collection()]);
+	}
+
+	#[NoAdminRequired]
+	public function learningCollection(): JSONResponse {
+		if (!$this->a->can('bot_learning')) return $this->deny();
+		$enabled = $this->request->getParam('enabled');
+		if (!is_bool($enabled)) return $this->err('Choisissez d’activer ou de désactiver la collecte.');
+		Server::get(WaLearning::class)->setCollection($enabled);
+		$this->s->audit($this->a->uid(), 'wa_learning_collection', null, $enabled ? 'activée' : 'désactivée');
+		return new JSONResponse(['collection'=>$enabled]);
 	}
 
 	// ---------- interface ----------
@@ -659,7 +678,8 @@ class WaController extends Controller {
 				'file_name' => $m['file_name'] ?: ($m['file_path'] ? basename((string)$m['file_path']) : null), 'mime' => $m['mime'], 'user' => $m['user_id'], 'user_name' => $this->name($m['user_id'] && !in_array($m['user_id'], ['auto', 'app'], true) ? $m['user_id'] : null) ?: ($m['user_id'] === 'auto' ? 'Réponse automatique' : ($m['user_id'] === 'app' ? 'Appli WhatsApp' : '')),
 				'status' => $m['status'], 'at' => (int)$m['created_at']];
 		}, $this->wa->messages($id));
-		return new JSONResponse(['conv' => $this->out($c), 'messages' => $msgs, 'can' => ['reply' => $this->canReply(), 'assign' => $this->canAssign()]]);
+		return new JSONResponse(['conv' => $this->out($c), 'messages' => $msgs,
+			'handoff' => WaInsights::handoffSummary($msgs), 'can' => ['reply' => $this->canReply(), 'assign' => $this->canAssign()]]);
 	}
 	/** Conversation liée à une fiche (bloc WhatsApp de la fiche prospect) */
 	#[NoAdminRequired]

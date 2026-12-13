@@ -737,6 +737,17 @@ def bot_in_stock(row):
     return row.get("availability") == "in_stock"
 
 
+def bot_variant_id(row):
+    key = json.dumps([row["reference"], row["designation"]], ensure_ascii=False)
+    return "variant_" + hashlib.sha256(key.encode()).hexdigest()[:24]
+
+
+def bot_variant_reply(rows, lang, text, months=60):
+    options = {bot_variant_id(row): row["reference"] for row in rows[:8]}
+    step = "pick_variant|" + json.dumps([months, list(options)], separators=(",", ":"))
+    return step, lang, text, list(options.items())
+
+
 def bot_money(value):
     try:
         return f"{round(float(value)):,}".replace(",", "\u00a0")
@@ -985,7 +996,7 @@ def bot_product_availability(body, previous_lang, config):
     if len(matches) > 1:
         text = (f"كاين عدة نسخ متوفرة في المخزون: {names}. أي نسخة تهمّكم؟" if lang == "ar" else
                 f"Plusieurs versions sont disponibles en stock : {names}. Laquelle vous intéresse ?")
-        return "price", lang, text + bot_catalog_footer(matches, lang), []
+        return bot_variant_reply(matches, lang, text + bot_catalog_footer(matches, lang))
     text = (f"{names} متوفر في المخزون." if lang == "ar" else f"{names} est disponible en stock.")
     row = matches[0]
     details = "\n\n" + bot_product_quote(row, 60, lang) if bot_money(row.get("m60")) else bot_catalog_footer([row], lang)
@@ -1891,6 +1902,68 @@ def bot_classify_intent(phrase, config=None):
         return None
 
 
+def bot_compound_reply(body, lang, config):
+    """Les réponses restent calculées par le CRM, même si Ollama aide à classer une clause."""
+    clauses = [part.strip() for part in re.split(r"(?<=[?؟!])\s*|[;\n]+|\s+(?:et|w|و)\s+", body) if bot_key(part)]
+    if not 2 <= len(clauses) <= 6:
+        return None
+    products = bot_finance_products(config, bot_key(body))
+    if len(products) != 1:
+        return None
+    row = products[0]
+    availability = False
+    price = False
+    answers = []
+    unknown = []
+    for clause in clauses:
+        key = bot_key(clause)
+        next_step, answer = bot_service_reply(clause, lang, config)
+        intent = next((theme for theme, words in BOT_DARIJA.items() if bot_matches_phrase(key, words)), None)
+        if not answer and intent in {"delivery", "duration", "eligibility"}:
+            next_step, answer = bot_service_reply(BOT_INTENTS[intent], lang, config)
+        if answer and next_step is None:
+            answers.append(answer)
+        elif bool(set(key.split()) & PRICE_WORDS) or intent == "price" or bot_finance_term(key) is not None:
+            price = True
+        elif bot_product_availability(clause, lang, config):
+            availability = True
+        elif next_step or bot_is_question(clause, key):
+            unknown.append(clause)
+    if not (price or availability) or not (answers or unknown or (price and availability)):
+        return None
+    if (unknown and env("DARIJA_OLLAMA_URL", "").strip() and (phrase := bot_learning_phrase(unknown[0]))
+            and bot_is_question(unknown[0], bot_key(unknown[0]))):
+        intent = bot_classify_intent(phrase, config)
+        if intent in {"delivery", "duration", "eligibility", "showroom", "callback", "cash", "fees", "down_payment", "amount", "islamic", "website"}:
+            _, answer = bot_service_reply(BOT_INTENTS[intent], lang, config)
+            if answer:
+                answers.append(answer)
+                unknown.pop(0)
+    stock = bot_in_stock(row)
+    if not stock:
+        products_answer = bot_unavailable_text([row], lang, config)
+    elif price:
+        quote = bot_listing_answer(config, body, lang, expect_model=True)
+        products_answer = quote[0]
+    else:
+        products_answer = bot_catalog_footer([row], lang).strip()
+    if stock and availability:
+        label = f"{row['reference']} متوفر في المخزون." if lang == "ar" else f"{row['reference']} est disponible en stock."
+        products_answer = label + ("\n\n" + products_answer if products_answer else "")
+    answer = products_answer
+    all_sent = True
+    for section in dict.fromkeys(answers):
+        if len(answer) + len(section) > 3700:
+            all_sent = False
+        else:
+            answer += "\n\n" + section
+    if unknown or not all_sent:
+        answer += ("\n\nعلى باقي الأسئلة، راح يكمل معاكم مستشار." if lang == "ar" else
+                   "\n\nUn conseiller reprendra les autres questions ici.")
+        return ("waiting_agent|partial", lang, answer, []), bot_learning_phrase(unknown[0]) if unknown else None
+    return (bot_product_state(row), lang, answer, []), None
+
+
 def bot_learned_reply(state, choice, body, config):
     # « En français » / « بالعربية » : la langue change et la question en cours (ou le menu) est reposée dans cette langue.
     switch = "" if choice else bot_lang_switch(body)
@@ -1907,6 +1980,20 @@ def bot_learned_reply(state, choice, body, config):
         state = (state[0], bot_message_lang(body, state[1]))
     step = state[0].partition("|")[0] if state else ""
     normalized = bot_key(body)
+    if not choice and bot_agent_requested(normalized):
+        lang = bot_message_lang(body, state[1] if state else "")
+        return bot_step(state or ("faq", lang), "agent", body, config), None
+    if step == "pick_variant":
+        months, offered = json.loads(state[0].partition("|")[2])
+        if choice.startswith("variant_"):
+            row = next((row for row in config.get("listing", []) if bot_variant_id(row) == choice), None) if choice in offered else None
+            if row:
+                return ((bot_product_state(row), state[1], bot_product_quote(row, months, state[1]), [])
+                        if bot_in_stock(row) else ("price", state[1], bot_unavailable_text([row], state[1], config), [])), None
+            return ("price", state[1], bot_only_installments(state[1]), []), None
+        state, step = ("price", state[1]), "price"
+    elif choice.startswith("variant_"):
+        return None, None
     if step == "product_context":
         ref, designation, seen_at = json.loads(state[0].partition("|")[2])
         if not choice and 0 <= time.time() - seen_at < 86400:
@@ -1922,6 +2009,16 @@ def bot_learned_reply(state, choice, body, config):
     awaiting_model = step in ("price", "model")
     if choice or step in ("wilaya", "dossier", "send_docs", "done") or step.startswith(("finance_", "quote:", "pq_")):
         return bot_step(state, choice, body, config), None
+    lang = bot_message_lang(body, state[1] if state else "")
+    compound = bot_compound_reply(body, lang, config)
+    if compound:
+        return compound
+    term = bot_finance_term(normalized)
+    if (term is not None or set(normalized.split()) & PRICE_WORDS) and (term is None or term in BOT_FINANCE_TERMS):
+        rows = [row for row in bot_finance_products(config, normalized) if bot_in_stock(row)]
+        if len(rows) > 1:
+            text, _ = bot_listing_answer(config, body, lang, expect_model=True)
+            return bot_variant_reply(rows, lang, text, term or 60), None
     if step == "model" and (catalogue := bot_catalog_links(normalized, state[1], config)):
         return catalogue, None
     if (bot_matches_phrase(normalized, ("lien", "link", "رابط", "الرابط"))
@@ -2063,7 +2160,11 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
         if opted_in:
             state = (step[len(CLOSED_BOT_PREFIX):], language)
         reply, unresolved = bot_learned_reply(state, choice, event["text"].strip().casefold(), crm.get("chatbot") or {})
-    if unresolved and (crm.get("chatbot") or {}).get("learning_enabled") and env("DARIJA_COLLECT_ENABLED", "0") == "1":
+    learning = crm.get("chatbot") or {}
+    collect = learning.get("learning_collect")
+    if collect is None:
+        collect = env("DARIJA_COLLECT_ENABLED", "0") == "1"
+    if unresolved and learning.get("learning_enabled") and collect is True:
         crm_post("/learning/collect", {"phrase": unresolved}, queue_on_fail=False)
     if resumed or after_hours:
         request = {"conv": crm["conv"], "msg": crm["msg"]}
@@ -2073,7 +2174,7 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
                            queue_on_fail=False, response=True, timeout=3)
         if not isinstance(pending, dict) or pending.get("pending") is not True:
             return
-    if after_hours and (not reply or reply[0].partition("|")[0] in ("waiting_agent", "language")):
+    if after_hours and (not reply or (reply[0].partition("|")[0] in ("waiting_agent", "language") and reply[0] != "waiting_agent|partial")):
         question = bot_key(body)
         if (send_closed_notice(phone, num, uid, value, event) or not bot_is_question(body, question)
                 or bot_agent_requested(question)):
@@ -2128,7 +2229,7 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
             step = name
     text = wa_auto_numbers(text)
     payload = {"to": num or uid, "type": "text", "text": {"body": text}}
-    if len(buttons) > 3:
+    if len(buttons) > 3 or (buttons and step.startswith("pick_variant|")):
         payload = {"to": num or uid, "type": "interactive", "interactive": {
             "type": "list", "body": {"text": text}, "action": {
                 "button": "عرض الخيارات" if lang == "ar" else "Voir les choix",

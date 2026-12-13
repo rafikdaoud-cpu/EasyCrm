@@ -4694,12 +4694,13 @@ async function paintWa() {
     waLast = n;
   } catch (e) {}
 }
-async function waLearningPage(kind = 'phrase') {
-  ++waView;
-  const themes = {price:'Prix ou mensualité', delivery:'Livraison', dossier:'Dossier à fournir',
+const waLearningThemes = {price:'Prix ou mensualité', delivery:'Livraison', dossier:'Dossier à fournir',
     duration:'Durée du financement', eligibility:'Conditions d’éligibilité', showroom:'Showrooms / adresse', callback:'Quand serai-je rappelé',
     cash:'Paiement comptant', fees:'Frais', down_payment:'Apport initial', amount:'Montant finançable', islamic:'Finance islamique',
     tracking:'Suivi de commande', website:'Site internet'};
+async function waLearningPage(kind = 'phrase') {
+  ++waView;
+  const themes = waLearningThemes;
   if (['pairs', 'answers', 'stats'].includes(kind)) return waLearningExtra(kind);
   const dictionary = kind === 'word';
   const meanings = dictionary ? {yes:'Oui', no:'Non', ...themes} : themes;
@@ -4809,13 +4810,40 @@ async function waLearningExtra(kind) {
         }) : [h('p', {class:'muted'}, 'Aucune réponse type pour l’instant.')]));
     } else {
       const s = await api('/wa/learning/stats');
+      const collection = s.collection === null ? 'Collecte selon le réglage du relais' :
+        (s.collection ? 'Collecte activée' : 'Collecte désactivée');
+      const changeCollection = async (enabled, button) => {
+        button.disabled = true;
+        try {
+          await api('/wa/learning/collection', {method:'POST', body:{enabled}});
+          waLearningPage('stats');
+        } catch (e) { status.textContent = e.message; button.disabled = false; }
+      };
+      const unresolved = u => {
+        const theme = h('select', {'aria-label':'Thème de la formulation'}, h('option', {value:''}, 'Choisir un thème'),
+          Object.entries(waLearningThemes).map(([key, label]) => h('option', {value:key}, label)));
+        const review = async (publish, button) => {
+          if (publish && !theme.value) { theme.focus(); return; }
+          button.disabled = true;
+          try {
+            await api('/wa/learning/review', {method:'POST', body:{id:u.id, intent:theme.value, publish}});
+            waLearningPage('stats');
+          } catch (e) { status.textContent = e.message; button.disabled = false; }
+        };
+        return h('li', {}, h('p', {dir:'auto'}, u.phrase + ' · ' + u.count + ' occurrence(s)'),
+          h('div', {class:'bar'}, theme, h('button', {onclick:e => review(true, e.currentTarget)}, 'Publier'),
+            h('button', {onclick:e => review(false, e.currentTarget)}, 'Écarter')));
+      };
       const line = (label, k, unit = '') => h('tr', {}, h('th', {scope:'row'}, label), h('td', {class:'crm-num'}, s.current[k] + unit), h('td', {class:'crm-num'}, s.previous[k] + unit));
       body.replaceChildren(h('div', {class:'crm-table-wrap'}, h('table', {class:'t'},
         h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {scope:'col'}, '7 derniers jours'), h('th', {scope:'col'}, 'Semaine précédente'))),
         h('tbody', {}, line('Conversations', 'conversations'), line('Messages des clients', 'questions'), line('Réponses du robot', 'bot'),
           line('Passages au conseiller par le robot', 'handoffs'), line('Part des réponses du robot qui passent la main', 'handoff_rate', ' %'), line('Messages des conseillers', 'agents')))),
         h('h3', {}, 'Formulations non comprises les plus fréquentes'),
-        s.unresolved.length ? h('ol', {}, s.unresolved.map(u => h('li', {dir:'auto'}, u.phrase + ' (' + u.count + ')'))) :
+        h('div', {class:'bar'}, h('span', {class:'muted'}, collection),
+          s.collection !== true ? h('button', {onclick:e => changeCollection(true, e.currentTarget)}, 'Activer la collecte') : '',
+          s.collection !== false ? h('button', {onclick:e => changeCollection(false, e.currentTarget)}, 'Désactiver la collecte') : ''),
+        s.unresolved.length ? h('ol', {}, s.unresolved.map(unresolved)) :
           h('p', {class:'muted'}, 'Aucune pour l’instant. Elles s’ajoutent au fil des conversations et se valident dans l’onglet Formulations.'));
     }
   } catch (e) { status.textContent = e.message; body.replaceChildren(); }
@@ -4936,6 +4964,7 @@ async function waConv(id, back) {
   const myView = ++waView;
   const thread = h('div', {class:'wa-thread'});
   const head = h('div');
+  const handoff = h('section', {class:'card', hidden:true, 'aria-label':'Demande à reprendre'});
   const paint = dd => {
     const c = dd.conv; d = dd;
     head.replaceChildren(
@@ -4943,6 +4972,17 @@ async function waConv(id, back) {
       c.name && c.prospect_name && c.name !== c.prospect_name ? h('div', {class:'muted'}, 'Nom WhatsApp : ' + c.name) : '',
       h('div', {class:'muted'}, c.owner_name ? '👤 ' + c.owner_name : '👥 File d’attente', ' · ', waWin(c), c.status === 'resolu' ? ' · ✔ Lue' : ''),
       c.prospect_id && !whatsappOnly ? h('button', {onclick: () => detail(c.prospect_id)}, '📇 Ouvrir la fiche' + (c.prospect_status ? ' (' + (ST[c.prospect_status] || c.prospect_status) + ')' : '')) : '');
+    const summary = dd.handoff;
+    handoff.hidden = !summary;
+    if (summary) {
+      handoff.replaceChildren(h('h3', {}, 'Demande à reprendre'),
+        summary.model ? h('p', {}, 'Modèle mentionné · ', h('strong', {dir:'auto'}, summary.model)) : '',
+        summary.pending.length ? h('div', {}, h('strong', {}, 'Messages du client'),
+          h('ul', {}, summary.pending.map(text => h('li', {dir:'auto'}, text)))) : '',
+        summary.answers.length ? h('details', {}, h('summary', {}, 'Réponses déjà envoyées par le robot'),
+          h('ul', {}, summary.answers.map(text => h('li', {dir:'auto'}, text)))) : '',
+        h('details', {}, h('summary', {}, 'Dernier message du robot lors du transfert'), h('p', {dir:'auto'}, summary.handoff)));
+    }
     const atBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 60;
     thread.replaceChildren(...dd.messages.map(m => h('div', {class:'wa-b ' + (m.dir === 'out' ? 'out' : 'in')},
       waMedia(m), m.body ? h('div', {class:'wa-t'}, m.body) : '',
@@ -4993,7 +5033,7 @@ async function waConv(id, back) {
   }
   if (d.can.reply) actions.append(h('button', {onclick: async () => { try { await api('/wa/' + id + '/resolve', {method:'POST'}); waConv(id, back); } catch (e) { amsg.textContent = e.message; } }}, c0.status === 'resolu' ? '↺ Marquer non lu' : '✔ Marquer lu'));
   actions.append(amsg);
-  show(h('button', {onclick: () => (back || (() => { tab = 'wa'; waList(); }))()}, '← Retour'), head, actions, thread, reply);
+  show(h('button', {onclick: () => (back || (() => { tab = 'wa'; waList(); }))()}, '← Retour'), head, actions, handoff, thread, reply);
   paintWa();
   const iv = setInterval(async () => {
     if (waView !== myView || !document.body.contains(thread)) return clearInterval(iv);

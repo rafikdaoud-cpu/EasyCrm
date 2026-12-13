@@ -15,6 +15,18 @@ class WaLearning {
 
 	public function __construct(private IConfig $config) {}
 
+	public function collection(): ?bool {
+		return match ($this->config->getAppValue('callcrm', 'wa_unresolved_collect', '')) {
+			'1' => true,
+			'0' => false,
+			default => null,
+		};
+	}
+
+	public function setCollection(bool $enabled): void {
+		$this->config->setAppValue('callcrm', 'wa_unresolved_collect', $enabled ? '1' : '0');
+	}
+
 	public function rows(): array {
 		$rows = [];
 		foreach ($this->config->getAppKeys('callcrm') as $key) {

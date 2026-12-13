@@ -22,6 +22,40 @@ class WaInsights {
 		return false;
 	}
 
+	/** Résumé composé de messages réels, dans la conversation déjà autorisée. */
+	public static function handoffSummary(array $messages): ?array {
+		$handoff = null;
+		$client = [];
+		$answers = [];
+		$model = '';
+		foreach (array_slice($messages, -30) as $message) {
+			$text = trim((string)$message['body']);
+			if ($message['dir'] === 'in') {
+				if ($text !== '' && in_array($message['type'], ['text', 'interactive'], true)) {
+					$client = array_slice([...$client, mb_substr($text, 0, 240)], -3);
+				}
+				continue;
+			}
+			if ($message['status'] === 'failed' || $text === '') continue;
+			if ($message['user'] !== 'auto') {
+				if ($message['user']) { $handoff = null; $client = []; $answers = []; $model = ''; }
+				continue;
+			}
+			if (preg_match('/(?:Pour le |بالنسبة لـ )([^,،\n]+)(?:, la mensualité|، القسط)/u', $text, $m)
+				|| preg_match('/^([^\n.]+?) (?:est disponible en stock|متوفر في المخزون)\./mu', $text, $m)) {
+				$model = mb_substr($m[1], 0, 100);
+			}
+			if ($message['type'] === 'bot_handoff') {
+				$handoff = mb_substr($text, 0, 360);
+			} elseif (!self::isHandoff($text, $message['type'])) {
+				$answers = array_slice([...$answers, mb_substr($text, 0, 260)], -3);
+				// Après le transfert, une réponse complémentaire du robot ne vaut pas clôture par le commercial.
+				if ($handoff === null) $client = [];
+			}
+		}
+		return $handoff === null ? null : ['model'=>$model, 'answers'=>$answers, 'pending'=>$client, 'handoff'=>$handoff];
+	}
+
 	private function messages(int $since): array {
 		return $this->db->executeQuery('SELECT conv_id, direction, type, body, user_id, created_at FROM `*PREFIX*callcrm_wa_msg`'
 			. ' WHERE created_at >= ? ORDER BY conv_id, created_at, id', [$since])->fetchAll();

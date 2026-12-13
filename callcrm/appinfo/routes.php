@@ -205,6 +205,7 @@ return ['routes' => [
 	['name' => 'wa#saveLearningAnswer', 'url' => '/api/wa/learning/answers', 'verb' => 'POST'],
 	['name' => 'wa#deleteLearningAnswer', 'url' => '/api/wa/learning/answers/delete', 'verb' => 'POST'],
 	['name' => 'wa#learningStats', 'url' => '/api/wa/learning/stats', 'verb' => 'GET'],
+	['name' => 'wa#learningCollection', 'url' => '/api/wa/learning/collection', 'verb' => 'POST'],
 	['name' => 'wa#collectLearning', 'url' => '/api/wa/learning/collect', 'verb' => 'POST'],
 	['name' => 'wa#chatbot', 'url' => '/api/wa/chatbot', 'verb' => 'GET'],
 	['name' => 'wa#saveChatbot', 'url' => '/api/wa/chatbot', 'verb' => 'POST'],

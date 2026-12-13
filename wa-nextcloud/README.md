@@ -179,6 +179,8 @@ Le cron Nextcloud appelle le service pour relancer un client entre 23 h et 24 h 
 
 ## Questions de suivi sur un produit
 
+Le robot peut traiter plusieurs questions sur le même modèle dans un seul message. Le stock, les mensualités, les liens et les réponses types viennent de Call CRM. Si une clause reste incomprise, Ollama peut en reconnaître le thème à partir de cette clause filtrée. Quand un modèle a plusieurs versions, le robot présente une liste WhatsApp et revérifie le stock de la version sélectionnée.
+
 Après avoir identifié un modèle, le robot le garde en contexte pendant 24 heures pour les questions courtes sur la durée, la mensualité, la disponibilité ou le lien. Par exemple, « 3la 36 chhar ? » utilise la mensualité publiée à 36 mois et « عطيني الرابط » envoie le lien produit publié. Le robot vérifie le stock courant et les domaines autorisés par Call CRM.
 
 Les réponses produits ajoutent le catalogue correspondant quand la catégorie est identifiable. Une demande générale de catalogues donne les liens motos et quads, meubles et packs électroménager. Les URL françaises se terminent par `/fr/`.

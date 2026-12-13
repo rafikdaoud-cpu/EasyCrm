@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.93 et relais WhatsApp · questions groupées, variantes et apprentissage**. Déployer les deux avec `crm-deploy deploy <commit>`. Aucune migration. Vérifier « Kayen Coral ? Ch7al par mois ? Twaslou l’Oran ? » avec un modèle publié, puis tester la liste de variantes avec « Cuxi ». Faire un transfert et ouvrir sa conversation dans Call CRM pour vérifier le résumé. Dans **WhatsApp → Améliorer le chatbot → Bilan**, les responsables peuvent activer la collecte et valider les expressions. Ollama réutilise le tunnel et le modèle du relais si configurés. Modification réalisée par **Codex (OpenAI)**.
+
 **Robot WhatsApp · liens des catalogues dans les réponses produits**. Déployer le relais avec `crm-deploy deploy <commit> --only wa`. Tester une demande de mensualité sur une moto, une question sur un lave-vaisselle en français, puis « ابعثولي روابط الكتالوجات ». Vérifier les liens motos et packs dans la langue attendue, puis les trois liens pour la demande générale. Modification réalisée par **Codex (OpenAI)**.
 
 **Robot WhatsApp · ordre du numéro dans les réponses en arabe**. Déployer le relais avec `crm-deploy deploy <commit> --only wa`. Demander « شحال Coral ؟ » ou « وين راكم ؟ » et vérifier sur le téléphone que la réponse montre `0553553553` dans le bon ordre. Modification réalisée par **Codex (OpenAI)**.

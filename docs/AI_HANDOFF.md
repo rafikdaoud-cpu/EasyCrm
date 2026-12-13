@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.93 · questions groupées et suivi des transferts WhatsApp
+
+**Codex (OpenAI)** a ajouté une réponse groupée aux questions sur un même modèle, des listes WhatsApp cliquables pour choisir une variante, un résumé du transfert dans la conversation et des actions directes de validation dans le bilan d’apprentissage. Le relais utilise les formulaires et les réponses vérifiées du CRM. Ollama peut classer une clause non comprise, filtrée séparément, sans rédiger de réponse ni accéder à la conversation entière. Le choix cliqué est vérifié contre les variantes offertes et le stock publié. Le résumé est construit à partir des messages visibles et disparaît après la réponse humaine. Le droit `bot_learning` permet d’activer la collecte depuis le bilan et de publier ou écarter les expressions classées par fréquence. Sans choix explicite dans Call CRM, le relais conserve le réglage `DARIJA_COLLECT_ENABLED`.
+
 ### Robot WhatsApp · liens des catalogues dans les réponses produits
 
 **Codex (OpenAI)** a ajouté le catalogue correspondant dans les réponses sur les modèles, les mensualités et les alternatives en stock, en français ou en arabe. Une demande générale de catalogues envoie les trois liens. Une demande de catalogue associée à un modèle ou à une famille choisit la catégorie identifiable. Le lien de la fiche produit reste disponible sur demande. [Déploiement](DEPLOY_NEXTCLOUD.md)

@@ -21,6 +21,24 @@ $s=WaInsights::statsFrom(array_merge($rows,[$m(5,'in',null,'x',8*86400),$m(5,'ou
 ok($s['current']['conversations']===4 && $s['current']['bot']===2 && $s['current']['handoffs']===1 && $s['current']['handoff_rate']==50.0,'bilan semaine en cours');
 ok($s['previous']['conversations']===1 && $s['previous']['handoffs']===1,'bilan semaine précédente');
 $cfg=new Config;$l=new WaLearning($cfg);
+ok($l->collection() === null, 'le réglage historique du relais est utilisé par défaut');
+$l->setCollection(true);
+ok($l->collection() === true, 'la collecte peut être activée depuis le CRM');
+$l->setCollection(false);
+ok($l->collection() === false, 'la désactivation explicite est conservée');
+$message = fn($dir, $user, $body, $type = 'text', $status = 'sent') =>
+	['dir'=>$dir, 'user'=>$user, 'body'=>$body, 'type'=>$type, 'status'=>$status];
+$dialogue = [
+	$message('in', null, 'Combien pour CUXI II ?'),
+	$message('out', 'auto', 'Pour le CUXI II, la mensualité est d’environ 9 868 DA.'),
+	$message('in', null, 'Je veux un conseiller pour la garantie.'),
+	$message('out', 'auto', 'Un conseiller reprendra votre demande ici.', 'bot_handoff'),
+];
+$summary = WaInsights::handoffSummary($dialogue);
+ok($summary['model'] === 'CUXI II' && $summary['pending'] === ['Je veux un conseiller pour la garantie.']
+	&& count($summary['answers']) === 1, 'résumé de transfert : référence réelle, demande et réponse du robot');
+ok(WaInsights::handoffSummary([...$dialogue, $message('out', 'ali', 'Bonjour, je reprends.')]) === null,
+	'le panneau disparaît après la réponse du commercial');
 $a=$l->saveAnswer(["Wach kayen garantie ?","", "garantie"],'Oui, nos motos sont garanties. Un conseiller vous précisera la durée.','نعم، الدراجات مضمونة.','sup1');
 ok(count($l->answers())===1 && $a['phrases']===['wach kayen garantie ?','garantie'] && $l->botAnswers()[0]['fr']!=='','réponse type enregistrée');
 foreach ([['prix'],'La mensualité est de 9 868 DA.',''] as $_) {}
