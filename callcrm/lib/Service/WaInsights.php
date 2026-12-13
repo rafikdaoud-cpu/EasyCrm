@@ -16,7 +16,7 @@ class WaInsights {
 	public function __construct(private IDBConnection $db) {}
 
 	public static function isHandoff(string $text, string $type = ''): bool {
-		if ($type === 'bot_resume') return false;
+		if (in_array($type, ['bot_resume', 'bot_after_hours'], true)) return false;
 		if ($type === 'bot_handoff') return true;
 		foreach (self::HANDOFF as $mark) { if (str_contains($text, $mark)) return true; }
 		return false;

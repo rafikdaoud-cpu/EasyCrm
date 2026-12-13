@@ -47,7 +47,7 @@ $add->execute([1, 'in', 'text', null, 1000]);
 $add->execute([1, 'out', 'text', 'auto', 1500]);
 ok($wa->chatbotControl(1, 1000, true)['human_reply'], 'le premier message démarre l’attente');
 ok(!$wa->chatbotControl(1, 2799, true)['bot_resume'], 'pas de reprise avant 30 min');
-ok($wa->chatbotControl(1, 2800, true) === ['human_reply'=>false, 'bot_resume'=>true, 'waiting_minutes'=>30],
+ok($wa->chatbotControl(1, 2800, true) === ['human_reply'=>false, 'bot_resume'=>true, 'waiting_minutes'=>30, 'after_hours_handoff'=>false],
 	'relance à 30 min malgré un accusé automatique');
 ok(!$wa->chatbotControl(1, 2900, false)['bot_resume'], 'message périmé ou non textuel : pas de reprise');
 $add->execute([1, 'in', 'text', null, 2800]);
@@ -66,7 +66,22 @@ $previous = (int)$db->lastInsertId();
 $add->execute([2, 'in', 'text', null, 2800]);
 ok(!$wa->resumePending(2, $previous, 2801), 'un message plus récent à la même seconde annule l’envoi');
 $add->execute([2, 'out', 'bot_resume', 'auto', 2801]);
-ok($wa->chatbotControl(2, 2802, true) === ['human_reply'=>false, 'bot_resume'=>false, 'waiting_minutes'=>0],
+ok($wa->chatbotControl(2, 2802, true) === ['human_reply'=>false, 'bot_resume'=>false, 'waiting_minutes'=>0, 'after_hours_handoff'=>false],
 	'pas de deuxième reprise après une réponse du robot');
+$closing = $t('2026-12-06 16:30:00');
+$add->execute([3, 'out', 'bot_handoff', 'auto', $closing - 180]);
+$add->execute([3, 'in', 'text', null, $closing - 1]);
+$evening = (int)$db->lastInsertId();
+ok(!$wa->resumePending(3, $evening, $closing - 1, true), 'aucune reprise spéciale avant la fermeture');
+ok($wa->resumePending(3, $evening, $closing, true) && !$wa->resumePending(3, $evening, $closing),
+	'la fermeture permet une réponse immédiate sans attendre 30 min');
+$add->execute([3, 'out', 'bot_after_hours', 'auto', $closing]);
+ok($wa->chatbotControl(3, $closing, true, $closing)['human_reply'], 'la réponse nocturne ne retire pas le transfert au commercial');
+$add->execute([3, 'in', 'interactive', null, $closing]);
+$button = (int)$db->lastInsertId();
+ok($wa->resumePending(3, $button, $closing, true) && !$wa->resumePending(3, $button, $closing),
+	'les choix du robot restent utilisables la nuit');
+$add->execute([3, 'out', 'text', 'ali', $closing]);
+ok(!$wa->resumePending(3, $button, $closing, true), 'une réponse humaine annule la reprise nocturne');
 echo $fail?"$fail/$n quality wa checks FAILED\n":"callcrm: $n quality wa checks passed\n";exit($fail?1:0);
 }

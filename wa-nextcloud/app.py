@@ -1975,16 +1975,27 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
     state = bot_state(phone)
     step, language = state or ("", "")
     opted_in = closed_bot_requested(state, choice)
+    after_hours = crm.get("after_hours_handoff") is True and choice not in ("closed_bot", "closed_agent")
     recent_human = crm.get("human_reply", state is None and crm.get("recent_reply"))
-    if crm.get("routed") or (recent_human and not opted_in and choice != "closed_agent"):
+    if crm.get("routed") or (recent_human and not opted_in and not after_hours and choice != "closed_agent"):
         set_bot_state(phone, "done")
         return
     if event["type"] not in ("text", "interactive") or not (num or uid):
         return
     if not 0 <= time.time() - event["ts"] < 86400:
         return
-    resumed = crm.get("bot_resume") is True and not choice
-    if resumed:
+    resumed = crm.get("bot_resume") is True and not choice and not after_hours
+    active_step = step.removeprefix(CLOSED_BOT_PREFIX)
+    waiting_step = not active_step or active_step.partition("|")[0] in ("done", "waiting_agent", "closed_choice", "closed_wait", "language")
+    if after_hours:
+        body = event["text"].strip().casefold()
+        state = ("faq" if waiting_step else active_step, bot_message_lang(body, language))
+        if bot_key(body) in {"chatbot", "الروبوت", "روبوت"}:
+            lang = bot_message_lang(body, language)
+            reply, unresolved = ("faq", lang, "واش هو سؤالك؟" if lang == "ar" else "Quelle est votre question ?", []), None
+        else:
+            reply, unresolved = bot_learned_reply(state, choice, body, crm.get("chatbot") or {})
+    elif resumed:
         body = event["text"].strip().casefold()
         state = ("faq", bot_message_lang(body, language))
         opted_in = not business_open()
@@ -2013,13 +2024,26 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
         reply, unresolved = bot_learned_reply(state, choice, event["text"].strip().casefold(), crm.get("chatbot") or {})
     if unresolved and (crm.get("chatbot") or {}).get("learning_enabled") and env("DARIJA_COLLECT_ENABLED", "0") == "1":
         crm_post("/learning/collect", {"phrase": unresolved}, queue_on_fail=False)
-    if reply is None:
-        return
-    if resumed:
-        pending = crm_post("/resume-pending", {"conv": crm["conv"], "msg": crm["msg"]},
+    if resumed or after_hours:
+        request = {"conv": crm["conv"], "msg": crm["msg"]}
+        if after_hours:
+            request["mode"] = "after_hours"
+        pending = crm_post("/resume-pending", request,
                            queue_on_fail=False, response=True, timeout=3)
         if not isinstance(pending, dict) or pending.get("pending") is not True:
             return
+    if after_hours and (not reply or reply[0].partition("|")[0] in ("waiting_agent", "language")):
+        question = bot_key(body)
+        if (send_closed_notice(phone, num, uid, value, event) or not bot_is_question(body, question)
+                or bot_agent_requested(question)):
+            return
+        lang = state[1]
+        prompt = ("ما فهمتش السؤال مليح. نقدر نعاونكم فالتوصيل، التوفر والقسط الشهري. عاودوا اكتبوا السؤال، واذكروا الموديل إذا يخص منتج."
+                  if lang == "ar" else
+                  "Je n’ai pas bien compris. Je peux vous renseigner sur la livraison, le stock et les mensualités. Reformulez votre question et précisez le modèle si elle concerne un produit.")
+        reply = (state[0], lang, prompt, [])
+    if reply is None:
+        return
     step, lang, text, buttons = reply
     # Le robot ne comprend pas et répète la même phrase (« قولولنا اسم الموديل » ×5, 11/12/2026) : à la 3e fois, un conseiller.
     clarification = text if unresolved or text == bot_only_installments(lang) or step.startswith(("quote:", "finance_")) else ""
@@ -2034,7 +2058,12 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
                 "Désolé, je n'ai pas bien compris. Un conseiller va reprendre votre demande ici.")
     if opted_in and step.startswith("waiting_agent") and not business_open() and "16" not in text:
         text += "\n" + ("سيرد عليكم أحد مستشارينا عند استئناف العمل." if lang == "ar" else "Un conseiller vous répondra à la réouverture.")
-    if resumed:
+    if after_hours and waiting_step:
+        intro = ("رسالة آلية. رانا مغلقين دُرك، والمستشار يقدر يكمل معاكم كي نعاودو نحلّو." if lang == "ar" else
+                 "Message automatique. Nous sommes fermés. Votre conseiller pourra reprendre la discussion à la réouverture.")
+        if len(intro) + 2 + len(text) <= (1024 if buttons else 4096):
+            text = intro + "\n\n" + text
+    elif resumed:
         intro = ("رسالة آلية. هنا المساعد الآلي تاع CSM Taksit." if lang == "ar" else
                  "Message automatique. Je suis l’assistant de CSM Taksit.")
         resumed_text = intro + "\n\n" + text
@@ -2086,7 +2115,7 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
         step = "closed_wait" if step == "waiting_agent" else CLOSED_BOT_PREFIX + step
     set_bot_state(phone, step, lang)
     readable = text + (" · " + " / ".join(title for _, title in buttons) if buttons else "")
-    message_type = "bot_handoff" if handoff else "bot_resume" if resumed else "text"
+    message_type = "bot_handoff" if handoff else "bot_resume" if resumed else "bot_after_hours" if after_hours else "text"
     crm_post("/inbound", {"wamid": wamid, "wa_id": num, "user_id": uid, "type": message_type, "text": readable,
                           "direction": "out", "user": "auto", "ts": int(time.time())})
     hist_append(f"{NC_ROOT}/{phone}/historique.txt", f"[{datetime.now(TZ):%Y-%m-%d %H:%M:%S}] chatbot | {readable}")
@@ -2186,7 +2215,8 @@ def handle_message(msg, value, direction="in"):
     survey = isinstance(crm, dict) and bool(crm.get("survey"))
     if CHATBOT_ENABLED and (num or uid) and not survey:
         if direction == "in":
-            skip_closed = isinstance(crm, dict) and any(crm.get(key) for key in ("stale_inbound", "human_reply", "bot_resume"))
+            skip_closed = isinstance(crm, dict) and any(
+                crm.get(key) for key in ("stale_inbound", "human_reply", "bot_resume", "after_hours_handoff"))
             if choice not in ("closed_bot", "closed_agent") and not skip_closed and not closed_bot_requested(state, choice):
                 closed_sent = send_closed_notice(phone, num, uid, value, event)
             if not closed_sent:

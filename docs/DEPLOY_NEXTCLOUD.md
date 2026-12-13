@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.92 et relais WhatsApp · réponse hors horaires après transfert**. Déployer les deux composants avec `crm-deploy deploy <commit>`. Aucune migration. Hors horaires, choisir une conversation que le robot vient de transférer sans réponse humaine, puis envoyer « Ch7al Coral ? ». Vérifier la réponse immédiate si le produit est publié, la présence de l’avis de fermeture et l’affectation au même commercial. Pendant les heures de travail, le délai de 30 minutes continue de s’appliquer. Modification réalisée par **Codex (OpenAI)**.
+
 **Robot WhatsApp · garder le modèle et retrouver son lien**. Déployer le relais avec `crm-deploy deploy <commit> --only wa`. Pour la recette, utiliser un modèle publié, en stock, avec une mensualité à 36 mois et un lien. Demander « Ch7al [modèle] ? », puis « 3la 36 chhar ? » et « عطيني الرابط ». Tester aussi une demande de conseiller en cours de simulation et la répétition d’une question sur la livraison. Le relais crée le contexte dans son état existant. Modification réalisée par **Codex (OpenAI)**.
 
 **Outil de déploiement · interpréteur Python**. Actualiser le clone de déploiement avec `git -C /root/easycrm pull --ff-only origin main`. Les contrôles syntaxiques de `--only callcrm` se limitent à Call CRM. Pour WhatsApp, le contrôle utilise le Python du relais (`/home/csmtak11/wa-nextcloud/venv/bin/python` par défaut, réglable avec `WA_PYTHON`). Le contrôle affiche la cause d’une erreur Python. Modification réalisée par **Codex (OpenAI)**.

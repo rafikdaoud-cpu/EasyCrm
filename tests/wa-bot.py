@@ -254,6 +254,26 @@ with patch.object(app, "crm_post", return_value={"pending": True}) as post, patc
     app.reply_with_bot(phone, phone, "", {}, {**event, "text": "Vous livrez à Oran ?"}, "", {**crm, "bot_resume": True})
     ok(len(sent) == 2 and "Message automatique" in sent[-1] and "La livraison" in sent[-1], "reprise en français")
 
+phone = "213558"
+after_hours = {**crm, "human_reply": True, "after_hours_handoff": True}
+app.set_bot_state(phone, "done")
+sent.clear()
+with patch.object(app, "crm_post", return_value={"pending": True}) as post, patch.object(app, "send_closed_notice") as closed:
+    app.reply_with_bot(phone, phone, "", {}, {**event, "text": "Ch7al Coral ?"}, "", after_hours)
+    ok(len(sent) == 1 and "رسالة آلية" in sent[0] and "TWISTER CORAL" in sent[0],
+       f"réponse immédiate après transfert, même depuis l’ancien état done : {sent}")
+    ok(post.call_args_list[0].args == ("/resume-pending", {"conv": 1, "msg": 2, "mode": "after_hours"})
+       and post.call_args_list[1].args[1]["type"] == "bot_after_hours", "vérifie que le commercial n’a pas répondu et garde le transfert")
+    app.reply_with_bot(phone, phone, "", {}, {**event, "text": "3la 36 chhar ?"}, "", after_hours)
+    ok(len(sent) == 2 and "20\u00a0500" in sent[1] and "رسالة آلية" not in sent[1], "suivi du produit hors horaires")
+    app.reply_with_bot(phone, phone, "", {}, {**event, "text": "Nheb nhder m3a un conseiller"}, "", after_hours)
+    ok(closed.call_count == 1 and len(sent) == 2, "demande personnelle : avis de fermeture plutôt qu’une nouvelle redirection")
+    closed.return_value = False  # l’avis a déjà été envoyé
+    app.reply_with_bot(phone, phone, "", {}, {**event, "text": "Pouvez-vous valider mon échange particulier ?"}, "", after_hours)
+    ok(len(sent) == 3 and "Reformulez votre question" in sent[-1], "une question inconnue reçoit une demande de clarification")
+    app.reply_with_bot(phone, phone, "", {}, event, "", {**crm, "human_reply": True})
+    ok(app.bot_state(phone)[0] == "done" and len(sent) == 3, "un commercial ayant répondu récupère la conversation")
+
 # Ollama se limite au choix du thème. Le CRM rédige et fournit les chiffres.
 ollama_settings = {
     "DARIJA_OLLAMA_URL": "https://ollama.example.test:11434/",

@@ -185,6 +185,8 @@ Après avoir identifié un modèle, le robot le garde en contexte pendant 24 heu
 
 Le relais et Call CRM 0.61.90 reprennent ensemble les conversations WhatsApp lorsqu’un nouveau texte client arrive après 30 minutes d’attente. Le délai part du premier message resté sans réponse du conseiller ou d’un transfert explicite par le robot. Le CRM alerte le commercial assigné dans Nextcloud et le relais tente de répondre dans la langue du client. Juste avant l’envoi, le relais demande au CRM si le client attend toujours. La reprise fonctionne aussi hors horaires. Elle suit les règles de réponse et le catalogue du CRM.
 
+Depuis Call CRM 0.61.92, après un transfert par le robot, un nouveau texte du client hors horaires peut recevoir une réponse immédiate si aucun conseiller n’a répondu depuis le transfert. Le robot laisse l’affectation en place.
+
 ## Ollama pour le robot WhatsApp
 
 Sur le VPS CSM Taksit, vérifier que le tunnel SSH répond et que la liste contient le modèle local.

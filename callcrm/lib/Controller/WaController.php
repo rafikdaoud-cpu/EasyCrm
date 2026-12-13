@@ -115,9 +115,9 @@ class WaController extends Controller {
 				$at = (int)($ev['ts'] ?? 0);
 				if ($at <= 0 || $at > $now + 300) $at = $now;
 				$data['stale_inbound'] = (int)$c['last_in_at'] > $at;
-				$canResume = !$data['stale_inbound'] && $type === 'text' && $at <= $now && $at > $now - Wa::WINDOW
+				$fresh = !$data['stale_inbound'] && $at <= $now && $at > $now - Wa::WINDOW
 					&& trim((string)($ev['text'] ?? '')) !== '';
-				$data += $this->wa->chatbotControl((int)$c['id'], $at, $canResume);
+				$data += $this->wa->chatbotControl((int)$c['id'], $at, $fresh && $type === 'text', $now, $fresh && $type === 'interactive');
 			}
 			if ($c && $c['owner']) {
 				$who = ($c['linked'] ? trim(($c['p_firstname'] ?? '') . ' ' . ($c['p_lastname'] ?? '')) : '') ?: ((string)($c['name'] ?? '') ?: (string)($c['wa_id'] ?? ''));
@@ -131,7 +131,7 @@ class WaController extends Controller {
 			return new JSONResponse(['ok' => true, 'survey' => true, 'routed' => false] + $r);
 		}
 		if (isset($data['human_reply']) && !$data['stale_inbound']) {
-			if (!$data['human_reply'] || ($ev['chatbot_requested'] ?? false) === true) {
+			if (!$data['human_reply'] || $data['after_hours_handoff'] || ($ev['chatbot_requested'] ?? false) === true) {
 				$data['chatbot'] = Server::get(WaChatbot::class)->publishedConfig(true);
 				$data['chatbot']['learning_enabled'] = true;
 				$learning = Server::get(WaLearning::class);
@@ -145,9 +145,9 @@ class WaController extends Controller {
 
 	#[PublicPage]
 	#[NoCSRFRequired]
-	public function resumePending(int $conv, int $msg): JSONResponse {
+	public function resumePending(int $conv, int $msg, string $mode = ''): JSONResponse {
 		if (!$this->secretOk()) { return $this->deny(); }
-		return new JSONResponse(['pending' => $this->wa->resumePending($conv, $msg, time())]);
+		return new JSONResponse(['pending' => $this->wa->resumePending($conv, $msg, time(), $mode === 'after_hours')]);
 	}
 
 	/**

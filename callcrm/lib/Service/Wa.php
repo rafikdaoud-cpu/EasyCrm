@@ -181,7 +181,7 @@ class Wa {
 	public const RESUME_DELAY = 30 * 60;
 
 	/** État de la prise en main après un nouveau message client enregistré. */
-	public function chatbotControl(int $convId, int $at, bool $canResume): array {
+	public function chatbotControl(int $convId, int $at, bool $canResume, ?int $now = null, bool $interactive = false): array {
 		$last = $this->db->executeQuery(
 			"SELECT id, created_at, type, user_id FROM `*PREFIX*callcrm_wa_msg`
 			 WHERE conv_id = ? AND direction = 'out' AND user_id <> ''
@@ -189,7 +189,9 @@ class Wa {
 			 ORDER BY created_at DESC, id DESC LIMIT 1", [$convId])->fetch();
 		$humanControl = $last && $last['user_id'] !== 'auto';
 		$handoff = ($last['type'] ?? '') === 'bot_handoff' && !$humanControl;
-		$control = ['human_reply' => $humanControl || $handoff, 'bot_resume' => false, 'waiting_minutes' => 0];
+		$afterHoursHandoff = $handoff && ($canResume || $interactive) && $now !== null && WaResponse::businessSeconds($now, $now + 1) === 0;
+		$control = ['human_reply' => $humanControl || $handoff, 'bot_resume' => false, 'waiting_minutes' => 0,
+			'after_hours_handoff' => $afterHoursHandoff];
 		if (!$canResume) return $control;
 
 		// La première demande depuis la dernière réponse humaine démarre l'attente.
@@ -198,17 +200,23 @@ class Wa {
 			($handoff ? (int)$last['created_at'] : null);
 		if ($since === null || $at - $since < self::RESUME_DELAY) return $control;
 
-		return ['human_reply' => false, 'bot_resume' => true, 'waiting_minutes' => intdiv($at - $since, 60)];
+		return ['human_reply' => false, 'bot_resume' => true, 'waiting_minutes' => intdiv($at - $since, 60),
+			'after_hours_handoff' => $afterHoursHandoff];
 	}
 
 	/** Vérification avant l’envoi, après un éventuel appel à Ollama. */
-	public function resumePending(int $convId, int $messageId, int $now): bool {
+	public function resumePending(int $convId, int $messageId, int $now, bool $afterHours = false): bool {
 		$inbound = $this->db->executeQuery(
 			"SELECT id, type, created_at FROM `*PREFIX*callcrm_wa_msg` WHERE conv_id = ? AND direction = 'in'
 			 ORDER BY created_at DESC, id DESC LIMIT 1", [$convId])->fetch();
-		if (!$inbound || (int)$inbound['id'] !== $messageId || $inbound['type'] !== 'text') return false;
+		if (!$inbound || (int)$inbound['id'] !== $messageId) return false;
+		$text = $inbound['type'] === 'text';
+		$interactive = $afterHours && $inbound['type'] === 'interactive';
+		if (!$text && !$interactive) return false;
 		$at = (int)$inbound['created_at'];
-		return $at <= $now && $at > $now - self::WINDOW && $this->chatbotControl($convId, $at, true)['bot_resume'];
+		if ($at > $now || $at <= $now - self::WINDOW) return false;
+		$control = $this->chatbotControl($convId, $at, $text, $now, $interactive);
+		return $control[$afterHours ? 'after_hours_handoff' : 'bot_resume'];
 	}
 
 	private function firstInboundAfter(int $convId, array $human): ?int {
@@ -235,7 +243,7 @@ class Wa {
 		$q->select('c.id')->from('callcrm_wa_conv','c')
 			->where($q->expr()->gt('c.last_in_at',$q->createNamedParameter($now-self::WINDOW)))
 			->andWhere($q->expr()->lte('c.last_in_at',$q->createNamedParameter($now-self::FOLLOWUP_DELAY)))
-			->andWhere("NOT EXISTS (SELECT 1 FROM *PREFIX*callcrm_wa_msg m WHERE m.conv_id=c.id AND m.direction='out' AND m.created_at>=c.last_in_at AND ((m.user_id IS NOT NULL AND m.user_id<>'' AND m.user_id<>'auto') OR (m.user_id='auto' AND m.type IN ('bot_followup', 'bot_resume'))))")
+			->andWhere("NOT EXISTS (SELECT 1 FROM *PREFIX*callcrm_wa_msg m WHERE m.conv_id=c.id AND m.direction='out' AND m.created_at>=c.last_in_at AND ((m.user_id IS NOT NULL AND m.user_id<>'' AND m.user_id<>'auto') OR (m.user_id='auto' AND m.type IN ('bot_followup', 'bot_resume', 'bot_after_hours'))))")
 			->orderBy('c.last_in_at','ASC')->setMaxResults(25);
 		return array_map('intval',array_column($q->executeQuery()->fetchAll(),'id'));
 	}
@@ -249,7 +257,7 @@ class Wa {
 			->andWhere($q->expr()->eq('direction',$q->createNamedParameter('in')))
 			->orderBy('created_at','DESC')->addOrderBy('id','DESC')->setMaxResults(1)->executeQuery()->fetch();
 		if (!$in || $now-(int)$in['created_at']<self::FOLLOWUP_DELAY || $now-(int)$in['created_at']>=self::WINDOW) return null;
-		foreach ([$this->lastHumanReply($convId),$this->latestBotControl($convId, ['bot_followup', 'bot_resume'])] as $out) {
+		foreach ([$this->lastHumanReply($convId),$this->latestBotControl($convId, ['bot_followup', 'bot_resume', 'bot_after_hours'])] as $out) {
 			if ($out && (int)$out['created_at']>=(int)$in['created_at']) return null;
 		}
 		return $in+['wa_id'=>$c['wa_id']];
