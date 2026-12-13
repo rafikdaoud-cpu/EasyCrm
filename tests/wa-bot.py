@@ -180,6 +180,21 @@ r = app.bot_step(("faq", "fr"), "", "vos packs", config)
 ok(r and "/catalogue/packs/fr/" in r[2] and "motos" not in r[2], f"packs → {r}")
 r = app.bot_step(("faq", "ar"), "", "انواع الدراجات المتوفرة", config)
 ok(r and "https://cloud.csmtaksit.dz/catalogue/motos/" in r[2] and "CUXI II" in r[2], f"liste motos + lien → {r}")
+catalog_root = "https://cloud.csmtaksit.dz/catalogue/"
+for question, state, path in (
+    ("Ch7al Coral ?", ("faq", "fr"), "motos/"),
+    ("Vous avez des lave-vaisselle ?", ("faq", "fr"), "packs/fr/"),
+    ("VMS", ("faq", "fr"), "motos/fr/"),
+    ("Kayen BWS ?", ("faq", "fr"), "motos/"),
+    ("Envoyez-moi le lien du catalogue Coral", ("model", "fr"), "motos/fr/"),
+    ("catalogue lave-vaisselle", ("faq", "fr"), "packs/fr/"),
+    ("catalogue meuble TV", ("faq", "fr"), "meubles/fr/"),
+):
+    reply = say(question, state)
+    ok(reply[2].count(catalog_root) == 1 and catalog_root + path in reply[2].split(),
+       f"lien du catalogue de la bonne catégorie et dans la bonne langue → {reply}")
+reply = say("ابعثولي روابط الكتالوجات")
+ok(reply[2].count(catalog_root) == 3 and "/fr/" not in reply[2], "demande générale de liens en arabe : les trois catalogues")
 # Conversations réelles du 04 au 11/12/2026 : langue, modèles en lettres arabes, darija, montants.
 cat2 = {"listing": cat["listing"] + [dict(reference=r, designation=r, brand="VMS", family="Motos", availability="in_stock", m60=m) for r, m in
         (("VMAX 200", "16305"), ("K-LIGHT", "12837"), ("B200", "20192"))]}

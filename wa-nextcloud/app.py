@@ -767,10 +767,11 @@ def bot_product_state(row):
 def bot_product_quote(row, months, lang):
     amount = bot_money(row.get("m" + str(months)))
     if not amount:
-        return ("القسط غير متوفر لهذا الموديل بهذه المدة." if lang == "ar" else
+        text = ("القسط غير متوفر لهذا الموديل بهذه المدة." if lang == "ar" else
                 "La mensualité est indisponible pour ce modèle sur cette durée.")
+        return text + bot_catalog_footer([row], lang)
     quote = bot_quote_text(str(row["reference"]).strip(), amount, months, lang)
-    return quote + "\n\n" + bot_quote_footer(lang)
+    return quote + "\n\n" + bot_quote_footer(lang) + bot_catalog_footer([row], lang)
 
 
 def bot_listing_answer(config, body, lang, expect_model=False, default_months=60):
@@ -790,8 +791,9 @@ def bot_listing_answer(config, body, lang, expect_model=False, default_months=60
     matches = [row for row in matches if bot_in_stock(row)]
     if len(matches) != 1:
         names = ("، " if lang == "ar" else ", ").join(dict.fromkeys(str(r.get("reference", "")) for r in matches[:6]))
-        return (f"عندنا عدة نسخ متوفرة: {names}. أي نسخة تهمّكم؟" if lang == "ar" else
-                f"Plusieurs versions sont disponibles : {names}. Laquelle vous intéresse ?"), False
+        text = (f"عندنا عدة نسخ متوفرة: {names}. أي نسخة تهمّكم؟" if lang == "ar" else
+                f"Plusieurs versions sont disponibles : {names}. Laquelle vous intéresse ?")
+        return text + bot_catalog_footer(matches, lang), False
     row = matches[0]
     return bot_product_quote(row, months, lang), row
 
@@ -983,11 +985,11 @@ def bot_product_availability(body, previous_lang, config):
     if len(matches) > 1:
         text = (f"كاين عدة نسخ متوفرة في المخزون: {names}. أي نسخة تهمّكم؟" if lang == "ar" else
                 f"Plusieurs versions sont disponibles en stock : {names}. Laquelle vous intéresse ?")
-        return "price", lang, text, []
+        return "price", lang, text + bot_catalog_footer(matches, lang), []
     text = (f"{names} متوفر في المخزون." if lang == "ar" else f"{names} est disponible en stock.")
     row = matches[0]
-    quote = bot_product_quote(row, 60, lang) if bot_money(row.get("m60")) else ""
-    return bot_product_state(row), lang, text + ("\n\n" + quote if quote else ""), []
+    details = "\n\n" + bot_product_quote(row, 60, lang) if bot_money(row.get("m60")) else bot_catalog_footer([row], lang)
+    return bot_product_state(row), lang, text + details, []
 
 
 BOT_FAMILIES = (
@@ -1060,6 +1062,7 @@ def bot_family_reply(question, lang, config):
     if not asked:
         return None
     arabic = lang == "ar" or bool(re.search(r"[\u0600-\u06ff]", question))
+    lang = "ar" if arabic else "fr"
     rows = [row for row in listing if bot_key(row.get("family", "")) in families]
     brands = {bot_key(row.get("brand", "")) for row in rows} - {""}
     cited = {b for b in brands if f" {b} " in f" {question} "}
@@ -1071,14 +1074,14 @@ def bot_family_reply(question, lang, config):
     if not rows:
         text = (f"حالياً ما عندناش {ar} متوفرة في المخزون. سيتابع أحد مستشارينا طلبكم هنا." if arabic else
                 f"Nous n’avons pas de {fr} en stock pour le moment. Un conseiller reprendra votre demande ici.")
-        return "waiting_agent", "ar" if arabic else "fr", text, []
+        return "waiting_agent", lang, text + bot_catalog_footer([{"family": families[0]}], lang), []
     rows = sorted(rows, key=lambda r: float(r.get("m60") or 1e12))[:8]
     lines = "\n".join(bot_row_line(row, "ar" if arabic else "fr") for row in rows)
     if arabic:
         text = f"إيه، عندنا {ar} بالتقسيط. من الموديلات المتوفرة في المخزون:\n{lines}\nواش هو الموديل اللي يهمّكم؟\n\n{BOT_LIST_NOTE['ar']}"
     else:
         text = f"Oui, nous avons des {fr} en plusieurs fois. Modèles en stock :\n{lines}\nLequel vous intéresse ?\n\n{BOT_LIST_NOTE['fr']}"
-    return "price", "ar" if arabic else "fr", text, []
+    return "price", lang, text + bot_catalog_footer(rows, lang), []
 
 
 def bot_unavailable_text(rows, lang, config):
@@ -1087,11 +1090,13 @@ def bot_unavailable_text(rows, lang, config):
     others = [row for row in config.get("listing", []) if family and bot_key(row.get("family", "")) == family and bot_in_stock(row)][:5]
     if lang == "ar":
         text = "هذا الموديل غير متوفر حالياً في المخزون."
-        return text + ("\nمن الموديلات المتوفرة:\n" + "\n".join(bot_row_line(r, "ar") for r in others) + "\nواش يهمّكم واحد منها؟\n\n" + BOT_LIST_NOTE["ar"] if others else
-                       " تقدروا تسقسيوا على موديل آخر ولا تطلبوا مستشار.")
-    text = "Ce modèle n’est pas disponible en stock actuellement."
-    return text + ("\nModèles disponibles :\n" + "\n".join(bot_row_line(r, "fr") for r in others) + "\nL’un d’eux vous intéresse ?\n\n" + BOT_LIST_NOTE["fr"] if others else
-                   " Vous pouvez indiquer un autre modèle ou demander un conseiller.")
+        text += ("\nمن الموديلات المتوفرة:\n" + "\n".join(bot_row_line(r, "ar") for r in others) + "\nواش يهمّكم واحد منها؟\n\n" + BOT_LIST_NOTE["ar"] if others else
+                 " تقدروا تسقسيوا على موديل آخر ولا تطلبوا مستشار.")
+    else:
+        text = "Ce modèle n’est pas disponible en stock actuellement."
+        text += ("\nModèles disponibles :\n" + "\n".join(bot_row_line(r, "fr") for r in others) + "\nL’un d’eux vous intéresse ?\n\n" + BOT_LIST_NOTE["fr"] if others else
+                 " Vous pouvez indiquer un autre modèle ou demander un conseiller.")
+    return text + bot_catalog_footer(others or rows, lang)
 
 
 def bot_brand_reply(question, lang, config):
@@ -1109,15 +1114,18 @@ def bot_brand_reply(question, lang, config):
     lines = "\n".join(bot_row_line(row, "ar" if arabic else "fr") for row in rows)
     brand = rows[0].get("brand", "").strip()
     if arabic:
-        return "price", "ar", f"من موديلات {brand} المتوفرة في المخزون:\n{lines}\nواش هو الموديل اللي يهمّكم؟\n\n{BOT_LIST_NOTE['ar']}", []
-    return "price", "fr", f"Modèles {brand} en stock :\n{lines}\nLequel vous intéresse ?\n\n{BOT_LIST_NOTE['fr']}", []
+        text = f"من موديلات {brand} المتوفرة في المخزون:\n{lines}\nواش هو الموديل اللي يهمّكم؟\n\n{BOT_LIST_NOTE['ar']}"
+    else:
+        text = f"Modèles {brand} en stock :\n{lines}\nLequel vous intéresse ?\n\n{BOT_LIST_NOTE['fr']}"
+    language = "ar" if arabic else "fr"
+    return "price", language, text + bot_catalog_footer(rows, language), []
 
 
 # Catalogues en ligne (arabe par défaut, version française sous /fr/), par catégorie du robot.
 BOT_CATALOGS = {"Meuble": ("le catalogue meubles", "كتالوج الأثاث", "https://cloud.csmtaksit.dz/catalogue/meubles/"),
                 "Motos": ("le catalogue motos et quads", "كتالوج الدراجات النارية والكواد", "https://cloud.csmtaksit.dz/catalogue/motos/"),
                 "Électroménager": ("les packs électroménager", "عروض الأجهزة الكهرومنزلية", "https://cloud.csmtaksit.dz/catalogue/packs/")}
-BOT_CATALOG_WORDS = ("catalogue", "catalog", "katalog", "katalogue", "كتالوج", "كاتالوج", "الكتالوج", "الكاتالوج", "كتالوغ", "brochure",
+BOT_CATALOG_WORDS = ("catalogue", "catalogues", "catalog", "katalog", "katalogue", "كتالوج", "كاتالوج", "الكتالوج", "الكاتالوج", "كتالوغ", "كتالوجات", "الكتالوجات", "brochure",
                      "pack", "packs", "باقة", "باقات", "الباقات", "عروض", "العروض")
 
 
@@ -1126,14 +1134,32 @@ def bot_catalog_line(category, lang):
     return f"{ar}: {url}" if lang == "ar" else f"Voir {fr} : {url}fr/"
 
 
-def bot_catalog_links(question, lang):
+def bot_catalog_category(text):
+    if bot_matches_phrase(text, ("meuble tv", "meuble tele", "طاولة التلفاز")):
+        return "Meuble"
+    family = bot_family(text)
+    if family:
+        return "Meuble" if family[0][0] in {"matelas", "lit", "chambre", "salon", "armoire"} else "Électroménager"
+    return bot_category("", text)
+
+
+def bot_catalog_footer(rows, lang):
+    categories = {bot_catalog_category(bot_key(row.get("family", ""))) for row in rows}
+    lines = [bot_catalog_line(category, lang) for category in BOT_CATALOGS if category in categories]
+    return "\n\n" + "\n".join(lines) if lines else ""
+
+
+def bot_catalog_links(question, lang, config):
     """« Envoyez-moi le catalogue », « عندكم كتالوج ؟ », « les packs » : liens des catalogues (celui de la catégorie citée, sinon tous)."""
     if not bot_matches_phrase(question, BOT_CATALOG_WORDS) or bot_finance_term(question) is not None:
         return None
     arabic = lang == "ar" or bool(re.search(r"[\u0600-\u06ff]", question))
     lang = "ar" if arabic else "fr"
     words = set(question.split())
-    category = "Électroménager" if words & {"pack", "packs", "باقة", "باقات", "الباقات"} else bot_category("", question)
+    category = "Électroménager" if words & {"pack", "packs", "باقة", "باقات", "الباقات"} else bot_catalog_category(question)
+    if not category:
+        categories = {bot_catalog_category(bot_key(row.get("family", ""))) for row in bot_finance_products(config, question)}
+        category = next(iter(categories)) if len(categories) == 1 else ""
     lines = "\n".join(bot_catalog_line(c, lang) for c in ([category] if category in BOT_CATALOGS else BOT_CATALOGS))
     if arabic:
         return "price", "ar", f"تفضلوا، هذه كتالوجاتنا مع الأقساط الشهرية:\n{lines}\nواش هو الموديل اللي يهمّكم؟", []
@@ -1601,7 +1627,7 @@ def bot_step(state, choice, body, config=None):
         return special
     if not choice and (not state or state[0] in ("language", "product", "price", "faq", "waiting_agent", "resumed")):
         key = bot_key(body)
-        catalogue = (bot_catalog_links(key, bot_message_lang(body, state[1] if state else ""))
+        catalogue = (bot_catalog_links(key, bot_message_lang(body, state[1] if state else ""), config)
                      or bot_family_reply(key, bot_message_lang(body, state[1] if state else ""), config)
                      or bot_product_availability(body, state[1] if state else "", config) or bot_category_catalog_reply(key, config)
                      or bot_brand_reply(key, state[1] if state and state[1] else "", config))
@@ -1896,7 +1922,10 @@ def bot_learned_reply(state, choice, body, config):
     awaiting_model = step in ("price", "model")
     if choice or step in ("wilaya", "dossier", "send_docs", "done") or step.startswith(("finance_", "quote:", "pq_")):
         return bot_step(state, choice, body, config), None
-    if bot_matches_phrase(normalized, ("lien", "link", "رابط", "الرابط")) and not bot_agent_requested(normalized):
+    if step == "model" and (catalogue := bot_catalog_links(normalized, state[1], config)):
+        return catalogue, None
+    if (bot_matches_phrase(normalized, ("lien", "link", "رابط", "الرابط"))
+            and not bot_matches_phrase(normalized, BOT_CATALOG_WORDS) and not bot_agent_requested(normalized)):
         rows = bot_finance_products(config, normalized)
         if len(rows) == 1:
             row = rows[0]

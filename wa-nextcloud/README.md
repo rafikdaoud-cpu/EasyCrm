@@ -181,6 +181,8 @@ Le cron Nextcloud appelle le service pour relancer un client entre 23 h et 24 h 
 
 Après avoir identifié un modèle, le robot le garde en contexte pendant 24 heures pour les questions courtes sur la durée, la mensualité, la disponibilité ou le lien. Par exemple, « 3la 36 chhar ? » utilise la mensualité publiée à 36 mois et « عطيني الرابط » envoie le lien produit publié. Le robot vérifie le stock courant et les domaines autorisés par Call CRM.
 
+Les réponses produits ajoutent le catalogue correspondant quand la catégorie est identifiable. Une demande générale de catalogues donne les liens motos et quads, meubles et packs électroménager. Les URL françaises se terminent par `/fr/`.
+
 ## Reprise de la conversation après une relance client
 
 Le relais et Call CRM 0.61.90 reprennent ensemble les conversations WhatsApp lorsqu’un nouveau texte client arrive après 30 minutes d’attente. Le délai part du premier message resté sans réponse du conseiller ou d’un transfert explicite par le robot. Le CRM alerte le commercial assigné dans Nextcloud et le relais tente de répondre dans la langue du client. Juste avant l’envoi, le relais demande au CRM si le client attend toujours. La reprise fonctionne aussi hors horaires. Elle suit les règles de réponse et le catalogue du CRM.

@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Robot WhatsApp · liens des catalogues dans les réponses produits
+
+**Codex (OpenAI)** a ajouté le catalogue correspondant dans les réponses sur les modèles, les mensualités et les alternatives en stock, en français ou en arabe. Une demande générale de catalogues envoie les trois liens. Une demande de catalogue associée à un modèle ou à une famille choisit la catégorie identifiable. Le lien de la fiche produit reste disponible sur demande. [Déploiement](DEPLOY_NEXTCLOUD.md)
+
 ### Robot WhatsApp · ordre du numéro de téléphone en arabe
 
 **Codex (OpenAI)** regroupe les chiffres des numéros algériens en un seul bloc lors du formatage des messages automatiques en arabe. Le numéro CSM s’affiche désormais sous la forme `0553553553`, y compris quand un appareil ignore les marques directionnelles Unicode. Les liens, mensualités et heures conservent leur mise en forme. Les tests couvrent les formats local, international et en chiffres arabes. [Déploiement](DEPLOY_NEXTCLOUD.md)
