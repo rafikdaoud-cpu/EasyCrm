@@ -29,8 +29,16 @@ final class Assistant {
 	public function __construct(private Store $store, private IUserManager $users, private IClientService $http) {}
 
 	public static function allowed(Access $access): bool {
-		return in_array($access->role(), ['admin', 'superviseur'], true)
-			&& $access->can('ai_assistant') && $access->can('report');
+		return $access->can('view');
+	}
+
+	public static function reportAllowed(Access $access, string $report): bool {
+		return self::allowed($access) && match ($report) {
+			'imports' => $access->can('audit'),
+			'activity', 'agents', 'reasons' => $access->can('report'),
+			'catalog' => in_array($access->role(), ['admin', 'superviseur', 'commercial'], true),
+			default => isset(self::REPORTS[$report]),
+		};
 	}
 
 	/** Ollama reçoit la question et le vocabulaire des rapports. Le résultat est limité à des codes. */
@@ -184,6 +192,7 @@ final class Assistant {
 	}
 
 	public function run(Access $access, string $report, ?array $range, string $query = '', string $importType = 'all', int $offset = 0): array {
+		if (!self::reportAllowed($access, $report)) throw new \InvalidArgumentException('Accès au rapport refusé.');
 		$uid = $access->can('all') ? null : $access->uid();
 		$dates = $range === null ? [] : ['from' => $range['start'], 'to' => $range['end']];
 		$registered = $range === null ? [] : ['reg_from' => $range['start'], 'reg_to' => $range['end']];
@@ -213,7 +222,6 @@ final class Assistant {
 				$destination = 'produits';
 				break;
 			case 'imports':
-				if (!$access->can('audit')) throw new \InvalidArgumentException('Accès au journal des imports refusé.');
 				$data = ImportReport::report($this->store, $range, $importType, $offset);
 				return $data + ['can_export'=>$access->can('export'), 'import_type'=>$importType];
 			case 'activity':

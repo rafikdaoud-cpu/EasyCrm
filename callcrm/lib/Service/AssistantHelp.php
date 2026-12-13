@@ -103,7 +103,14 @@ final class AssistantHelp {
 	public static function keys(): array { return array_keys(self::TOPICS); }
 
 	public static function allowed(Access $access, string $topic): bool {
-		return !isset(self::TOPICS[$topic]) || $access->can(self::TOPICS[$topic][1]);
+		if (isset(self::TOPICS[$topic]) && !$access->can(self::TOPICS[$topic][1])) return false;
+		return match ($topic) {
+			'products'=>Assistant::reportAllowed($access, 'catalog'),
+			'catalog_import'=>$access->role() === 'admin',
+			'transcript'=>in_array($access->role(), ['admin', 'superviseur'], true),
+			'duplicates'=>$access->canManageDuplicates(),
+			default=>true,
+		};
 	}
 
 	public static function answer(Access $access, string $topic): array {
@@ -113,8 +120,8 @@ final class AssistantHelp {
 			return ['title'=>$title, 'guide'=>$steps, 'destination'=>$page];
 		}
 		$available = [];
-		foreach (self::TOPICS as $key=>[$title, $right]) {
-			if ($access->can($right)) $available[] = ['key'=>$key, 'title'=>$title];
+		foreach (self::TOPICS as $key=>[$title]) {
+			if (self::allowed($access, $key)) $available[] = ['key'=>$key, 'title'=>$title];
 		}
 		return ['title'=>'Aide Call CRM', 'topics'=>$available];
 	}

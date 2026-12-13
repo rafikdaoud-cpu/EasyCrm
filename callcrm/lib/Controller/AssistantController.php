@@ -63,9 +63,8 @@ final class AssistantController extends Controller {
 		if ($report === 'guide' && trim($query) === '' && trim($question) !== '') {
 			$query = AssistantHelp::local($question)['query'] ?? '';
 		}
-		if ($report === 'imports' && !$this->access->can('audit')) return new JSONResponse(['error'=>'Accès au journal des imports refusé.'], 403);
-		if (($report === 'guide' && !AssistantHelp::allowed($this->access, trim($query))) ||
-			(in_array($report, ['catalog','whatsapp','agenda'], true) && !$this->access->can('view'))) {
+		if (!Assistant::reportAllowed($this->access, $report) ||
+			($report === 'guide' && !AssistantHelp::allowed($this->access, trim($query)))) {
 			return new JSONResponse(['error'=>'Votre profil n’a pas accès à cette rubrique.'], 403);
 		}
 		$query = trim($query);

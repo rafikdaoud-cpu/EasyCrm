@@ -6600,10 +6600,13 @@ function assistantPage(importOnly = false) {
   const results = h('section', {class:'card crm-assistant-result', hidden:true, 'aria-label':'Résultat du rapport'});
   const question = h('textarea', {rows:2, dir:'auto', maxlength:500, id:'crm-assistant-question',
     placeholder:'Par exemple  ·  Combien de prospects avons-nous reçus cette semaine ?'});
+  const canViewCatalogue = ['admin','superviseur','commercial'].includes(me.role);
   const reports = {
-    activity:'Activité commerciale', sources:'Prospects par source', statuses:'Dossiers par statut', agents:'Appels par commercial',
-    reasons:'Motifs de refus', callbacks:'Rappels programmés', late_callbacks:'Rappels en retard', interested:'Intéressés sans rappel',
-    client:'Rechercher une fiche client', whatsapp:'WhatsApp en cours', catalog:'Disponibilité et mensualités',
+    ...(me.can.report ? {activity:'Activité commerciale', agents:'Appels par commercial', reasons:'Motifs de refus'} : {}),
+    sources:'Prospects par source', statuses:'Dossiers par statut', callbacks:'Rappels programmés',
+    late_callbacks:'Rappels en retard', interested:'Intéressés sans rappel',
+    client:'Rechercher une fiche client', whatsapp:'WhatsApp en cours',
+    ...(canViewCatalogue ? {catalog:'Disponibilité et mensualités'} : {}),
     agenda:'Synthèse de l’agenda', guide:'Aide sur le CRM',
   };
   if (me.can.audit) reports.imports = 'Rapport détaillé des imports';
@@ -6708,7 +6711,9 @@ function assistantPage(importOnly = false) {
     load();
   });
   const examples = importOnly ? '' : h('div', {class:'bar', 'aria-label':'Exemples de questions'},
-    ['Comment demander les documents ?', 'Combien de WhatsApp non lus ?', 'Stock du Coral', 'Pourquoi mon import Google Sheets a donné zéro hier ?']
+    ['Comment demander les documents ?', 'Combien de WhatsApp non lus ?',
+      ...(canViewCatalogue ? ['Stock du Coral'] : []),
+      ...(me.can.audit ? ['Pourquoi mon import Google Sheets a donné zéro hier ?'] : [])]
       .map(text => h('button', {type:'button', onclick:()=>{
         report.value = ''; report.dispatchEvent(new Event('change'));
         period.value = 'default'; period.dispatchEvent(new Event('change'));

@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.96 · assistant pour tous les utilisateurs du CRM**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Recharger le CRM et vérifier le menu **Pilotage → Assistant IA** avec un compte commercial et un compte en consultation. Vérifier qu’une recherche de fiche reste limitée au périmètre du compte et que le journal des imports exige le droit Audit. Modification réalisée par **Codex (OpenAI)**.
+
 **Call CRM 0.61.95 · assistant IA étendu**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Avec un compte habilité, essayer « Kifach demander les documents ? », « Combien de WhatsApp non lus ? », « Stock du Coral », puis un rapport d’import suivi de « Et hier ? ». Vérifier la navigation vers le module, le respect du périmètre et l’accès aux rapports directs quand Ollama est indisponible. Modification réalisée par **Codex (OpenAI)**.
 
 **Call CRM 0.61.94 · rapport des imports dans Gestion et dans l’assistant IA**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Avec le droit d’audit, ouvrir **Gestion → Rapport des imports** puis sélectionner une période et un type. Comparer un import Excel, un passage Google Sheets sans nouvelle ligne et un ajout au catalogue. Dans l’assistant, tester « Pourquoi mon import Google Sheets a donné zéro hier ? ». Les nouveaux passages sont détaillés, les anciens dépendent du journal disponible. Modification réalisée par **Codex (OpenAI)**.

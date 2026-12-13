@@ -16,8 +16,9 @@ namespace OCA\CallCrm\Service {
 	class Access {
 		public function __construct(private string $role, private array $rights) {}
 		public function role(): string { return $this->role; }
-		public function can(string $right): bool { return in_array($right, $this->rights, true); }
-		public function uid(): string { return 'superviseur-test'; }
+		public function can(string $right): bool { return $right === 'view' ? $this->role !== 'none' : in_array($right, $this->rights, true); }
+		public function canManageDuplicates(): bool { return $this->can('duplicates') && !$this->can('mask'); }
+		public function uid(): string { return $this->role === 'commercial' ? 'commercial-test' : 'superviseur-test'; }
 	}
 	class Store {
 		public array $queries = [];
@@ -93,9 +94,8 @@ namespace {
 		public array $fields = ['question' => 'مصادر الزبائن هذا الأسبوع؟'];
 		public function getParam(string $key, mixed $default = null): mixed { return $this->fields[$key] ?? $default; }
 	};
-	foreach ([new Access('commercial', ['ai_assistant', 'report']), new Access('superviseur', ['ai_assistant']), new Access('lecture', [])] as $access) {
-		verify((new AssistantController($request, $access, $assistant))->ask()->status === 403, 'Le pilote refuse le profil ou le droit manquant.');
-	}
+	$noAccess = new Access('none', []);
+	verify((new AssistantController($request, $noAccess, $assistant))->ask()->status === 403, 'Le compte sans accès au CRM est refusé.');
 	verify($http->calls === 0 && $store->queries === [], 'Le refus n’interroge ni Ollama ni le CRM.');
 
 	$scope = new Access('superviseur', ['report', 'ai_assistant']);
@@ -159,5 +159,24 @@ namespace {
 	verify($res->data['report'] === 'imports' && $res->data['import_type'] === 'google' && $http->calls === 1, 'Le suivi reprend le rapport et le type avec une autre période.');
 	$request->fields = ['question'=>'Statut du client Karim Test'];
 	verify($controller->ask()->data['ids'] === [7] && $http->calls === 1, 'Une recherche client explicite ne transmet pas le nom à Ollama.');
+	foreach (['admin', 'superviseur', 'commercial', 'lecture'] as $role) {
+		$request->fields = ['report'=>'guide'];
+		$user = new AssistantController($request, new Access($role, []), $assistant);
+		verify($user->ask()->status === 200, 'L’aide est ouverte au profil CRM ' . $role);
+		$request->fields = ['report'=>'imports'];
+		verify($user->ask()->status === 403, 'Le journal des imports exige le droit d’audit pour ' . $role);
+		$request->fields = ['report'=>'agents'];
+		verify($user->ask()->status === 403, 'Le rapport d’appels exige le droit Rapport pour ' . $role);
+	}
+	$request->fields = ['report'=>'client', 'query'=>'Karim'];
+	$res = (new AssistantController($request, new Access('commercial', ['mask']), $assistant))->ask();
+	verify($res->status === 200 && !$res->data['can_export'] &&
+		$store->queries[array_key_last($store->queries)] === ['commercial-test', ['assistant_client'=>'Karim', 'nophone'=>true]],
+		'Le commercial utilise son périmètre, le masquage et ses droits d’export.');
+	$request->fields = ['report'=>'catalog'];
+	verify((new AssistantController($request, new Access('commercial', []), $assistant))->ask()->status === 200,
+		'Le commercial peut rechercher un produit publié.');
+	verify((new AssistantController($request, new Access('lecture', []), $assistant))->ask()->status === 403,
+		'Le profil lecture garde la même restriction que l’écran Produits.');
 	echo "callcrm: assistant checks passed\n";
 }

@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.96 · assistant disponible pour tous les profils CRM
+
+**Codex (OpenAI)** a ouvert l’assistant à tous les comptes ayant le droit d’ouvrir Call CRM, y compris les commerciaux, les profils de consultation et les profils personnalisés. L’ancien droit séparé du pilote a été retiré. L’assistant applique les mêmes périmètres et masquages que le CRM, le droit Rapport pour l’activité commerciale et les motifs, le droit Audit pour les imports et les droits d’écran pour la consultation du catalogue. Les tests couvrent tous les rôles et les refus de rapports non autorisés.
+
 ### Call CRM 0.61.95 · assistant IA et aide métier
 
 **Codex (OpenAI)** a ajouté des procédures vérifiées pour les dossiers, les attributions, les rappels et rendez-vous, WhatsApp, le robot, les imports, le catalogue, les documents, la qualité, les transcriptions, les doublons, les statuts et les simulateurs. L’assistant répond avec les droits du profil et ouvre l’écran correspondant. Les rapports WhatsApp, catalogue et agenda interrogent les services habituels du CRM. Le catalogue renvoie les données publiées sans prix d’achat ni quantité. Les recherches explicites et certaines procédures ou périodes sont reconnues localement, y compris des formulations en darija. Ollama classe les autres demandes parmi les sujets vérifiés. L’interface reprend le rapport précédent pour les relances relatives telles que « Et hier ? ». Les procédures et les rapports directs restent disponibles si Ollama est indisponible.
