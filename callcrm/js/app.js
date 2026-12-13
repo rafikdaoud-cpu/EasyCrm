@@ -6603,7 +6603,8 @@ function assistantPage(importOnly = false) {
   const reports = {
     activity:'Activité commerciale', sources:'Prospects par source', statuses:'Dossiers par statut', agents:'Appels par commercial',
     reasons:'Motifs de refus', callbacks:'Rappels programmés', late_callbacks:'Rappels en retard', interested:'Intéressés sans rappel',
-    client:'Rechercher une fiche client',
+    client:'Rechercher une fiche client', whatsapp:'WhatsApp en cours', catalog:'Disponibilité et mensualités',
+    agenda:'Synthèse de l’agenda', guide:'Aide sur le CRM',
   };
   if (me.can.audit) reports.imports = 'Rapport détaillé des imports';
   const report = h('select', {id:'crm-assistant-report'}, h('option', {value:''}, 'Choisir selon ma question'),
@@ -6615,7 +6616,8 @@ function assistantPage(importOnly = false) {
   const to = h('input', {type:'date', id:'crm-assistant-to'});
   const dates = h('div', {class:'bar', hidden:true}, h('label', {for:from.id}, 'Du'), from, h('label', {for:to.id}, 'Au'), to);
   const clientQuery = h('input', {type:'search', maxlength:120, id:'crm-assistant-client'});
-  const lookup = h('div', {class:'bar', hidden:true}, h('label', {for:clientQuery.id}, 'Nom ou numéro'), clientQuery);
+  const lookupLabel = h('label', {for:clientQuery.id}, 'Nom ou numéro');
+  const lookup = h('div', {class:'bar', hidden:true}, lookupLabel, clientQuery);
   const importType = h('select', {id:'crm-import-report-type'},
     Object.entries({all:'Tous les imports', google:'Google Sheets', clients:'Fichiers prospects', catalogue:'Catalogue produits'})
       .map(([value,label])=>h('option', {value}, label)));
@@ -6623,9 +6625,11 @@ function assistantPage(importOnly = false) {
   const submit = h('button', {type:'submit', class:'primary'}, 'Afficher le résultat');
   if (importOnly) { report.value = 'imports'; period.value = 'last7'; }
   let lastBody;
+  let previousReport = '', previousImportType = 'all';
   period.addEventListener('change', () => { dates.hidden = period.value !== 'custom'; });
   report.addEventListener('change', () => {
-    lookup.hidden = report.value !== 'client';
+    lookup.hidden = !['client','catalog'].includes(report.value);
+    lookupLabel.textContent = report.value === 'catalog' ? 'Produit, référence ou marque' : 'Nom ou numéro';
     importFilters.hidden = report.value !== 'imports';
   });
 
@@ -6643,17 +6647,24 @@ function assistantPage(importOnly = false) {
   }
 
   function renderReport(data) {
+    const guide = data.report === 'guide';
     const range = data.range ? 'Du ' + data.range.from + ' au ' + data.range.to : 'Situation actuelle';
     const rows = data.rows.map((row, index) => h('tr', {}, row.map((value, column) => h('td', {},
       column === 0 && data.ids[index] ? h('button', {type:'button', onclick:() => detail(data.ids[index]), title:'Ouvrir le dossier'}, value) :
         typeof value === 'string' && value.includes('\n') ? h('div', {style:'white-space:pre-line'}, value) : value))));
     results.replaceChildren(
-      h('div', {class:'bar'}, h('h3', {}, data.title), h('span', {class:'muted'}, range),
+      h('div', {class:'bar'}, h('h3', {}, data.title), guide ? '' : h('span', {class:'muted'}, range),
+        data.destination && ['search','dossiers','agenda','wa','admin','import-report','produits','qualite','enregistrements','bank-compare','sim'].includes(data.destination)
+          ? h('button', {type:'button', onclick:() => go(data.destination)}, 'Ouvrir l’écran correspondant') : '',
         data.can_export && me.can.export && data.rows.length ? h('button', {type:'button', onclick:() => excel(data)},
           data.offset !== undefined ? 'Exporter les lignes affichées' : 'Exporter en Excel') : ''),
       data.offset === undefined && data.total > rows.length ? h('p', {class:'muted'}, rows.length + ' résultats affichés sur ' + data.total + '.') : '',
       data.summary ? h('p', {role:'status'}, data.summary) : '',
-      rows.length ? h('div', {class:'crm-assistant-table'}, h('table', {class:'grid'}, h('thead', {},
+      guide ? (data.guide?.length ? h('ol', {}, data.guide.map(step => h('li', {}, step))) :
+        h('div', {class:'bar'}, (data.topics || []).map(topic => h('button', {type:'button', onclick:()=>{
+          lastBody = {report:'guide', query:topic.key, period:'default'};
+          load();
+        }}, topic.title)))) : rows.length ? h('div', {class:'crm-assistant-table'}, h('table', {class:'grid'}, h('thead', {},
         h('tr', {}, data.columns.map(label => h('th', {scope:'col'}, label)))), h('tbody', {}, rows)))
         : h('p', {class:'muted'}, 'Aucun résultat pour cette sélection.'),
       data.offset !== undefined && (data.offset || data.has_more) ? h('div', {class:'bar'},
@@ -6674,6 +6685,8 @@ function assistantPage(importOnly = false) {
     message.textContent = lastBody.report ? 'Calcul du rapport…' : 'Analyse de la question…';
     try {
       const data = await api(importOnly ? '/import/report' : '/assistant', {method:'POST', body:{...lastBody, offset}});
+      previousReport = data.report || '';
+      previousImportType = data.import_type || 'all';
       if (!importOnly && data.import_type && data.range) {
         lastBody = {report:'imports', period:'custom', from:data.range.from, to:data.range.to, import_type:data.import_type};
       }
@@ -6685,12 +6698,24 @@ function assistantPage(importOnly = false) {
   form.addEventListener('submit', event => {
     event.preventDefault();
     lastBody = {question:question.value.trim(), report:report.value, period:period.value};
-    if (report.value === 'client') lastBody.query = clientQuery.value.trim();
+    if (['client','catalog'].includes(report.value)) lastBody.query = clientQuery.value.trim();
+    if (!report.value && previousReport) {
+      lastBody.previous_report = previousReport;
+      lastBody.import_type = previousImportType;
+    }
     if (report.value === 'imports') lastBody.import_type = lastBody.type = importType.value;
     if (period.value === 'custom') { lastBody.from = from.value; lastBody.to = to.value; }
     load();
   });
-  show(h('h2', {}, title), form, results);
+  const examples = importOnly ? '' : h('div', {class:'bar', 'aria-label':'Exemples de questions'},
+    ['Comment demander les documents ?', 'Combien de WhatsApp non lus ?', 'Stock du Coral', 'Pourquoi mon import Google Sheets a donné zéro hier ?']
+      .map(text => h('button', {type:'button', onclick:()=>{
+        report.value = ''; report.dispatchEvent(new Event('change'));
+        period.value = 'default'; period.dispatchEvent(new Event('change'));
+        question.value = text;
+        form.requestSubmit();
+      }}, text)));
+  show(h('h2', {}, title), form, examples, results);
   if (importOnly) form.requestSubmit();
 }
 

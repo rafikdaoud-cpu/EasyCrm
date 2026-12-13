@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
-namespace OCP { interface IUserManager {} interface IRequest {} }
+namespace OCP {
+	interface IUserManager {} interface IRequest {}
+	class Server { public static array $services = []; public static function get(string $name): object { return self::$services[$name]; } }
+}
 namespace OCP\Http\Client { interface IClientService {} }
 namespace OCP\AppFramework { class Controller { public function __construct(string $app, protected \OCP\IRequest $request) {} } }
 namespace OCP\AppFramework\Http { class JSONResponse { public function __construct(public array $data, public int $status = 200) {} } }
@@ -40,10 +43,26 @@ namespace OCA\CallCrm\Service {
 	}
 	class Statuses { public static function labels(): array { return ['nouveau' => 'Nouveau']; } }
 	class Schedule { public static function current(): array { return ['week_start' => 7]; } }
+	class Wa {
+		public function unread(?string $uid): int { return $uid === 'superviseur-test' ? 9 : 20; }
+		public function count(?string $uid, string $box): int { return $uid === 'superviseur-test' && $box === 'mine' ? 3 : 12; }
+	}
+	class ClientActivity {
+		public function agenda(?string $uid, string $period, string $type, string $assign, string $search, int $offset, int $limit): array {
+			return ['counts'=>['today'=>4,'tomorrow'=>2,'late'=>1], 'timezone'=>'Africa/Algiers'];
+		}
+	}
+	class WaChatbot {
+		public function publishedConfig(bool $forWhatsApp): array {
+			return ['listing'=>[['reference'=>'CORAL', 'designation'=>'TWISTER CORAL', 'brand'=>'VMS', 'family'=>'Motos',
+				'availability'=>'in_stock', 'm60'=>'13200', 'product_url'=>'https://csmtaksit.dz/coral', 'stock_quantity'=>4, 'purchase_ht'=>90000]]];
+		}
+	}
 }
 namespace {
 	require __DIR__ . '/../callcrm/lib/Service/PresenceRange.php';
 	require __DIR__ . '/../callcrm/lib/Service/Assistant.php';
+	require __DIR__ . '/../callcrm/lib/Service/AssistantHelp.php';
 	require __DIR__ . '/../callcrm/lib/Service/ImportReport.php';
 	require __DIR__ . '/../callcrm/lib/Controller/AssistantController.php';
 	use OCA\CallCrm\Service\{Access, Assistant, ImportReport, Store};
@@ -113,5 +132,32 @@ namespace {
 	verify(Assistant::localImportPlan('Lance un import Google Sheets') === null, 'Une demande d’action ne devient pas un rapport local.');
 	$legacy = ImportReport::decode(['id'=>3,'created_at'=>1,'user_id'=>'alice','action'=>'import','detail'=>'12 importé(s), 3 doublon(s)']);
 	verify($legacy['legacy'] && $legacy['counts'] === ['created'=>12,'duplicates'=>3], 'Les compteurs anciens disponibles sont conservés.');
+	\OCP\Server::$services = [
+		\OCA\CallCrm\Service\Wa::class => new \OCA\CallCrm\Service\Wa(),
+		\OCA\CallCrm\Service\ClientActivity::class => new \OCA\CallCrm\Service\ClientActivity(),
+		\OCA\CallCrm\Service\WaChatbot::class => new \OCA\CallCrm\Service\WaChatbot(),
+	];
+	$crmReader = new Access('superviseur', ['view', 'ai_assistant', 'report', 'audit']);
+	$controller = new AssistantController($request, $crmReader, $assistant);
+	$request->fields = ['question' => 'Kifach demander les documents ?'];
+	$res = $controller->ask();
+	verify($res->status === 200 && $res->data['report'] === 'guide' && count($res->data['guide']) === 2 &&
+		$res->data['destination'] === 'dossiers' && $http->calls === 1, 'La procédure en darija est résolue localement avec les étapes vérifiées.');
+	$request->fields = ['report'=>'guide', 'query'=>'assign'];
+	verify($controller->ask()->status === 403, 'La procédure d’attribution exige le droit correspondant.');
+	$request->fields = ['question' => 'Combien de WhatsApp non lus ?'];
+	$res = $controller->ask();
+	verify($res->data['rows'] === [['Messages non lus', 9], ['Conversations ouvertes', 3]], 'Les compteurs WhatsApp suivent le périmètre utilisateur.');
+	$request->fields = ['question'=>'Stock du Coral'];
+	$res = $controller->ask();
+	verify($res->data['rows'] === [['CORAL', 'TWISTER CORAL', 'Disponible', 13200.0, 'https://csmtaksit.dz/coral']],
+		'Le catalogue publié fournit la disponibilité et la mensualité, sans prix d’achat ni quantité.');
+	$request->fields = ['question'=>'Mon agenda'];
+	verify($controller->ask()->data['rows'] === [['Aujourd’hui',4],['Demain',2],['En retard',1]], 'La synthèse repose sur les compteurs de l’agenda.');
+	$request->fields = ['question'=>'Et hier ?', 'previous_report'=>'imports', 'import_type'=>'google'];
+	$res = $controller->ask();
+	verify($res->data['report'] === 'imports' && $res->data['import_type'] === 'google' && $http->calls === 1, 'Le suivi reprend le rapport et le type avec une autre période.');
+	$request->fields = ['question'=>'Statut du client Karim Test'];
+	verify($controller->ask()->data['ids'] === [7] && $http->calls === 1, 'Une recherche client explicite ne transmet pas le nom à Ollama.');
 	echo "callcrm: assistant checks passed\n";
 }
