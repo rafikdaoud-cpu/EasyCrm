@@ -159,14 +159,16 @@ r = say("Kayen les moto ?", ("faq", "fr"))[2]; ok(r.startswith("إيه"), f"dari
 
 coral = "بالنسبة لـ TWISTER CORAL، القسط الشهري حوالي 13 657 دج لمدة 60 شهرًا. اتصلوا على 0553 553 553 من 08:30 إلى 16:30."
 formatted = app.wa_auto_numbers(coral)
-for value in ("13 657", "60", "0553 553 553", "08:30", "16:30"):
+for value in ("13 657", "60", "0553553553", "08:30", "16:30"):
     assert "\u2066" + value + "\u2069" in formatted
-assert formatted.replace("\u2066", "").replace("\u2069", "") == coral
+assert formatted.replace("\u2066", "").replace("\u2069", "") == coral.replace("0553 553 553", "0553553553")
 assert app.wa_auto_numbers(formatted) == formatted
 sample = "الهاتف +213 553 553 553، النسبة 30٪، الرابط https://csmtaksit.dz/p/1234"
 fixed = app.wa_auto_numbers(sample)
-assert "\u2066+213 553 553 553\u2069" in fixed and "\u206630٪\u2069" in fixed
+assert "\u2066+213553553553\u2069" in fixed and "\u206630٪\u2069" in fixed
 assert "https://csmtaksit.dz/p/1234" in fixed
+assert "\u20660553553553\u2069" in app.wa_auto_numbers("اتصل بنا على ٠٥٥٣-٥٥٣-٥٥٣.")
+assert "\u2066021655577\u2069" in app.wa_auto_numbers("اتصل بنا على 021 65 55 77.")
 assert app.wa_auto_numbers("Appelez le 0553 553 553 à 08:30.") == "Appelez le 0553 553 553 à 08:30."
 print("wa-nextcloud : affichage des chiffres en arabe vérifié")
 # Liens des catalogues en ligne (10/12/2026).

@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Robot WhatsApp · ordre du numéro de téléphone en arabe
+
+**Codex (OpenAI)** regroupe les chiffres des numéros algériens en un seul bloc lors du formatage des messages automatiques en arabe. Le numéro CSM s’affiche désormais sous la forme `0553553553`, y compris quand un appareil ignore les marques directionnelles Unicode. Les liens, mensualités et heures conservent leur mise en forme. Les tests couvrent les formats local, international et en chiffres arabes. [Déploiement](DEPLOY_NEXTCLOUD.md)
+
 ### Call CRM 0.61.92 · après un transfert WhatsApp, réponse dès la fermeture
 
 **Codex (OpenAI)** distingue le transfert effectué par le robot d’une réponse réelle du commercial. Hors des horaires d’Alger, un nouveau texte après un transfert peut recevoir une réponse du robot immédiatement. Le relais vérifie que le message est encore le dernier et qu’aucun commercial n’a répondu avant d’envoyer. Le commercial conserve l’affectation. Le CRM journalise la réponse automatique et préserve l’attente commerciale pour les messages suivants. Si le robot ne comprend pas, il envoie l’avis de fermeture avec les choix, une fois par période, ou demande une reformulation. Les tests vérifient la fermeture, la priorité au conseiller et le suivi du produit. [Déploiement](DEPLOY_NEXTCLOUD.md)

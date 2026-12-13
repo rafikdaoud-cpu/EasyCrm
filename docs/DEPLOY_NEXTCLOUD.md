@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Robot WhatsApp · ordre du numéro dans les réponses en arabe**. Déployer le relais avec `crm-deploy deploy <commit> --only wa`. Demander « شحال Coral ؟ » ou « وين راكم ؟ » et vérifier sur le téléphone que la réponse montre `0553553553` dans le bon ordre. Modification réalisée par **Codex (OpenAI)**.
+
 **Call CRM 0.61.92 et relais WhatsApp · réponse hors horaires après transfert**. Déployer les deux composants avec `crm-deploy deploy <commit>`. Aucune migration. Hors horaires, choisir une conversation que le robot vient de transférer sans réponse humaine, puis envoyer « Ch7al Coral ? ». Vérifier la réponse immédiate si le produit est publié, la présence de l’avis de fermeture et l’affectation au même commercial. Pendant les heures de travail, le délai de 30 minutes continue de s’appliquer. Modification réalisée par **Codex (OpenAI)**.
 
 **Robot WhatsApp · garder le modèle et retrouver son lien**. Déployer le relais avec `crm-deploy deploy <commit> --only wa`. Pour la recette, utiliser un modèle publié, en stock, avec une mensualité à 36 mois et un lien. Demander « Ch7al [modèle] ? », puis « 3la 36 chhar ? » et « عطيني الرابط ». Tester aussi une demande de conseiller en cours de simulation et la répétition d’une question sur la livraison. Le relais crée le contexte dans son état existant. Modification réalisée par **Codex (OpenAI)**.

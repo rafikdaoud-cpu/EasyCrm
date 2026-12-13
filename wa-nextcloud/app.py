@@ -277,15 +277,27 @@ def download_media(media_id):
     return r.content, info.get("mime_type", "application/octet-stream")
 
 
+LATIN_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
 def wa_auto_numbers(text):
-    """Preserve the order of numeric groups in Arabic WhatsApp messages."""
+    """Garde les chiffres dans l’ordre dans les messages WhatsApp en arabe."""
     if not any(unicodedata.bidirectional(char) == "AL" for char in text):
         return text
     pattern = (r"https?://\S+|[\u2066-\u2068][^\u2069]*\u2069"
                r"|(?P<number>(?<![A-Za-z0-9])\+?\d+(?:(?:[.:,٫٬/–-]|[ \u00a0\u202f]+|[ \u00a0]*[/–-][ \u00a0]*)\d+)*"
                r"(?:[ \u00a0\u202f]*[%٪])?(?![A-Za-z0-9]))")
-    return re.sub(pattern, lambda m: "\u2066" + m["number"] + "\u2069" if m["number"] else m[0],
-                  text, flags=re.IGNORECASE)
+    def format_number(match):
+        number = match["number"]
+        if number is None:
+            return match[0]
+        # Même si le téléphone ignore les marqueurs bidi, un seul bloc reste dans le bon ordre.
+        compact = re.sub(r"[ .\u00a0\u202f-]+", "", number).translate(LATIN_DIGITS)
+        if re.fullmatch(r"(?:0|(?:\+|00)213)(?:[567][0-9]{8}|[2349][0-9]{7,8})", compact):
+            number = compact
+        return "\u2066" + number + "\u2069"
+
+    return re.sub(pattern, format_number, text, flags=re.IGNORECASE)
 
 
 def wa_send(phone_number_id, payload):
@@ -666,7 +678,7 @@ def bot_product_question(question):
                "باناريا": "panarea", "بانارية": "panarea", "باناريه": "panarea", "جوسي": "joci", "جوكي": "joci", "جوشي": "joci",
                "تويستر": "twister", "تويستير": "twister", "اركا": "rk", "ارك": "rk", "سيكا": "ck", "كواد": "quad", "كاد": "quad",
                "فيام": "vm", "رابتور": "raptor"}
-    question = question.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789"))
+    question = question.translate(LATIN_DIGITS)
     # Noms en deux mots : « في ماكس 200 », « كي لايت », « ار كا 200 », « سي كا 110 », « بي 200 ».
     for before, after in (("في ماكس", "vmax"), ("كي لايت", "k light"), ("ار كا", "rk"), ("آر كا", "rk"), ("سي كا", "ck"), ("في ام", "vm")):
         question = re.sub(rf"(^|\s){before}(?=\s|$)", rf"\1{after}", question)
@@ -1387,7 +1399,7 @@ PQ_COUNTS = {"واحد": 1, "زوج": 2, "جوج": 2, "اثنين": 2, "تلات
 def bot_pq_number(body):
     """« 45 000 », « 45.000 da », « ٤٥٠٠٠ » → 45000. Darija (centimes) : « مليون » = 10 000 DA, « 3 ملاين و ربعمية » = 34 000 DA ;
     « 45 الف », « 45k » → 45 000 DA."""
-    text = str(body).translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")).casefold()
+    text = str(body).translate(LATIN_DIGITS).casefold()
     digits = re.sub(r"[\s.,']|da|dzd|دج|دينار", "", text)
     if digits.isdigit() and len(digits) <= 9:
         return int(digits)
