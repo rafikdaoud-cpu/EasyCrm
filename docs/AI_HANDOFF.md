@@ -1,8 +1,8 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
-### Atelier de code local pour les deux CRM
+### Atelier de code local mis de côté
 
-**Codex (OpenAI)** a ajouté `tools/crm-atelier.sh` pour ouvrir Aider avec Qwen sur des branches indépendantes de Call CRM Nextcloud et Gestion. Le contexte initial comprend la carte des fichiers Git et la documentation du projet. Une demande en langage naturel peut aboutir à un correctif local. L’administrateur relit le diff et déclenche les tests et l’intégration dans le circuit de déploiement existant. [Installation, usage et récupération d’un correctif](ATELIER_OLLAMA.md)
+Le projet d’atelier de code a été mis de côté le 13 décembre 2026 à la demande de l’utilisateur. **Codex (OpenAI)** conserve la description et la référence de la version d’essai dans la note de reprise. [Note de reprise](ATELIER_OLLAMA.md)
 
 ### Call CRM 0.61.89 · Recherche de fiches dans l’assistant IA
 

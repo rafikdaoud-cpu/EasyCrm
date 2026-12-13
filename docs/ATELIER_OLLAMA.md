@@ -1,42 +1,7 @@
-# Atelier de code avec Ollama
+# Atelier de code avec Ollama · note de reprise
 
-Réalisé par **Codex (OpenAI)**. L’atelier complète l’Assistant IA de Call CRM et Gestion, qui interroge les données métier du compte connecté. Dans l’atelier, Qwen consulte la carte du dépôt, les documents du projet et les fichiers choisis dans la conversation. Il peut expliquer une fonctionnalité, trouver le code concerné ou modifier une branche dédiée.
+**Mis de côté le 13 décembre 2026 à la demande de l’utilisateur.** Note conservée par **Codex (OpenAI)** pour une éventuelle reprise.
 
-## Préparer le VPS
+Le projet visait à ouvrir un assistant de code en terminal pour Call CRM Nextcloud et Gestion. Aider utilisait Qwen via le tunnel Ollama du VPS pour consulter la documentation et préparer des correctifs sur des branches locales séparées. La relecture du diff, les tests et le déploiement faisaient partie du circuit de validation.
 
-La préparation utilise les dépôts déjà présents dans `/root/easycrm` et `/opt/csmtaksit`, Python 3.12 du relais et l’API Ollama du tunnel sur `127.0.0.1:11435`. Aider 0.86.2 s’installe dans le compte dédié `csm-atelier`. Chaque copie Git part du `main` publié et contient les fichiers suivis, dans `/var/lib/csm-atelier/projets`. Relancer la préparation conserve les copies et leurs modifications.
-
-Depuis le terminal root du VPS, installe le lanceur depuis un commit vérifié du dépôt EasyCrm.
-
-```bash
-(
-  set -e
-  git -C /root/easycrm fetch origin main
-  atelier_fichier=$(mktemp)
-  trap 'rm -f "$atelier_fichier"' EXIT
-  git -C /root/easycrm show origin/main:tools/crm-atelier.sh > "$atelier_fichier"
-  install -m 0755 "$atelier_fichier" /usr/local/sbin/crm-atelier
-  crm-atelier preparer
-)
-```
-
-## Ouvrir le bon dépôt
-
-```bash
-crm-atelier nextcloud
-```
-
-```bash
-crm-atelier gestion
-```
-
-Ajouter `--lecture` pour démarrer en mode questions. Pendant une session, `/ask` pose une question sur le code et `/add chemin/du/fichier` ajoute un fichier au contexte. Par exemple, demander « Explique comment les droits du superviseur limitent les dossiers dans l’assistant » ou « Corrige le libellé du filtre des rappels et indique le test concerné ». Le modèle utilise le contexte de la session. La persistance de l’historique sert à retrouver les échanges de l’atelier.
-
-Relire ensuite le diff de la copie de travail et lancer les tests du projet avant intégration.
-
-```bash
-runuser -u csm-atelier -- git -C /var/lib/csm-atelier/projets/nextcloud status --short
-runuser -u csm-atelier -- git -C /var/lib/csm-atelier/projets/nextcloud diff
-```
-
-Pour relire Gestion, remplacer `nextcloud` par `gestion`. Les modifications restent sur la branche locale `atelier`. Pour publier un correctif, reprendre les changements vérifiés dans le dépôt GitHub correspondant et utiliser le circuit de déploiement habituel. Les droits de l’assistant web continuent de s’appliquer aux questions sur les données du CRM.
+Le prototype a été vérifié avec une API Ollama simulée et deux copies Git isolées. Le lanceur et son guide d’origine sont conservés dans le commit du prototype. [Version d’essai `8d4e11a`](https://github.com/rafikdaoud-cpu/EasyCrm/commit/8d4e11aad3d18a959e718fdf9b955f37e23a15de)
