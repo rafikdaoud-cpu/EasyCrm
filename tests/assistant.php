@@ -63,10 +63,11 @@ namespace OCA\CallCrm\Service {
 namespace {
 	require __DIR__ . '/../callcrm/lib/Service/PresenceRange.php';
 	require __DIR__ . '/../callcrm/lib/Service/Assistant.php';
+	require __DIR__ . '/../callcrm/lib/Service/AssistantAnalysis.php';
 	require __DIR__ . '/../callcrm/lib/Service/AssistantHelp.php';
 	require __DIR__ . '/../callcrm/lib/Service/ImportReport.php';
 	require __DIR__ . '/../callcrm/lib/Controller/AssistantController.php';
-	use OCA\CallCrm\Service\{Access, Assistant, ImportReport, Store};
+	use OCA\CallCrm\Service\{Access, Assistant, AssistantAnalysis, ImportReport, Store};
 	use OCA\CallCrm\Controller\AssistantController;
 	use OCP\Http\Client\IClientService;
 
@@ -178,5 +179,23 @@ namespace {
 		'Le commercial peut rechercher un produit publié.');
 	verify((new AssistantController($request, new Access('lecture', []), $assistant))->ask()->status === 403,
 		'Le profil lecture garde la même restriction que l’écran Produits.');
+	$range = ['start'=>200000, 'end'=>286400];
+	$previous = AssistantAnalysis::previousRange('sources', $range, 201800);
+	verify($previous['start'] === 113600 && $previous['end'] === 115400, 'Une journée en cours est comparée au même temps écoulé.');
+	$analysis = AssistantAnalysis::build('activity', ['rows'=>[['Prospects', 12], ['Traités', 7], ['Appels', 10]]],
+		['rows'=>[['Prospects', 0], ['Traités', 5], ['Appels', 20]]], $previous);
+	verify(!str_contains($analysis['facts'][1], '%') && str_contains($analysis['facts'][2], '−50,0 %'), 'Pas de pourcentage lorsque la référence vaut zéro.');
+	verify(str_contains($analysis['actions'][0], 'nouveaux dossiers sans premier appel'), 'L’orientation répond à la baisse des appels et à la hausse des prospects.');
+	$request->fields = ['question'=>'Analyse mes sources cette semaine'];
+	$res = $controller->ask();
+	verify($res->data['report'] === 'sources' && !empty($res->data['analysis']['facts']) && $http->calls === 1,
+		'La demande d’analyse reconnue lance le rapport et la comparaison localement.');
+	$request->fields = ['question'=>'Et ton avis ?', 'previous_report'=>'sources', 'previous_from'=>'2026-12-07', 'previous_to'=>'2026-12-08'];
+	$res = $controller->ask();
+	verify($res->data['range']['from'] === '2026-12-07' && $res->data['range']['to'] === '2026-12-08' &&
+		!empty($res->data['analysis']['actions']) && $http->calls === 1, 'Une demande d’avis reprend le rapport et la période affichés.');
+	$request->fields = ['report'=>'activity', 'analyse'=>true];
+	verify((new AssistantController($request, new Access('commercial', []), $assistant))->ask()->status === 403,
+		'L’analyse ne permet pas de contourner le droit du rapport.');
 	echo "callcrm: assistant checks passed\n";
 }

@@ -6626,9 +6626,10 @@ function assistantPage(importOnly = false) {
       .map(([value,label])=>h('option', {value}, label)));
   const importFilters = h('div', {class:'bar', hidden:!importOnly}, h('label', {for:importType.id}, 'Type d’import'), importType);
   const submit = h('button', {type:'submit', class:'primary'}, 'Afficher le résultat');
+  const analyse = h('input', {type:'checkbox'});
   if (importOnly) { report.value = 'imports'; period.value = 'last7'; }
   let lastBody;
-  let previousReport = '', previousImportType = 'all';
+  let previousReport = '', previousImportType = 'all', previousRange = null;
   period.addEventListener('change', () => { dates.hidden = period.value !== 'custom'; });
   report.addEventListener('change', () => {
     lookup.hidden = !['client','catalog'].includes(report.value);
@@ -6645,6 +6646,12 @@ function assistantPage(importOnly = false) {
       const counts = data.total === undefined ? [] : [['Nombre de résultats', data.total]];
       xlsx.utils.book_append_sheet(book, xlsx.utils.aoa_to_sheet([[data.title], range, ['Résultats affichés', data.rows.length],
         ...counts, [], data.columns, ...data.rows]), 'Rapport CRM');
+      if (data.analysis) {
+        xlsx.utils.book_append_sheet(book, xlsx.utils.aoa_to_sheet([
+          ['Analyse'], [data.analysis.reference], ...data.analysis.facts.map(text=>[text]), [],
+          ['Orientations'], ...data.analysis.actions.map(text=>[text]),
+        ]), 'Analyse');
+      }
       xlsx.writeFile(book, 'callcrm_assistant.xlsx');
     } catch (error) { message.textContent = error.message; }
   }
@@ -6663,6 +6670,12 @@ function assistantPage(importOnly = false) {
           data.offset !== undefined ? 'Exporter les lignes affichées' : 'Exporter en Excel') : ''),
       data.offset === undefined && data.total > rows.length ? h('p', {class:'muted'}, rows.length + ' résultats affichés sur ' + data.total + '.') : '',
       data.summary ? h('p', {role:'status'}, data.summary) : '',
+      data.analysis ? h('section', {class:'card', 'aria-label':'Analyse du rapport'},
+        h('h4', {}, 'Analyse des résultats'),
+        data.analysis.reference ? h('p', {class:'muted'}, data.analysis.reference) : '',
+        data.analysis.facts.length ? h('ul', {}, data.analysis.facts.map(text=>h('li', {}, text))) : '',
+        data.analysis.actions.length ? h('div', {}, h('h4', {}, 'Orientations proposées'),
+          h('ol', {}, data.analysis.actions.map(text=>h('li', {}, text)))) : '') : '',
       guide ? (data.guide?.length ? h('ol', {}, data.guide.map(step => h('li', {}, step))) :
         h('div', {class:'bar'}, (data.topics || []).map(topic => h('button', {type:'button', onclick:()=>{
           lastBody = {report:'guide', query:topic.key, period:'default'};
@@ -6680,7 +6693,8 @@ function assistantPage(importOnly = false) {
   const form = h('form', {class:'card crm-assistant-form'},
     importOnly ? '' : h('label', {for:question.id}, 'Question sur le CRM'), importOnly ? '' : question,
     h('div', {class:'bar'}, importOnly ? '' : h('label', {for:report.id}, 'Rapport'), importOnly ? '' : report,
-      h('label', {for:period.id}, 'Période'), period, submit), dates, lookup, importFilters, message);
+      h('label', {for:period.id}, 'Période'), period, submit), dates, lookup, importFilters,
+    importOnly ? '' : h('label', {}, analyse, ' Ajouter une analyse et des orientations'), message);
   async function load(offset = 0) {
     if (submit.disabled) return;
     submit.disabled = true;
@@ -6690,8 +6704,10 @@ function assistantPage(importOnly = false) {
       const data = await api(importOnly ? '/import/report' : '/assistant', {method:'POST', body:{...lastBody, offset}});
       previousReport = data.report || '';
       previousImportType = data.import_type || 'all';
+      previousRange = data.range;
       if (!importOnly && data.import_type && data.range) {
-        lastBody = {report:'imports', period:'custom', from:data.range.from, to:data.range.to, import_type:data.import_type};
+        lastBody = {report:'imports', period:'custom', from:data.range.from, to:data.range.to, import_type:data.import_type,
+          analyse:!!data.analysis};
       }
       renderReport(data);
       message.textContent = '';
@@ -6700,11 +6716,15 @@ function assistantPage(importOnly = false) {
   }
   form.addEventListener('submit', event => {
     event.preventDefault();
-    lastBody = {question:question.value.trim(), report:report.value, period:period.value};
+    lastBody = {question:question.value.trim(), report:report.value, period:period.value, analyse:analyse.checked};
     if (['client','catalog'].includes(report.value)) lastBody.query = clientQuery.value.trim();
     if (!report.value && previousReport) {
       lastBody.previous_report = previousReport;
       lastBody.import_type = previousImportType;
+      if (previousRange) {
+        lastBody.previous_from = previousRange.from;
+        lastBody.previous_to = previousRange.to;
+      }
     }
     if (report.value === 'imports') lastBody.import_type = lastBody.type = importType.value;
     if (period.value === 'custom') { lastBody.from = from.value; lastBody.to = to.value; }

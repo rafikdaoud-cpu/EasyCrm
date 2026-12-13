@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace OCA\CallCrm\Controller;
 
 use OCA\CallCrm\AppInfo\Application;
-use OCA\CallCrm\Service\{Access, Assistant, AssistantHelp, ImportReport};
+use OCA\CallCrm\Service\{Access, Assistant, AssistantAnalysis, AssistantHelp, ImportReport};
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\{NoAdminRequired, UserRateLimit};
 use OCP\AppFramework\Http\JSONResponse;
@@ -26,18 +26,27 @@ final class AssistantController extends Controller {
 		$question = $this->request->getParam('question', '');
 		$query = $this->request->getParam('query', '');
 		$importType = $this->request->getParam('import_type', 'all');
+		$analyse = $this->request->getParam('analyse', false);
 		$summary = '';
 		if (!is_string($report) || ($report !== '' && !isset(Assistant::REPORTS[$report])) ||
 			!in_array($period, Assistant::PERIODS, true) || !is_string($question) || mb_strlen($question) > 500 ||
-			!is_string($query) || mb_strlen($query) > 120 || !is_string($importType) || !isset(ImportReport::ACTIONS[$importType])) {
+			!is_string($query) || mb_strlen($query) > 120 || !is_string($importType) || !isset(ImportReport::ACTIONS[$importType]) || !is_bool($analyse)) {
 			return new JSONResponse(['error' => 'Question ou filtre invalide.'], 400);
 		}
+		$analyse = $analyse || Assistant::wantsAnalysis($question);
+		$analysisFollowUp = false;
 		if ($report === '') {
 			$question = trim($question);
 			if ($question === '') return new JSONResponse(['error' => 'Saisissez une question ou choisissez un rapport.'], 400);
 			$previous = $this->request->getParam('previous_report', '');
 			$followUp = Assistant::followUpPeriod($question);
-			if ($followUp && in_array($previous, ['activity','sources','statuses','agents','reasons','callbacks','late_callbacks','interested','imports'], true)) {
+			$analysisFollowUp = in_array(AssistantHelp::key($question),
+				['et ton avis', 'ton avis', 'donne moi ton avis', 'que recommandes tu', 'quelles priorites', 'analyse ce resultat', 'واش رايك'], true)
+				&& in_array($previous, ['activity','sources','statuses','agents','reasons','callbacks','late_callbacks','interested','imports','agenda','whatsapp'], true);
+			if ($analysisFollowUp) {
+				$plan = ['report'=>$previous, 'period'=>'default'];
+				$analyse = true;
+			} elseif ($followUp && in_array($previous, ['activity','sources','statuses','agents','reasons','callbacks','late_callbacks','interested','imports'], true)) {
 				$plan = ['report'=>$previous, 'period'=>$followUp];
 			} else {
 				try {
@@ -48,7 +57,7 @@ final class AssistantController extends Controller {
 				}
 			}
 			$report = $plan['report'];
-			if ($report === 'imports' && !$followUp) $importType = Assistant::importType($question);
+			if ($report === 'imports' && !$followUp && !$analysisFollowUp) $importType = Assistant::importType($question);
 			if ($report === 'unsupported') {
 				$report = 'guide';
 				$summary = 'Cette question ne correspond pas encore à une réponse vérifiée. Vous pouvez préciser le module ou choisir une rubrique.';
@@ -73,18 +82,29 @@ final class AssistantController extends Controller {
 		}
 		$from = $this->request->getParam('from');
 		$to = $this->request->getParam('to');
+		if ($analysisFollowUp && $period === 'default' && $from === null && $to === null) {
+			$from = $this->request->getParam('previous_from');
+			$to = $this->request->getParam('previous_to');
+			if ($from !== null && $to !== null) $period = 'custom';
+		}
 		if ($from === null && $to === null && in_array($period, ['default', 'custom'], true)
 			&& ($dates = Assistant::explicitDates($question)) !== null) {
 			[$from, $to] = $dates;
 			$period = 'custom';
 		}
+		$now = time();
 		try {
-			$range = Assistant::range($period, $report, $from, $to, time());
+			$range = Assistant::range($period, $report, $from, $to, $now);
 		} catch (\InvalidArgumentException $e) {
 			return new JSONResponse(['error' => $e->getMessage()], 400);
 		}
 		$result = $this->assistant->run($this->access, $report, $range, $query, $importType,
 			max(0, (int)$this->request->getParam('offset', 0)));
+		if ($analyse) {
+			$previousRange = AssistantAnalysis::previousRange($report, $range, $now);
+			$previous = $previousRange ? $this->assistant->run($this->access, $report, $previousRange) : null;
+			$result['analysis'] = AssistantAnalysis::build($report, $result, $previous, $previousRange);
+		}
 		return new JSONResponse($result + ['report'=>$report, 'summary'=>$summary]);
 	}
 }

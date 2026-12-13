@@ -46,6 +46,7 @@ final class Assistant {
 		if ($plan = AssistantHelp::local($question)) return $plan;
 		if ($plan = self::localImportPlan($question)) return $plan;
 		if ($plan = self::localDataPlan($question)) return $plan;
+		if ($plan = self::localAnalysisPlan($question)) return $plan;
 		$instructions = 'Classify a French, Arabic or Algerian Darija CRM question. Select one report and one period. '
 			. 'Reports: activity (summary, count of created leads or called clients), sources (leads by source), '
 			. 'statuses (prospects by status), agents (call activity by salesperson), reasons (rejection reasons), '
@@ -121,6 +122,27 @@ final class Assistant {
 			'les 30 derniers jours', '30 derniers jours'=>'last30',
 			default=>null,
 		};
+	}
+
+	public static function wantsAnalysis(string $question): bool {
+		return (bool)preg_match('/\b(?:analyse|analyser|bilan|avis|orientations?|recommandations?|recommandes|conseils?|priorites|prioriser)\b|تحليل|حلل|رايك|نصيحة/u',
+			AssistantHelp::key($question));
+	}
+
+	public static function localAnalysisPlan(string $question): ?array {
+		$text = AssistantHelp::key($question);
+		if (!self::wantsAnalysis($question)) return null;
+		$report = match (true) {
+			(bool)preg_match('/\b(?:retard|retards|rappels en retard)\b/u', $text) && str_contains($text, 'rappel') => 'late_callbacks',
+			(bool)preg_match('/\b(?:motifs|refus|non eligibles?)\b/u', $text) => 'reasons',
+			(bool)preg_match('/\b(?:sources|canaux|acquisition)\b/u', $text) => 'sources',
+			(bool)preg_match('/\b(?:statuts|classements)\b/u', $text) => 'statuses',
+			(bool)preg_match('/\b(?:resultats|activite|performance|appels)\b|النتائج|النشاط/u', $text) => 'activity',
+			default => '',
+		};
+		if ($report === '') return null;
+		$period = self::explicitDates($question) !== null ? 'custom' : (self::localImportPlan('import ' . $question)['period'] ?? 'default');
+		return ['report'=>$report, 'period'=>$period];
 	}
 
 	public static function localImportPlan(string $question): ?array {

@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.97 · analyse des résultats et orientations
+
+**Codex (OpenAI)** a ajouté une analyse facultative dans l’assistant et la relance « Et ton avis ? » sur le rapport affiché. Les tableaux d’activité, sources, statuts, appels et motifs comparent des périodes écoulées équivalentes dans le même périmètre. Une base à zéro donne un écart en volume. Pour les rappels, l’agenda, WhatsApp et les imports, l’analyse s’appuie sur la situation disponible et précise quand elle concerne les lignes affichées. Les avis sont produits côté CRM à partir des compteurs et exportables avec le rapport selon le droit d’export. Aucun agrégat supplémentaire n’est envoyé à Ollama.
+
 ### Call CRM 0.61.96 · assistant disponible pour tous les profils CRM
 
 **Codex (OpenAI)** a ouvert l’assistant à tous les comptes ayant le droit d’ouvrir Call CRM, y compris les commerciaux, les profils de consultation et les profils personnalisés. L’ancien droit séparé du pilote a été retiré. L’assistant applique les mêmes périmètres et masquages que le CRM, le droit Rapport pour l’activité commerciale et les motifs, le droit Audit pour les imports et les droits d’écran pour la consultation du catalogue. Les tests couvrent tous les rôles et les refus de rapports non autorisés.

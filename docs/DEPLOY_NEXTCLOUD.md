@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.97 · assistant, analyse et orientations**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Dans **Pilotage → Assistant IA**, essayer « Analyse mes résultats cette semaine », puis « Et ton avis ? » après un rapport. Vérifier la période comparée, les écarts et les actions proposées. Dans les rapports directs, cocher **Ajouter une analyse et des orientations**. Modification réalisée par **Codex (OpenAI)**.
+
 **Call CRM 0.61.96 · assistant pour tous les utilisateurs du CRM**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Recharger le CRM et vérifier le menu **Pilotage → Assistant IA** avec un compte commercial et un compte en consultation. Vérifier qu’une recherche de fiche reste limitée au périmètre du compte et que le journal des imports exige le droit Audit. Modification réalisée par **Codex (OpenAI)**.
 
 **Call CRM 0.61.95 · assistant IA étendu**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Avec un compte habilité, essayer « Kifach demander les documents ? », « Combien de WhatsApp non lus ? », « Stock du Coral », puis un rapport d’import suivi de « Et hier ? ». Vérifier la navigation vers le module, le respect du périmètre et l’accès aux rapports directs quand Ollama est indisponible. Modification réalisée par **Codex (OpenAI)**.
