@@ -122,9 +122,9 @@ class GoogleSheetController extends Controller {
 			return $this->import->synchronized(function() use ($source): JSONResponse {
 				$this->import->settings($source); // Valider la source avant de journaliser un éventuel échec.
 				try {
-					[$n, $dup, $bad] = $this->import->run($source);
+					[$n, $dup, $bad] = $this->import->run($source, $this->access->uid());
 				} catch (\Throwable $error) {
-					$this->import->fail($error->getMessage(), $source);
+					$this->import->fail($error->getMessage(), $source, $this->access->uid());
 					return new JSONResponse(['error'=>'Import impossible : ' . $error->getMessage()] + $this->state($source), 502);
 				}
 				return new JSONResponse(['imported'=>$n, 'duplicates'=>$dup, 'invalid'=>$bad] + $this->state($source));

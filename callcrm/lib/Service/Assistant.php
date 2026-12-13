@@ -17,6 +17,7 @@ final class Assistant {
 		'late_callbacks' => 'Rappels en retard',
 		'interested' => 'Dossiers intéressés sans rappel',
 		'client' => 'Rechercher une fiche client',
+		'imports' => 'Rapport détaillé des imports',
 	];
 	public const PERIODS = ['default', 'day', 'yesterday', 'week', 'last_week', 'month', 'last_month', 'last7', 'last30', 'custom'];
 
@@ -29,11 +30,13 @@ final class Assistant {
 
 	/** Ollama reçoit la question et le vocabulaire des rapports. Le résultat est limité à des codes. */
 	public function interpret(string $question): array {
+		if ($plan = self::localImportPlan($question)) return $plan;
 		$instructions = 'Classify a French, Arabic or Algerian Darija CRM question. Select one report and one period. '
 			. 'Reports: activity (summary, count of created leads or called clients), sources (leads by source), '
 			. 'statuses (prospects by status), agents (call activity by salesperson), reasons (rejection reasons), '
 			. 'callbacks (scheduled follow-ups), late_callbacks (overdue follow-ups), '
 			. 'interested (interested prospects without a scheduled follow-up), client (find the status or follow-up of a named client), '
+			. 'imports (imports of prospects, Google Sheets synchronization, or catalogue imports, errors and duplicates), '
 			. 'unsupported (other questions or requests to modify data). '
 			. 'Periods: day (today), yesterday, week (current week), last_week, month (current month), last_month, '
 			. 'last7 (last seven days), last30 (last thirty days), custom (explicit dates; UI supplies them), default (no period specified). '
@@ -66,6 +69,39 @@ final class Assistant {
 		return self::parseIntent(is_string($content) ? $content : '');
 	}
 
+	public static function localImportPlan(string $question): ?array {
+		$text = mb_strtolower($question);
+		if (!preg_match('/\b(import(?:s|ation|ations|é|és)?|google sheets?|synchronisation)\b|استيراد|استورد/u', $text)
+				|| preg_match('/\b(supprime|efface|lance|démarre|modifie|importer)\b|احذف|شغل/u', $text)) return null;
+		if (self::explicitDates($text) !== null) return ['report'=>'imports', 'period'=>'custom'];
+		$period = match (true) {
+			str_contains($text, 'semaine dernière'), str_contains($text, 'الأسبوع الماضي') => 'last_week',
+			str_contains($text, 'mois dernier'), str_contains($text, 'الشهر الماضي') => 'last_month',
+			str_contains($text, '7 derniers jours') => 'last7',
+			str_contains($text, '30 derniers jours') => 'last30',
+			str_contains($text, 'cette semaine'), str_contains($text, 'هذا الأسبوع') => 'week',
+			str_contains($text, 'ce mois'), str_contains($text, 'هذا الشهر') => 'month',
+			str_contains($text, 'aujourd’hui'), str_contains($text, "aujourd'hui"), str_contains($text, 'lyoum'), str_contains($text, 'اليوم') => 'day',
+			(bool)preg_match('/\b(hier|lbareh)\b|البارح|أمس/u', $text) => 'yesterday',
+			default => 'default',
+		};
+		if ($period === 'default' && preg_match('/\d{1,2}[\/.-]\d{1,2}|\b\d+\s+(jours?|semaines?|mois)\b/u', $text)) return null;
+		return ['report'=>'imports', 'period'=>$period];
+	}
+
+	public static function explicitDates(string $question): ?array {
+		preg_match_all('/(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])/', $question, $matches);
+		return count($matches[0]) === 2 ? $matches[0] : null;
+	}
+
+	public static function importType(string $question): string {
+		$text = mb_strtolower($question);
+		if (preg_match('/google sheets?|\bgsheet\b|غوغل|جوجل/u', $text)) return 'google';
+		if (preg_match('/catalogue|produits|stock|كتالوج|المنتجات/u', $text)) return 'catalogue';
+		if (preg_match('/csv|prospects|فِ?يشات|زبائن/u', $text)) return 'clients';
+		return 'all';
+	}
+
 	public static function parseIntent(string $content): array {
 		$plan = json_decode($content, true);
 		if (is_array($plan) && !array_diff(array_keys($plan), ['report', 'period', 'query']) &&
@@ -81,7 +117,7 @@ final class Assistant {
 		if ($report === 'client' || ($period === 'default' && in_array($report, ['late_callbacks', 'interested'], true))) return null;
 		$zone = new \DateTimeZone('Africa/Algiers');
 		$today = (new \DateTimeImmutable('@' . $now))->setTimezone($zone)->setTime(0, 0);
-		if ($period === 'default') $period = $report === 'callbacks' ? 'day' : 'week';
+		if ($period === 'default') $period = match ($report) { 'callbacks'=>'day', 'imports'=>'last7', default=>'week' };
 		$dates = match ($period) {
 			'last_week' => [PresenceRange::weekStart($today)->modify('-7 days'), PresenceRange::weekStart($today)->modify('-1 day')],
 			'last_month' => [$today->modify('first day of last month'), $today->modify('last day of last month')],
@@ -100,13 +136,17 @@ final class Assistant {
 		return $range;
 	}
 
-	public function run(Access $access, string $report, ?array $range, string $query = ''): array {
+	public function run(Access $access, string $report, ?array $range, string $query = '', string $importType = 'all', int $offset = 0): array {
 		$uid = $access->can('all') ? null : $access->uid();
 		$dates = $range === null ? [] : ['from' => $range['start'], 'to' => $range['end']];
 		$registered = $range === null ? [] : ['reg_from' => $range['start'], 'reg_to' => $range['end']];
 		$columns = ['Indicateur', 'Nombre'];
 		$ids = [];
 		switch ($report) {
+			case 'imports':
+				if (!$access->can('audit')) throw new \InvalidArgumentException('Accès au journal des imports refusé.');
+				$data = ImportReport::report($this->store, $range, $importType, $offset);
+				return $data + ['can_export'=>$access->can('export'), 'import_type'=>$importType];
 			case 'activity':
 				$calls = array_sum(array_column($this->store->callCounts($uid, $dates), 'n'));
 				$rows = [

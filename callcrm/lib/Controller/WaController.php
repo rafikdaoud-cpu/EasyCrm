@@ -4,6 +4,7 @@ use OCA\CallCrm\AppInfo\Application;
 use OCA\CallCrm\Service\Access;
 use OCA\CallCrm\Service\ClientActivity;
 use OCA\CallCrm\Service\Lookup;
+use OCA\CallCrm\Service\ImportReport;
 use OCA\CallCrm\Service\Store;
 use OCA\CallCrm\Service\Wa;
 use OCA\CallCrm\Service\WaChatbot;
@@ -451,26 +452,37 @@ class WaController extends Controller {
 		if ($this->a->role()!=='admin') return $this->deny();
 		$rows = $this->request->getParam('listing');
 		if (!is_array($rows) || !$rows) return $this->err('Le listing doit contenir au moins un produit avec mensualité.');
+		$source = ImportReport::filename($this->request->getParam('source_name'));
+		$replace = $this->request->getParam('mode') === 'replace';
+		$confirmed = $this->request->getParam('confirmation', '') !== '';
 		$chatbot = Server::get(WaChatbot::class);
 		try {
-			if ($this->request->getParam('mode') === 'replace') {
+			if ($replace) {
 				$confirmation = $this->request->getParam('confirmation','');
 				if (!is_string($confirmation) || ($confirmation !== '' && !preg_match('/^[a-f0-9]{64}$/D',$confirmation))) {
 					return $this->err('Confirmation invalide. Relancez l’aperçu.');
 				}
 				$result = $chatbot->replaceListing($rows,$confirmation);
 				if ($confirmation !== '') {
-					$this->s->audit($this->a->uid(),'products_replace',null,$result['removed'].' retrait(s), '.$result['count'].' produit(s) au catalogue');
+					ImportReport::record($this->s, $this->a->uid(), 'products_replace', ['status'=>'ok', 'source'=>$source,
+						'counts'=>['read'=>count($rows), 'created'=>$result['added'], 'kept'=>$result['kept'], 'removed'=>$result['removed'],
+							'ignored'=>count($result['skipped_rows']), 'total'=>$result['count']],
+						'message'=>'Remplacement du catalogue' . ($result['skipped_rows'] ? ' · références ignorées sans désignation ou tarif.' : '.')]);
 				}
 				return new JSONResponse($result);
 			}
 			$result = $chatbot->mergeListing($rows,$this->request->getParam('update_prices') === true);
-		} catch (\DomainException $error) {
-			return $this->err($error->getMessage(),409);
-		} catch (\InvalidArgumentException $error) {
-			return $this->err($error->getMessage());
+		} catch (\DomainException|\InvalidArgumentException $error) {
+			if (!$replace || $confirmed) ImportReport::record($this->s, $this->a->uid(), $replace ? 'products_replace' : 'products_import', [
+				'status'=>'failed', 'source'=>$source, 'message'=>$error instanceof \DomainException
+					? 'Catalogue modifié depuis l’aperçu. Relancez la vérification.' : 'Le classeur contient des valeurs ou références invalides.',
+			]);
+			return $this->err($error->getMessage(), $error instanceof \DomainException ? 409 : 400);
 		}
-		$this->s->audit($this->a->uid(),'products_import',null,$result['added'].' ajout(s), '.$result['updated'].' prix complété(s), '.$result['duplicates'].' doublon(s)');
+		ImportReport::record($this->s, $this->a->uid(), 'products_import', ['status'=>'ok', 'source'=>$source,
+			'counts'=>['read'=>count($rows), 'created'=>$result['added'], 'updated'=>$result['updated'],
+				'duplicates'=>$result['duplicates'], 'ignored'=>$result['unmatched'], 'total'=>$result['count']],
+			'message'=>$result['unmatched'] ? 'Références ignorées sans désignation ou tarif pour la création.' : 'Ajout ou mise à jour du catalogue.']);
 		return new JSONResponse($result);
 	}
 

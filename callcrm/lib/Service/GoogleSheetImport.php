@@ -237,24 +237,37 @@ class GoogleSheetImport {
 	}
 
 	/** Une passe : renvoie [importées, doublons, ignorées]. Le curseur avance jusqu'à la dernière réponse traitée. */
-	public function run(string $source = self::PRIMARY): array {
+	public function run(string $source = self::PRIMARY, ?string $actor = null): array {
 		$s = $this->settings($source);
-		if (!$s['enabled']) return [0, 0, 0];
+		if (!$s['enabled']) {
+			ImportReport::record($this->store, $actor, 'import_google_sheet', [
+				'status'=>'skipped', 'source'=>$s['label'], 'range'=>$s['range'], 'message'=>'Source désactivée.',
+			]);
+			return [0, 0, 0];
+		}
 		$data = self::http('https://sheets.googleapis.com/v4/spreadsheets/' . rawurlencode($s['sheet']) . '/values/' . rawurlencode($s['range']),
 			[CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->token()]]);
 		$rows = array_slice($data['values'] ?? [], 1);
 		$cursor = (string)$s['since']; $last = $cursor; $n = $dup = $bad = 0;
-		$issues=[]; $byDay=[];
+		$issues=[]; $byDay=[]; $before=$badDate=$empty=$unassigned=$unrecognized=0; $reportIssues=[];
 		$first=preg_match('/![A-Z]+(\d+)/i',(string)($data['range']??$s['range']),$range)?(int)$range[1]:1;
 		foreach ($rows as $index=>$row) {
 			$row = array_pad(array_map(fn($v) => trim((string)$v), $row), 8, '');
+			if (!array_filter($row, fn($v) => $v !== '')) { $empty++; continue; }
 			$at = self::stamp($row[0]);
-			if ($at === '' || $at <= $cursor) continue;
+			if ($at === '') {
+				$badDate++;
+				if (count($reportIssues) < 15) $reportIssues[] = ['line'=>$first+$index+1, 'reason'=>'Date absente ou invalide'];
+				continue;
+			}
+			if ($at <= $cursor) { $before++; continue; }
 			if ($at > $last) $last = $at;
 			$phone = self::phone($row[2]);
 			if ($phone === null) {
 				$bad++;
-				if(count($issues)<20)$issues[]=['line'=>$first+$index+1,'reason'=>$row[2]===''?'Numéro de téléphone absent':'Numéro de téléphone invalide'];
+				$issue = ['line'=>$first+$index+1,'reason'=>$row[2]===''?'Numéro de téléphone absent':'Numéro de téléphone invalide'];
+				if (count($issues) < 20) $issues[] = $issue;
+				if (count($reportIssues) < 15) $reportIssues[] = $issue;
 				continue;
 			}
 			if ($this->store->prospectByPhone($phone)) { $dup++; continue; }
@@ -265,6 +278,8 @@ class GoogleSheetImport {
 			if ($row[6] !== '' && $wil === '') $why[] = 'Wilaya : ' . $row[6];
 			$rem = trim($row[7] . ($why ? ' [Formulaire, valeur non reconnue — ' . implode(' ; ', $why) . ']' : ''));
 			$to = ($s['assign'] ?? 'none') === 'team' && $cat !== '' ? $this->owner($cat) : null;
+			if ($to === null) $unassigned++;
+			if ($why) $unrecognized++;
 			$created = (new \DateTimeImmutable($at, new \DateTimeZone('Africa/Algiers')))->getTimestamp();
 			$id = $this->store->insert('callcrm_prospects', ['source' => 'gsheet', 'extra' => null, 'lastname' => mb_substr($row[1] ?: 'Client ' . $phone, 0, 255),
 				'firstname' => '', 'email' => '', 'phone' => $phone, 'c1' => '', 'c2' => $cat, 'c3' => $job, 'c4' => Lookup::latin($row[5]), 'c5' => $wil,
@@ -279,12 +294,29 @@ class GoogleSheetImport {
 		$s['last_result'] = "$n importée(s), $dup doublon(s), $bad numéro(s) invalide(s)";
 		$this->save($s, $source);
 		$this->logRun(['success'=>true,'imported'=>$n,'duplicates'=>$dup,'invalid'=>$bad,'issues'=>$issues], $source);
-		if ($n || $dup || $bad) $this->store->audit(null, 'import', null, $s['label'] . ' : ' . $s['last_result']);
+		ImportReport::record($this->store, $actor, 'import_google_sheet', [
+			'status'=>'ok', 'source'=>$s['label'], 'range'=>$s['range'], 'cursor'=>$cursor, 'issues'=>$reportIssues,
+			'counts'=>['read'=>count($rows), 'created'=>$n, 'duplicates'=>$dup, 'invalid'=>$bad, 'before_cursor'=>$before,
+				'bad_date'=>$badDate, 'empty'=>$empty, 'unassigned'=>$unassigned, 'unrecognized'=>$unrecognized],
+			'message'=>count($rows) === 0 ? 'Aucune réponse après l’en-tête dans l’onglet ou la plage lus.' : '',
+		]);
 		return [$n, $dup, $bad];
 	}
 
-	public function fail(string $message, string $source = self::PRIMARY): void {
+	public function fail(string $message, string $source = self::PRIMARY, ?string $actor = null): void {
 		$s = $this->settings($source); $s['last_run'] = date('c'); $s['last_error'] = mb_substr($message, 0, 300); $this->save($s, $source);
 		$this->logRun(['success'=>false], $source);
+		$reason = 'Erreur de lecture ou de traitement. Consulter le suivi de cette source.';
+		if (preg_match('/^Google : réponse (\d{1,3})/', $message, $matches)) {
+			$reason = 'Google Sheets · erreur HTTP ' . $matches[1] . match ($matches[1]) {
+				'400'=>' · vérifier le nom de l’onglet ou la plage.', '401', '403'=>' · vérifier les droits du compte de service.',
+				'404'=>' · vérifier le lien de la feuille et son partage.', default=>'.',
+			};
+		} elseif (str_starts_with($message, 'Clé du compte de service')) {
+			$reason = 'Clé du compte de service absente ou illisible.';
+		}
+		ImportReport::record($this->store, $actor, 'import_google_sheet', [
+			'status'=>'failed', 'source'=>$s['label'], 'range'=>$s['range'], 'cursor'=>$s['since'], 'message'=>$reason,
+		]);
 	}
 }

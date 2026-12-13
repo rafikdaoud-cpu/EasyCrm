@@ -168,6 +168,7 @@ return ['routes' => [
 	['name' => 'api#counters', 'url' => '/api/counters', 'verb' => 'GET'],
 	['name' => 'api#duplicate', 'url' => '/api/duplicate', 'verb' => 'GET'],
 	['name' => 'api#audit', 'url' => '/api/audit', 'verb' => 'GET'],
+	['name' => 'api#importReport', 'url' => '/api/import/report', 'verb' => 'POST'],
 	['name' => 'api#release', 'url' => '/api/release', 'verb' => 'POST'],
 	['name' => 'api#saveStatuses', 'url' => '/api/statuses', 'verb' => 'POST'],
 	['name' => 'api#saveFields', 'url' => '/api/fields', 'verb' => 'POST'],

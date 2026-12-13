@@ -1122,7 +1122,8 @@ function nav() {
   if (me.can.quality_mine) t.push(['evaluations','Mes évaluations']);
   if (['admin','superviseur'].includes(me.role)) t.push(['manques','Appels manqués'],['commerciaux','Commerciaux'],['documents','Pièces reçues'],['enregistrements','Enregistrements'],['annonce','Annonce']);
   if (me.role==='admin'||me.role==='superviseur'||me.can.report_settings) t.push(['gsheet-monitor','Suivi Google Sheets']);
-  const SEC = {priorities:'Travail','gsheet-monitor':'Gestion',pilotage:'Pilotage',catalogues:'Pilotage','mon-tableau':'Pilotage',qualite:'Pilotage',rapport:'Pilotage',assistant:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
+  if (me.can.audit) t.push(['import-report','Rapport des imports']);
+  const SEC = {priorities:'Travail','gsheet-monitor':'Gestion','import-report':'Gestion',pilotage:'Pilotage',catalogues:'Pilotage','mon-tableau':'Pilotage',qualite:'Pilotage',rapport:'Pilotage',assistant:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
   const items = []; let last = '';
   for (const [key, label] of t) { const sec = SEC[key] || 'Outils'; if (sec !== last) { items.push(h('div', {class:'crm-nav-sec'}, sec)); last = sec; }
     items.push(h('button', {class:(key === 'dossiers' ? inDossiers : tab === key) ? 'on' : '', 'data-k':key,
@@ -1139,7 +1140,7 @@ function nav() {
       h('span', {}, h('strong', {}, who), h('small', {class:'muted'}, role))),
     h('div', {class:'crm-credit muted'}, 'By Rafik DAOUD'));
 }
-function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='priorities'){prioritiesPage();return;} if(k==='gsheet-monitor'){gsheetMonitorPage();return;} if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='assistant'){assistantPage();return;} if(k==='catalogues'){catalogueStatsPage();return;} if(k==='analyses'){analysesPage();return;} if(k==='mon-tableau'){analysesPage('board');return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),catalogBar(),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
+function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='priorities'){prioritiesPage();return;} if(k==='gsheet-monitor'){gsheetMonitorPage();return;} if(k==='import-report'){assistantPage(true);return;} if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='assistant'){assistantPage();return;} if(k==='catalogues'){catalogueStatsPage();return;} if(k==='analyses'){analysesPage();return;} if(k==='mon-tableau'){analysesPage('board');return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),catalogBar(),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
 /** Onglets des états de dossiers (au-dessus de la liste). */
 function dossierTabs() {
   const states = TABS.slice(); if (me.can.all) states.push(['tous','Tous']);
@@ -4236,7 +4237,7 @@ function productsSettingsCard(){
   const save=h('button',{type:'button',class:'primary',disabled:true,onclick:async()=>{
     clearReplacement();setBusy(true);
     try{
-      const result=await api('/wa/products/import',{method:'POST',body:{listing:draft,update_prices:updatePrices.checked}});
+      const result=await api('/wa/products/import',{method:'POST',body:{listing:draft,source_name:file.files[0]?.name,update_prices:updatePrices.checked}});
       message.textContent=result.added+' ajouté(s), '+result.updated+' fiche(s) complétée(s), '+result.duplicates+' doublon(s) ignoré(s), '+result.unmatched+' référence(s) sans tarif pour la création ou introuvable(s). Total : '+result.count+'.';
       refresh();
       draft=[];file.value='';preview.replaceChildren();
@@ -4252,7 +4253,7 @@ function productsSettingsCard(){
       const apply=h('button',{type:'button',class:'primary',onclick:async()=>{
         setBusy(true);apply.disabled=true;cancel.disabled=true;
         try{
-          const result=await api('/wa/products/import',{method:'POST',body:{mode:'replace',listing:draft,confirmation:summary.confirmation}});
+          const result=await api('/wa/products/import',{method:'POST',body:{mode:'replace',listing:draft,source_name:file.files[0]?.name,confirmation:summary.confirmation}});
           draft=[];file.value='';preview.replaceChildren();
           clearReplacement();
           backup.hidden=!result.backup_saved;
@@ -4638,7 +4639,8 @@ function admin() {
           let pre = '';
           if (/\.xlsx?$/i.test(f0.name)) {
             const c = await excelToCsv(f0);
-            fd.append('file', new Blob([c.csv], {type:'text/csv'}), 'import.csv'); fd.append('extras', JSON.stringify(c.extras));
+            fd.append('file', new Blob([c.csv], {type:'text/csv'}), f0.name); fd.append('extras', JSON.stringify(c.extras));
+            fd.append('preflight', JSON.stringify({file_read:c.total, file_duplicates:c.dupInFile, file_empty:c.empty}));
             pre = `${c.total} ligne(s) lue(s), ${c.dupInFile} doublon(s) dans le fichier supprimé(s)` + (c.empty ? `, ${c.empty} ligne(s) vide(s) ignorée(s)` : '') + ' — ';
           } else { fd.append('file', f0); }
           const r = await api('/import', {method:'POST', body:fd});
@@ -6591,9 +6593,10 @@ async function catalogueStatsPage(){
 }
 
 /** Rapport d'activité : période au choix (du … au …), analyse et graphiques ; impression / PDF ; réglages de l'envoi automatique (heure, destinataires : droit report_settings). */
-function assistantPage() {
+function assistantPage(importOnly = false) {
   const message = h('p', {role:'status', class:'muted'});
-  if (!me.can.ai_assistant) { show(h('h2', {}, 'Assistant IA'), h('p', {}, 'Accès refusé.')); return; }
+  const title = importOnly ? 'Rapport des imports' : 'Assistant IA';
+  if (importOnly ? !me.can.audit : !me.can.ai_assistant) { show(h('h2', {}, title), h('p', {}, 'Accès refusé.')); return; }
   const results = h('section', {class:'card crm-assistant-result', hidden:true, 'aria-label':'Résultat du rapport'});
   const question = h('textarea', {rows:2, dir:'auto', maxlength:500, id:'crm-assistant-question',
     placeholder:'Par exemple  ·  Combien de prospects avons-nous reçus cette semaine ?'});
@@ -6602,6 +6605,7 @@ function assistantPage() {
     reasons:'Motifs de refus', callbacks:'Rappels programmés', late_callbacks:'Rappels en retard', interested:'Intéressés sans rappel',
     client:'Rechercher une fiche client',
   };
+  if (me.can.audit) reports.imports = 'Rapport détaillé des imports';
   const report = h('select', {id:'crm-assistant-report'}, h('option', {value:''}, 'Choisir selon ma question'),
     Object.entries(reports).map(([value,label]) => h('option', {value}, label)));
   const periods = {default:'Selon la demande', day:'Aujourd’hui', yesterday:'Hier', week:'Cette semaine', last_week:'Semaine dernière',
@@ -6612,9 +6616,18 @@ function assistantPage() {
   const dates = h('div', {class:'bar', hidden:true}, h('label', {for:from.id}, 'Du'), from, h('label', {for:to.id}, 'Au'), to);
   const clientQuery = h('input', {type:'search', maxlength:120, id:'crm-assistant-client'});
   const lookup = h('div', {class:'bar', hidden:true}, h('label', {for:clientQuery.id}, 'Nom ou numéro'), clientQuery);
+  const importType = h('select', {id:'crm-import-report-type'},
+    Object.entries({all:'Tous les imports', google:'Google Sheets', clients:'Fichiers prospects', catalogue:'Catalogue produits'})
+      .map(([value,label])=>h('option', {value}, label)));
+  const importFilters = h('div', {class:'bar', hidden:!importOnly}, h('label', {for:importType.id}, 'Type d’import'), importType);
   const submit = h('button', {type:'submit', class:'primary'}, 'Afficher le résultat');
+  if (importOnly) { report.value = 'imports'; period.value = 'last7'; }
+  let lastBody;
   period.addEventListener('change', () => { dates.hidden = period.value !== 'custom'; });
-  report.addEventListener('change', () => { lookup.hidden = report.value !== 'client'; });
+  report.addEventListener('change', () => {
+    lookup.hidden = report.value !== 'client';
+    importFilters.hidden = report.value !== 'imports';
+  });
 
   function excel(data) {
     const xlsx = window.XLSX;
@@ -6622,8 +6635,9 @@ function assistantPage() {
     try {
       const book = xlsx.utils.book_new();
       const range = data.range ? ['Période', data.range.from + ' → ' + data.range.to] : ['Période', 'Situation actuelle'];
+      const counts = data.total === undefined ? [] : [['Nombre de résultats', data.total]];
       xlsx.utils.book_append_sheet(book, xlsx.utils.aoa_to_sheet([[data.title], range, ['Résultats affichés', data.rows.length],
-        ['Nombre de résultats', data.total], [], data.columns, ...data.rows]), 'Rapport CRM');
+        ...counts, [], data.columns, ...data.rows]), 'Rapport CRM');
       xlsx.writeFile(book, 'callcrm_assistant.xlsx');
     } catch (error) { message.textContent = error.message; }
   }
@@ -6631,39 +6645,53 @@ function assistantPage() {
   function renderReport(data) {
     const range = data.range ? 'Du ' + data.range.from + ' au ' + data.range.to : 'Situation actuelle';
     const rows = data.rows.map((row, index) => h('tr', {}, row.map((value, column) => h('td', {},
-      column === 0 && data.ids[index] ? h('button', {type:'button', onclick:() => detail(data.ids[index]), title:'Ouvrir le dossier'}, value) : value))));
+      column === 0 && data.ids[index] ? h('button', {type:'button', onclick:() => detail(data.ids[index]), title:'Ouvrir le dossier'}, value) :
+        typeof value === 'string' && value.includes('\n') ? h('div', {style:'white-space:pre-line'}, value) : value))));
     results.replaceChildren(
       h('div', {class:'bar'}, h('h3', {}, data.title), h('span', {class:'muted'}, range),
-        data.can_export && me.can.export && data.rows.length ? h('button', {type:'button', onclick:() => excel(data)}, 'Exporter en Excel') : ''),
-      data.total > rows.length ? h('p', {class:'muted'}, rows.length + ' résultats affichés sur ' + data.total + '.') : '',
+        data.can_export && me.can.export && data.rows.length ? h('button', {type:'button', onclick:() => excel(data)},
+          data.offset !== undefined ? 'Exporter les lignes affichées' : 'Exporter en Excel') : ''),
+      data.offset === undefined && data.total > rows.length ? h('p', {class:'muted'}, rows.length + ' résultats affichés sur ' + data.total + '.') : '',
+      data.summary ? h('p', {role:'status'}, data.summary) : '',
       rows.length ? h('div', {class:'crm-assistant-table'}, h('table', {class:'grid'}, h('thead', {},
         h('tr', {}, data.columns.map(label => h('th', {scope:'col'}, label)))), h('tbody', {}, rows)))
-        : h('p', {class:'muted'}, 'Aucun résultat pour cette sélection.')
+        : h('p', {class:'muted'}, 'Aucun résultat pour cette sélection.'),
+      data.offset !== undefined && (data.offset || data.has_more) ? h('div', {class:'bar'},
+        h('button', {type:'button', disabled:!data.offset, onclick:()=>load(Math.max(0, data.offset - 50))}, 'Précédents'),
+        h('button', {type:'button', disabled:!data.has_more, onclick:()=>load(data.next_offset)}, 'Suivants')) : ''
     );
     results.hidden = false;
   }
 
   const form = h('form', {class:'card crm-assistant-form'},
-    h('label', {for:question.id}, 'Question sur le CRM'), question,
-    h('div', {class:'bar'}, h('label', {for:report.id}, 'Rapport'), report,
-      h('label', {for:period.id}, 'Période'), period, submit), dates, lookup, message);
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
+    importOnly ? '' : h('label', {for:question.id}, 'Question sur le CRM'), importOnly ? '' : question,
+    h('div', {class:'bar'}, importOnly ? '' : h('label', {for:report.id}, 'Rapport'), importOnly ? '' : report,
+      h('label', {for:period.id}, 'Période'), period, submit), dates, lookup, importFilters, message);
+  async function load(offset = 0) {
     if (submit.disabled) return;
     submit.disabled = true;
     results.hidden = true;
-    message.textContent = report.value ? 'Calcul du rapport…' : 'Analyse de la question…';
+    message.textContent = lastBody.report ? 'Calcul du rapport…' : 'Analyse de la question…';
     try {
-      const body = {question:question.value.trim(), report:report.value, period:period.value};
-      if (report.value === 'client') body.query = clientQuery.value.trim();
-      if (period.value === 'custom') { body.from = from.value; body.to = to.value; }
-      const data = await api('/assistant', {method:'POST', body});
+      const data = await api(importOnly ? '/import/report' : '/assistant', {method:'POST', body:{...lastBody, offset}});
+      if (!importOnly && data.import_type && data.range) {
+        lastBody = {report:'imports', period:'custom', from:data.range.from, to:data.range.to, import_type:data.import_type};
+      }
       renderReport(data);
       message.textContent = '';
     } catch (error) { message.textContent = error.message; }
     finally { submit.disabled = false; }
+  }
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    lastBody = {question:question.value.trim(), report:report.value, period:period.value};
+    if (report.value === 'client') lastBody.query = clientQuery.value.trim();
+    if (report.value === 'imports') lastBody.import_type = lastBody.type = importType.value;
+    if (period.value === 'custom') { lastBody.from = from.value; lastBody.to = to.value; }
+    load();
   });
-  show(h('h2', {}, 'Assistant IA'), form, results);
+  show(h('h2', {}, title), form, results);
+  if (importOnly) form.requestSubmit();
 }
 
 async function reportPage(){

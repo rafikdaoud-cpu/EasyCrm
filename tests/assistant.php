@@ -30,6 +30,13 @@ namespace OCA\CallCrm\Service {
 			return [['id' => 7, 'firstname' => 'Karim', 'lastname' => 'Test', 'phone' => '0550000000',
 				'assigned_to' => null, 'status' => 'nouveau', 'callback_at' => null]];
 		}
+		public function importAuditList(int $from, int $until, string $type, int $limit, int $offset): array {
+			$this->queries[] = [$type, $limit, $offset];
+			return [[
+				'id'=>4, 'created_at'=>$from, 'user_id'=>null, 'action'=>'import_google_sheet',
+				'detail'=>json_encode(['status'=>'ok', 'source'=>'Feuille B', 'counts'=>['read'=>5, 'created'=>0, 'before_cursor'=>5]]),
+			]];
+		}
 	}
 	class Statuses { public static function labels(): array { return ['nouveau' => 'Nouveau']; } }
 	class Schedule { public static function current(): array { return ['week_start' => 7]; } }
@@ -37,8 +44,9 @@ namespace OCA\CallCrm\Service {
 namespace {
 	require __DIR__ . '/../callcrm/lib/Service/PresenceRange.php';
 	require __DIR__ . '/../callcrm/lib/Service/Assistant.php';
+	require __DIR__ . '/../callcrm/lib/Service/ImportReport.php';
 	require __DIR__ . '/../callcrm/lib/Controller/AssistantController.php';
-	use OCA\CallCrm\Service\{Access, Assistant, Store};
+	use OCA\CallCrm\Service\{Access, Assistant, ImportReport, Store};
 	use OCA\CallCrm\Controller\AssistantController;
 	use OCP\Http\Client\IClientService;
 
@@ -89,5 +97,21 @@ namespace {
 	verify($res->data['ids'] === [7] && $res->data['rows'] === [['Karim Test','Non attribué','Nouveau','—']], 'La liste renvoie la fiche sans coordonnées.');
 	verify(Assistant::parseIntent('{"report":"sources","period":"day","sql":"DROP TABLE prospects"}')['report'] === 'unsupported', 'Le modèle ne peut injecter aucun paramètre additionnel.');
 	verify(Assistant::parseIntent('{"report":"sources","period":["day"]}')['report'] === 'unsupported', 'Les données du modèle sont typées.');
+	$request->fields = ['question'=>'Pourquoi mon import Google Sheets a donné zéro hier ?'];
+	verify((new AssistantController($request, $scope, $assistant))->ask()->status === 403, 'Le droit IA seul ne donne pas accès au journal des imports.');
+	$auditor = new Access('superviseur', ['audit', 'report', 'ai_assistant']);
+	$res = (new AssistantController($request, $auditor, $assistant))->ask();
+	verify($res->status === 200 && $http->calls === 1 && $store->queries[3] === ['google', 51, 0],
+		'La question import et sa période sont reconnues sans faire appel à Ollama.');
+	verify($res->data['rows'][0][2] === 'Feuille B' && $res->data['rows'][0][6] === 0 &&
+		str_contains($res->data['summary'], 'date de reprise'), 'Le diagnostic explique pourquoi zéro ligne a été créée.');
+	verify(Assistant::localImportPlan('استيراد البارح')['period'] === 'yesterday', 'Les demandes d’import en darija sont reconnues.');
+	$request->fields = ['question'=>'Rapport des imports du 2026-12-07 au 2026-12-08'];
+	$res = (new AssistantController($request, $auditor, $assistant))->ask();
+	verify($res->data['range']['from'] === '2026-12-07' && $res->data['range']['to'] === '2026-12-08',
+		'Les bornes explicites dans la question sont appliquées par le CRM.');
+	verify(Assistant::localImportPlan('Lance un import Google Sheets') === null, 'Une demande d’action ne devient pas un rapport local.');
+	$legacy = ImportReport::decode(['id'=>3,'created_at'=>1,'user_id'=>'alice','action'=>'import','detail'=>'12 importé(s), 3 doublon(s)']);
+	verify($legacy['legacy'] && $legacy['counts'] === ['created'=>12,'duplicates'=>3], 'Les compteurs anciens disponibles sont conservés.');
 	echo "callcrm: assistant checks passed\n";
 }

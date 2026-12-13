@@ -8,6 +8,7 @@ use OCA\CallCrm\Service\BankLoan;
 use OCA\CallCrm\Service\Sim;
 use OCA\CallCrm\Service\Statuses;
 use OCA\CallCrm\Service\Lookup;
+use OCA\CallCrm\Service\ImportReport;
 use OCA\CallCrm\Service\Store;
 use OCA\CallCrm\Service\ClientActivity;
 use OCA\CallCrm\Service\TeamScope;
@@ -581,7 +582,17 @@ class ApiController extends Controller {
 		$lim = in_array((int)$this->request->getParam('limit', 20), [10, 20, 30, 100], true) ? (int)$this->request->getParam('limit', 20) : 20;
 		$off = max(0, (int)$this->request->getParam('offset', 0));
 		$rows = $this->s->auditList($lim, $off, $act, (string)$this->request->getParam('sort', 'date'), (string)$this->request->getParam('dir', 'desc'));
-		foreach ($rows as &$r) { $r['user_name'] = $r['user_id'] ? ($this->um->getDisplayName($r['user_id']) ?: $r['user_id']) : ''; }
+		foreach ($rows as &$r) {
+			$r['user_name'] = $r['user_id'] ? ($this->um->getDisplayName($r['user_id']) ?: $r['user_id']) : '';
+			if (!in_array($r['action'], ImportReport::ACTIONS['all'], true)) continue;
+			$run = ImportReport::decode($r);
+			if (!$run['legacy']) {
+				$r['detail'] = implode(' · ', array_filter([
+					$run['source'] ?? '', isset($run['counts']['created']) ? $run['counts']['created'] . ' création(s)' : '',
+					$run['message'] ?? '', $run['status'] === 'failed' ? 'Échec' : '',
+				]));
+			}
+		}
 		unset($r);
 		return new JSONResponse(['rows' => $rows, 'total' => $this->s->auditCount($act)]);
 	}
@@ -985,6 +996,12 @@ class ApiController extends Controller {
 		if (!$this->a->can('import')) { return $this->deny(); }
 		$f = $this->request->getUploadedFile('file');
 		if (!$f || empty($f['tmp_name']) || !is_uploaded_file($f['tmp_name'])) { return $this->err('Fichier manquant'); }
+		$source = ImportReport::filename($f['name'] ?? '');
+		$preflight = json_decode((string)$this->request->getParam('preflight', ''), true);
+		$fileCounts = [];
+		foreach (['file_read', 'file_duplicates', 'file_empty'] as $key) {
+			if (is_int($preflight[$key] ?? null) && $preflight[$key] >= 0 && $preflight[$key] <= 1048576) $fileCounts[$key] = $preflight[$key];
+		}
 		$mode = (string)$this->request->getParam('assign', 'auto');
 		if (!in_array($mode, ['auto', 'categorie', 'none'], true)) { return $this->err('Affectation invalide'); }
 		// « none » : prospects importés en « Nouveau », non affectés (à répartir plus tard).
@@ -1001,48 +1018,77 @@ class ApiController extends Controller {
 		$d = ';';
 		foreach ([',', "\t"] as $c) { if (substr_count($first, $c) > substr_count($first, $d)) { $d = $c; } }
 		$fix = fn($v) => mb_check_encoding((string)$v, 'UTF-8') ? trim(str_replace("\xEF\xBB\xBF", '', (string)$v)) : trim(mb_convert_encoding((string)$v, 'UTF-8', 'Windows-1252'));
-		$n = 0; $skip = 0; $dup = 0; $updatedProducts = 0; $bad = 0; $na = 0; $unk = 0; $two = 0; $i = 0; $rr = []; $samples = []; $now = time();
-		while (($row = fgetcsv($h, 0, $d)) !== false && $n < 20000) {
-			$row = array_map($fix, $row);
-			if ($i++ === 0) { continue; } // en-tête ignoré
-			$row = array_pad($row, 7 + count($exKeys), '');
-			if ($row[0] === '') { $skip++; continue; }
-			// Case téléphone avec deux numéros (« 0776459672 /0560898201 ») : le 1er en Téléphone 1, le 2e en Numéro WhatsApp.
-			[$phone, $second] = $this->splitPhones($row[1]);
-			if ($phone === null) { $bad++; if (count($samples) < 10) { $samples[] = 'ligne ' . $i . ' : ' . $row[1]; } continue; }
-			$cat = Lookup::categorie($row[3]);
-			if ($existing = $this->s->prospectByPhone($phone)) {
-				$dup++;
-				$scope = $this->scope();
-				if ((($scope === null && TeamScope::canSee($existing['assigned_to'])) || $existing['assigned_to'] === $scope) && $this->canEditClient($existing)) {
-					if ($this->s->fillImportedProduct($existing, $cat, $this->a->uid())) $updatedProducts++;
+		$n = 0; $skip = 0; $dup = 0; $updatedProducts = 0; $bad = 0; $na = 0; $unk = 0; $two = 0; $i = 0; $rr = []; $samples = []; $issues = []; $now = time();
+		$completed = false;
+		try {
+			while ($n < 20000 && ($row = fgetcsv($h, 0, $d)) !== false) {
+				$row = array_map($fix, $row);
+				if ($i++ === 0) { continue; } // en-tête ignoré
+				$row = array_pad($row, 7 + count($exKeys), '');
+				if ($row[0] === '') { $skip++; if (count($issues) < 15) $issues[] = ['line'=>$i, 'reason'=>'Nom absent']; continue; }
+				// Case téléphone avec deux numéros (« 0776459672 /0560898201 ») : le 1er en Téléphone 1, le 2e en Numéro WhatsApp.
+				[$phone, $second] = $this->splitPhones($row[1]);
+				if ($phone === null) { $bad++; if (count($samples) < 10) { $samples[] = 'ligne ' . $i . ' : ' . $row[1]; }
+					if (count($issues) < 15) $issues[] = ['line'=>$i, 'reason'=>$row[1] === '' ? 'Téléphone absent' : 'Téléphone invalide'];
+					continue; }
+				$cat = Lookup::categorie($row[3]);
+				if ($existing = $this->s->prospectByPhone($phone)) {
+					$dup++;
+					$scope = $this->scope();
+					if ((($scope === null && TeamScope::canSee($existing['assigned_to'])) || $existing['assigned_to'] === $scope) && $this->canEditClient($existing)) {
+						if ($this->s->fillImportedProduct($existing, $cat, $this->a->uid())) $updatedProducts++;
+					}
+					continue;
 				}
-				continue;
+				$wil = Lookup::wilaya($row[2]); $job = Lookup::emploi($row[4]);
+				$rem = $row[6]; $why = [];
+				if ($row[2] !== '' && $wil === '') { $why[] = 'Wilaya : ' . $row[2]; }
+				if ($row[3] !== '' && $cat === '') { $why[] = 'Catégorie : ' . $row[3]; }
+				if ($row[4] !== '' && $job === '') { $why[] = 'Emploi : ' . $row[4]; }
+				if ($why) { $unk++; $rem = trim($rem . ' [Import, valeur non reconnue — ' . implode(' ; ', $why) . ']'); }
+				$to = $mode === 'none' ? null : ($this->pick($mode, $cat, $team, $teams, $rr) ?? $this->pick('auto', $cat, $team, $teams, $rr));
+				if ($to === null) { $na++; }
+				$extra = [];
+				foreach ($exKeys as $xi => $xk) { $xv = trim((string)$row[7 + $xi]); if ($xk && $xv !== '') { $extra[$xk] = mb_substr($xv, 0, 4000); } }
+				if ($second !== null) {
+					$waKey = null; foreach (Fields::all() as $wf) { if (($wf['type'] ?? '') === 'whatsapp' && empty($wf['builtin']) && empty($wf['hidden'])) { $waKey = $wf['key']; break; } }
+					if ($waKey !== null && empty($extra[$waKey])) { $extra[$waKey] = Fields::whatsapp($second) ?? $second; $two++; }
+					else { $rem = trim($rem . ' [Autre numéro : ' . $second . ']'); $two++; }
+				}
+				$newId = $this->s->insert('callcrm_prospects', ['source' => 'import', 'extra' => $extra ? json_encode($extra, JSON_UNESCAPED_UNICODE) : null, 'lastname' => $row[0], 'firstname' => '', 'email' => '', 'phone' => $phone,
+					'c1' => '', 'c2' => $cat, 'c3' => $job, 'c4' => Lookup::latin($row[5]), 'c5' => $wil, 'remarque' => $rem,
+					'assigned_to' => $to, 'status' => 'nouveau', 'created_at' => $now]);
+				$this->s->assignedAtCreation($newId, $this->a->uid(), $to, 'import');
+				$n++;
 			}
-			$wil = Lookup::wilaya($row[2]); $job = Lookup::emploi($row[4]);
-			$rem = $row[6]; $why = [];
-			if ($row[2] !== '' && $wil === '') { $why[] = 'Wilaya : ' . $row[2]; }
-			if ($row[3] !== '' && $cat === '') { $why[] = 'Catégorie : ' . $row[3]; }
-			if ($row[4] !== '' && $job === '') { $why[] = 'Emploi : ' . $row[4]; }
-			if ($why) { $unk++; $rem = trim($rem . ' [Import, valeur non reconnue — ' . implode(' ; ', $why) . ']'); }
-			$to = $mode === 'none' ? null : ($this->pick($mode, $cat, $team, $teams, $rr) ?? $this->pick('auto', $cat, $team, $teams, $rr));
-			if ($to === null) { $na++; }
-			$extra = [];
-			foreach ($exKeys as $xi => $xk) { $xv = trim((string)$row[7 + $xi]); if ($xk && $xv !== '') { $extra[$xk] = mb_substr($xv, 0, 4000); } }
-			if ($second !== null) {
-				$waKey = null; foreach (Fields::all() as $wf) { if (($wf['type'] ?? '') === 'whatsapp' && empty($wf['builtin']) && empty($wf['hidden'])) { $waKey = $wf['key']; break; } }
-				if ($waKey !== null && empty($extra[$waKey])) { $extra[$waKey] = Fields::whatsapp($second) ?? $second; $two++; }
-				else { $rem = trim($rem . ' [Autre numéro : ' . $second . ']'); $two++; }
-			}
-			$newId = $this->s->insert('callcrm_prospects', ['source' => 'import', 'extra' => $extra ? json_encode($extra, JSON_UNESCAPED_UNICODE) : null, 'lastname' => $row[0], 'firstname' => '', 'email' => '', 'phone' => $phone,
-				'c1' => '', 'c2' => $cat, 'c3' => $job, 'c4' => Lookup::latin($row[5]), 'c5' => $wil, 'remarque' => $rem,
-				'assigned_to' => $to, 'status' => 'nouveau', 'created_at' => $now]);
-			$this->s->assignedAtCreation($newId, $this->a->uid(), $to, 'import');
-			$n++;
+			$completed = true;
+		} finally {
+			fclose($h);
+			ImportReport::record($this->s, $this->a->uid(), 'import', [
+				'status'=>$completed ? 'ok' : 'failed', 'source'=>$source, 'issues'=>$issues,
+				'counts'=>['read'=>max(0, $i - 1), 'created'=>$n, 'updated'=>$updatedProducts,
+					'duplicates'=>$dup, 'skipped'=>$skip, 'invalid'=>$bad, 'unassigned'=>$na, 'unrecognized'=>$unk] + $fileCounts,
+				'message'=>!$completed ? 'Le traitement s’est interrompu. Les compteurs indiquent le traitement déjà effectué.' :
+					'Affectation · ' . ($mode === 'none' ? 'aucune' : ($mode === 'categorie' ? 'par catégorie' : 'automatique')) .
+					($n >= 20000 ? '. Plafond de 20 000 créations atteint.' : ''),
+			]);
 		}
-		fclose($h);
-		$this->s->audit($this->a->uid(), 'import', null, $n . ' importé(s), ' . $dup . ' doublon(s), ' . $updatedProducts . ' produit(s) demandé(s) complété(s), ' . ($mode === 'none' ? 'non affectés (Nouveau)' : 'répartis entre : ' . implode(', ', $team) . ' (' . $mode . ')'));
 		return new JSONResponse(['imported' => $n, 'duplicates' => $dup, 'updated_products' => $updatedProducts, 'skipped' => $skip, 'invalid' => $bad, 'samples' => $samples, 'unassigned' => $na, 'unrecognized' => $unk, 'two_numbers' => $two]);
+	}
+
+	#[NoAdminRequired]
+	public function importReport(): JSONResponse {
+		if (!$this->a->can('audit')) return $this->deny();
+		$type = $this->request->getParam('type', 'all');
+		if (!is_string($type) || !isset(ImportReport::ACTIONS[$type])) return $this->err('Type d’import invalide.');
+		try {
+			$range = \OCA\CallCrm\Service\Assistant::range(
+				(string)$this->request->getParam('period', 'last7'), 'imports',
+				$this->request->getParam('from'), $this->request->getParam('to'), time()
+			);
+		} catch (\InvalidArgumentException $e) { return $this->err($e->getMessage()); }
+		$report = ImportReport::report($this->s, $range, $type, max(0, (int)$this->request->getParam('offset', 0)));
+		return new JSONResponse($report + ['can_export'=>$this->a->can('export')]);
 	}
 
 	#[NoAdminRequired]

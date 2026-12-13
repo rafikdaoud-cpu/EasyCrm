@@ -569,6 +569,24 @@ class Store {
 		if ($action !== '') { $qb->where($qb->expr()->eq('action', $qb->createNamedParameter($action))); }
 		return (int)$qb->executeQuery()->fetchOne();
 	}
+
+	public function importAuditList(int $from, int $until, string $type, int $limit, int $offset): array {
+		$qb = $this->db->getQueryBuilder();
+		$expr = $qb->expr();
+		$actions = ImportReport::ACTIONS[$type];
+		if ($type === 'google') $actions[] = 'import'; // anciennes traces Google écrites par le cron
+		$qb->select('id', 'created_at', 'user_id', 'action', 'detail')->from('callcrm_audit')
+			->where($expr->in('action', $qb->createNamedParameter($actions, IQueryBuilder::PARAM_STR_ARRAY)))
+			->andWhere($expr->gte('created_at', $qb->createNamedParameter($from, IQueryBuilder::PARAM_INT)))
+			->andWhere($expr->lt('created_at', $qb->createNamedParameter($until, IQueryBuilder::PARAM_INT)));
+		if ($type === 'google') {
+			$qb->andWhere($expr->orX($expr->isNull('user_id'), $expr->eq('action', $qb->createNamedParameter('import_google_sheet'))));
+		} elseif ($type === 'clients') {
+			$qb->andWhere($expr->isNotNull('user_id'));
+		}
+		return $qb->orderBy('created_at', 'DESC')->addOrderBy('id', 'DESC')
+			->setFirstResult($offset)->setMaxResults($limit)->executeQuery()->fetchAll();
+	}
 	/** Rappels dont l'heure est dépassée (statuts « avec date de rappel »). */
 	public function overdueCount(?string $uid, int $now): int {
 		$keys = \OCA\CallCrm\Service\Statuses::callbackKeys();
