@@ -28,6 +28,7 @@ cat = {"listing": [dict(zip(("reference", "brand", "family", "availability", "m6
     ("DFC513FV", "LG", "Lave vaisselle", "in_stock", "3749"), ("MAX-LV1", "MAXWELL", "LAVE VAISSELLE", "in_stock", "1162"),
     ("DW-X", "BEKO", "Lave vaisselle", "supplier", "2000"), ("FRIGO1", "CONDOR", "Réfrigérateur", "", "3000")]]}
 cat["listing"][3]["m36"] = "20500.40"
+cat["listing"][3]["product_url"] = "https://multibanks.csmtaksit.dz/produit/coral-36"
 def say(q, state=("faq", "ar")):
     r = app.bot_learned_reply(state, "", q.strip().casefold(), cat)[0]
     return r or ("", "", "", [])
@@ -37,6 +38,31 @@ ok("CUXI II" in say("Cuxi kayen ?")[2] and "CUXI 1" in say("Cuxi kayen ?")[2], "
 for q in ("Vms rk 200", "درجات ناريه rk200", "K200"):
     ok("RK200" in say(q)[2], f"{q} → RK200 : {say(q)}")
 ok("TWISTER CORAL" in say("Vms coral")[2], "marque + modèle")
+coral = say("Ch7al coral ?")[:2]
+for question in ("Et sur 36 mois ?", "3la 36 chhar ?", "على ٣٦ شهر؟"):
+    quote = say(question, coral)
+    ok("TWISTER CORAL" in quote[2] and "20\u00a0500" in quote[2], f"durée suivante sans répéter le modèle : {quote}")
+link = cat["listing"][3]["product_url"]
+for question, state in (("ab3atli lien coral", ("faq", "fr")), ("عطيني الرابط", coral)):
+    reply = say(question, state)
+    ok(reply[2].endswith(link) and app.wa_auto_numbers(reply[2]).endswith(link), f"lien produit arabe ou darija : {reply}")
+reply = say("Vous livrez à Oran ?", coral)
+ok("livraison" in reply[2] and say("Le lien", reply[:2])[2].endswith(link), "contexte gardé après la question livraison")
+expired = (coral[0].split("|", 1)[0] + '|' + json.dumps(["TWISTER CORAL", "TWISTER CORAL", 0]), "ar")
+ok("TWISTER CORAL" not in say("Et sur 36 mois ?", expired)[2], "le dernier produit expire après 24 h")
+unsafe = {**cat["listing"][3], "product_url": "https://multibanks.csmtaksit.dz@example.test/a"}
+ok("example.test" not in app.bot_product_link(unsafe, "fr"), "seuls les domaines produit approuvés sont envoyés")
+changed = {"listing": [{**cat["listing"][3], "availability": "out_of_stock"}]}
+reply, _ = app.bot_learned_reply(coral, "", "sur 36 mois ?", changed)
+ok("20\u00a0500" not in reply[2] and "غير متوفر" in reply[2], f"la réponse consulte le stock courant : {reply}")
+finance = app.bot_step(("faq", "fr"), "finance", "coral", cat)
+profile = app.bot_step(finance[:2], "finance_36", "", cat)
+result = app.bot_step(profile[:2], "", "profil 35 / 120000 / 0", cat)
+ok("20\u00a0500" in result[2], f"simulation disponible à 36 mois : {result}")
+reply = app.bot_step(profile[:2], "", "profil 35 / 120000 / 0", changed)
+ok(reply[0] == "finance_model" and "20\u00a0500" not in reply[2], f"rupture en cours de simulation : {reply}")
+for state in (profile[:2], ('pq_name|{}', 'ar')):
+    ok(say("Nheb nhder m3a un conseiller", state)[0] == "waiting_agent", "conseiller demandé pendant le formulaire")
 r = say("vms")[2]; ok("CUXI II" in r and "BWS" not in r and "MEDELY" not in r, f"marque seule : modèles en stock → {r}")
 r = say("Kayen lave vaisselle ?")[2]; ok("DFC513FV" in r and "MAX-LV1" in r and "DW-X" not in r, f"famille : en stock seulement → {r}")
 r = say("سعر غسالة الاواني lg وماهي مقاييسها")[2]; ok("DFC513FV" in r and "MAX-LV1" not in r, f"famille + marque → {r}")
@@ -202,6 +228,12 @@ for _ in range(3):
     app.reply_with_bot("213555", "213555", "", {}, {"type": "text", "text": "كليماتيزور زرقاء", "ts": __import__("time").time()}, "",
                        {"created": True, "chatbot": cat2})
 ok(len(sent) == 3 and sent[0] == sent[1] and "مستشارينا" in sent[2] and app.bot_state("213555")[0] == "waiting_agent", f"boucle → conseiller : {sent}")
+sent.clear()
+for _ in range(3):
+    app.reply_with_bot("213557", "213557", "", {}, {"type": "text", "text": "Vous livrez à Oran ?", "ts": __import__("time").time()}, "",
+                       {"created": True, "chatbot": cat2})
+ok(len(sent) == 3 and all("livraison" in text for text in sent) and app.bot_state("213557")[0] != "waiting_agent",
+   "une réponse valable répétée ne déclenche plus un transfert")
 
 phone = "213556"
 event = {"type": "text", "text": "Tab3tou l dar ?", "ts": __import__("time").time()}

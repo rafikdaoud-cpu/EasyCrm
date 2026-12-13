@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Robot WhatsApp · suivi du modèle, liens et simulation
+
+**Codex (OpenAI)** a ajouté le suivi du dernier modèle identifié pendant 24 heures. Une demande courte de durée, mensualité, disponibilité ou lien peut reprendre ce modèle. Le robot relit le catalogue publié pour vérifier le stock, la mensualité et le lien. Les demandes explicites de conseiller sont reconnues pendant la qualification et la simulation, y compris en darija. Le stock est vérifié à l’entrée et pendant la simulation. La règle anti-boucle compte les demandes de clarification envoyées, sans traiter une réponse utile répétée comme un échec. Les tests couvrent les liens approuvés, les changements de stock, la reprise en darija et le passage au conseiller. [Déploiement](DEPLOY_NEXTCLOUD.md)
+
 ### Déploiement VPS · contrôles de syntaxe par composant
 
 **Codex (OpenAI)** a corrigé le blocage de `--only callcrm` provoqué par la validation systématique du relais avec le Python système du VPS. Le relais est validé avec le Python de son environnement virtuel. Actualiser le clone VPS pour que `crm-deploy` charge le script corrigé. [Déploiement](DEPLOY_NEXTCLOUD.md)

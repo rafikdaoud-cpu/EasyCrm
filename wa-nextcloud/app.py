@@ -19,6 +19,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import mimetypes
 import os
 import re
@@ -651,9 +652,9 @@ BOT_FINANCE_TERMS = (12, 24, 36, 48, 60)
 
 
 def bot_finance_term(question):
-    duration = re.search(r"(?<!\d)(\d{1,3})\s*(mois|شهرا?|اشهر|ans?|annees?|سنوات|سنين|سنه|سنة|snin)(?!\w)", question)
+    duration = re.search(r"(?<!\d)(\d{1,3})\s*(mois|chhar|chher|chhor|chhour|شهرا?|اشهر|شهور|ans?|annees?|سنوات|سنين|سنه|سنة|snin)(?!\w)", question)
     if duration:
-        return int(duration.group(1)) * (1 if duration.group(2) in ("mois", "شهر", "شهرا", "اشهر") else 12)
+        return int(duration.group(1)) * (1 if duration.group(2) in ("mois", "chhar", "chher", "chhor", "chhour", "شهر", "شهرا", "اشهر", "شهور") else 12)
     return 60 if bot_matches_phrase(question, ("cinq ans", "خمس سنوات", "خمسة سنوات", "خمس سنين",
                                                "خمسة سنين", "5 سنين", "5 snin")) else None
 
@@ -727,7 +728,7 @@ def bot_in_stock(row):
 def bot_money(value):
     try:
         return f"{round(float(value)):,}".replace(",", "\u00a0")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return ""
 
 
@@ -745,6 +746,19 @@ def bot_row_line(row, lang):
 def bot_only_installments(lang):
     return ("نقدروا نعطوكم القسط الشهري. قولولنا اسم الموديل أو المرجع." if lang == "ar" else
             "Je peux vous donner la mensualité indicative. Quel est le modèle ou la référence ?")
+
+
+def bot_product_state(row):
+    return "product_context|" + json.dumps([row["reference"], row["designation"], int(time.time())], ensure_ascii=False)
+
+
+def bot_product_quote(row, months, lang):
+    amount = bot_money(row.get("m" + str(months)))
+    if not amount:
+        return ("القسط غير متوفر لهذا الموديل بهذه المدة." if lang == "ar" else
+                "La mensualité est indisponible pour ce modèle sur cette durée.")
+    quote = bot_quote_text(str(row["reference"]).strip(), amount, months, lang)
+    return quote + "\n\n" + bot_quote_footer(lang)
 
 
 def bot_listing_answer(config, body, lang, expect_model=False, default_months=60):
@@ -767,12 +781,7 @@ def bot_listing_answer(config, body, lang, expect_model=False, default_months=60
         return (f"عندنا عدة نسخ متوفرة: {names}. أي نسخة تهمّكم؟" if lang == "ar" else
                 f"Plusieurs versions sont disponibles : {names}. Laquelle vous intéresse ?"), False
     row = matches[0]
-    amount = row.get("m" + str(months))
-    if not amount:
-        return ("القسط غير متوفر لهذا الموديل. مستشار يقدر يعاونكم." if lang == "ar" else
-                "La mensualité est indisponible pour ce modèle. Un conseiller peut vous aider."), True
-    quote = bot_quote_text(str(row.get("reference", "")).strip(), bot_money(amount) or amount, months, lang)
-    return quote + "\n\n" + bot_quote_footer(lang), True
+    return bot_product_quote(row, months, lang), row
 
 
 def bot_has_amount(text):
@@ -964,8 +973,9 @@ def bot_product_availability(body, previous_lang, config):
                 f"Plusieurs versions sont disponibles en stock : {names}. Laquelle vous intéresse ?")
         return "price", lang, text, []
     text = (f"{names} متوفر في المخزون." if lang == "ar" else f"{names} est disponible en stock.")
-    quote = bot_listing_answer(config, body, lang, expect_model=True)
-    return "faq", lang, text + ("\n\n" + quote[0] if quote and quote[1] else ""), []
+    row = matches[0]
+    quote = bot_product_quote(row, 60, lang) if bot_money(row.get("m60")) else ""
+    return bot_product_state(row), lang, text + ("\n\n" + quote if quote else ""), []
 
 
 BOT_FAMILIES = (
@@ -1038,11 +1048,14 @@ def bot_family_reply(question, lang, config):
     if not asked:
         return None
     arabic = lang == "ar" or bool(re.search(r"[\u0600-\u06ff]", question))
-    rows = [row for row in listing if bot_key(row.get("family", "")) in families and bot_in_stock(row)]
+    rows = [row for row in listing if bot_key(row.get("family", "")) in families]
     brands = {bot_key(row.get("brand", "")) for row in rows} - {""}
     cited = {b for b in brands if f" {b} " in f" {question} "}
     if cited:
         rows = [row for row in rows if bot_key(row.get("brand", "")) in cited]
+        names = ", ".join(sorted({row["brand"] for row in rows}))
+        fr, ar = f"{fr} {names}", f"{ar} {names}"
+    rows = [row for row in rows if bot_in_stock(row)]
     if not rows:
         text = (f"حالياً ما عندناش {ar} متوفرة في المخزون. سيتابع أحد مستشارينا طلبكم هنا." if arabic else
                 f"Nous n’avons pas de {fr} en stock pour le moment. Un conseiller reprendra votre demande ici.")
@@ -1059,14 +1072,14 @@ def bot_family_reply(question, lang, config):
 def bot_unavailable_text(rows, lang, config):
     """Modèle demandé hors stock : on le dit, et on propose jusqu'à 5 modèles en stock de la même famille."""
     family = bot_key(rows[0].get("family", ""))
-    others = [row for row in config.get("listing", []) if bot_key(row.get("family", "")) == family and bot_in_stock(row)][:5]
+    others = [row for row in config.get("listing", []) if family and bot_key(row.get("family", "")) == family and bot_in_stock(row)][:5]
     if lang == "ar":
         text = "هذا الموديل غير متوفر حالياً في المخزون."
         return text + ("\nمن الموديلات المتوفرة:\n" + "\n".join(bot_row_line(r, "ar") for r in others) + "\nواش يهمّكم واحد منها؟\n\n" + BOT_LIST_NOTE["ar"] if others else
-                       " سيتابع أحد مستشارينا طلبكم هنا.")
+                       " تقدروا تسقسيوا على موديل آخر ولا تطلبوا مستشار.")
     text = "Ce modèle n’est pas disponible en stock actuellement."
     return text + ("\nModèles disponibles :\n" + "\n".join(bot_row_line(r, "fr") for r in others) + "\nL’un d’eux vous intéresse ?\n\n" + BOT_LIST_NOTE["fr"] if others else
-                   " Un conseiller reprendra votre demande ici.")
+                   " Vous pouvez indiquer un autre modèle ou demander un conseiller.")
 
 
 def bot_brand_reply(question, lang, config):
@@ -1163,6 +1176,14 @@ def bot_custom_answer(question, lang, config):
     return best
 
 
+def bot_agent_requested(question):
+    return question in {"commercial", "conseiller", "مستشار"} or bot_matches_phrase(
+        question, ("parler à un conseiller", "parler à un commercial", "joindre un conseiller", "je voudrais un conseiller",
+                   "nhder m3a conseiller", "nhder m3a un conseiller", "nhedder m3a conseiller", "nheb nhder m3a wahed",
+                   "الحديث مع مستشار", "التحدث إلى مستشار", "لم تجد جوابك", "نهدر مع مستشار", "نحكي مع مستشار",
+                   "نحب نهدر مع واحد"))
+
+
 def bot_service_reply(body, lang, config):
     question = bot_key(body)
     words = set(question.split())
@@ -1176,11 +1197,7 @@ def bot_service_reply(body, lang, config):
     if question == "site" or any(f" {bot_key(term)} " in f" {question} " for term in website_terms):
         label = "يمكنكم زيارة موقعنا الرسمي" if arabic else "Vous pouvez visiter notre site officiel"
         answers.append(reply("website", f"{label} : https://csmtaksit.dz"))
-    if bot_matches_phrase(question, ("parler à un conseiller", "parler à un commercial", "joindre un conseiller",
-                                     "je voudrais un conseiller",
-                                     "nhder m3a conseiller", "nhder m3a un conseiller", "nhedder m3a conseiller",
-                                     "الحديث مع مستشار", "التحدث إلى مستشار", "لم تجد جوابك",
-                                     "نهدر مع مستشار", "نحكي مع مستشار", "نحب نهدر مع واحد")):
+    if bot_agent_requested(question):
         return "waiting_agent", reply("consultant", "يمكنكم الاتصال بمركز الاتصال على 0553 553 553. الخدمة مجانية ودون التزام."
                         if arabic else "Vous pouvez joindre un conseiller au 0553 553 553. Le service est gratuit et sans engagement.")
     send_docs = bot_matches_phrase(question, ("envoyer mes documents", "envoyer les documents", "envoyer mon dossier",
@@ -1238,7 +1255,7 @@ def bot_finance_flow(state, choice, body, config):
     arabic = lang == "ar"
     def message(next_step, fr, ar, buttons=None):
         return next_step, lang, ar if arabic else fr, buttons or []
-    if choice == "agent" or bot_matches_phrase(question, ("parler à un conseiller", "مستشار", "commercial")):
+    if choice == "agent" or bot_agent_requested(question):
         if step.startswith(("finance_", "quote:")):
             return message("waiting_agent", "Un conseiller reprendra votre demande.", "راح يتابع طلبكم مستشار.")
         return None
@@ -1246,6 +1263,9 @@ def bot_finance_flow(state, choice, body, config):
         question, ("faire une simulation", "simuler un pret", "simuler un financement", "دير محاكاة", "نحب ندير محاكاة", "حساب التمويل"))
     if start or step == "finance_model":
         products = bot_finance_products(config, question)
+        if products and not any(bot_in_stock(row) for row in products):
+            return "finance_model", lang, bot_unavailable_text(products, lang, config), []
+        products = [row for row in products if bot_in_stock(row)]
         if len(products) == 1:
             row = products[0]
             if not row.get("m60"):
@@ -1262,7 +1282,7 @@ def bot_finance_flow(state, choice, body, config):
         values = json.loads(data)
         reference, designation = values[:2]
         row = next((p for p in config.get("listing", []) if (p["reference"], p["designation"]) == (reference, designation)), None)
-        if not row:
+        if not row or not bot_in_stock(row):
             return message("finance_model", "Ce produit est indisponible. Quel autre modèle souhaitez-vous simuler ?",
                            "المنتج غير متوفر. واش هو الموديل الآخر اللي حابين تحسبوه؟")
         if mode == "finance_term":
@@ -1284,7 +1304,12 @@ def bot_finance_flow(state, choice, body, config):
         amount = row.get("m" + str(term))
         if not amount:
             return message("faq", "La mensualité est indisponible pour ce modèle.", "القسط غير متوفر لهذا الموديل.")
-        payment = float(amount)
+        try:
+            payment = float(amount)
+        except (TypeError, ValueError):
+            return message("faq", "La mensualité est indisponible pour ce modèle.", "القسط غير متوفر لهذا الموديل.")
+        if not math.isfinite(payment) or payment <= 0:
+            return message("faq", "La mensualité est indisponible pour ce modèle.", "القسط غير متوفر لهذا الموديل.")
         # La mensualité est déjà celle d'Al Baraka (TVA et tenue de compte comprises) : comparaison directe au plafond de 30 %.
         cap = max(0, income * 0.3 - debts)
         vehicle = bot_key(row.get("family", "")) in ("vehicule", "vehicules")
@@ -1292,7 +1317,7 @@ def bot_finance_flow(state, choice, body, config):
         status_fr = "Dans les limites de la simulation." if eligible else "Hors critères de simulation (âge, revenus ou endettement)."
         status_ar = "النتيجة ضمن شروط المحاكاة." if eligible else "النتيجة خارج شروط المحاكاة (السن، الدخل أو نسبة المديونية)."
         name = str(row.get("reference", "")).strip()
-        return message("faq", bot_quote_text(name, bot_money(amount), term, "fr") + "\n" + status_fr + "\n\n" + bot_quote_footer("fr"),
+        return message(bot_product_state(row), bot_quote_text(name, bot_money(amount), term, "fr") + "\n" + status_fr + "\n\n" + bot_quote_footer("fr"),
                        bot_quote_text(name, bot_money(amount), term, "ar") + "\n" + status_ar + "\n\n" + bot_quote_footer("ar"))
     term = bot_finance_term(question)
     if step.startswith("quote:") or term is not None:
@@ -1305,7 +1330,7 @@ def bot_finance_flow(state, choice, body, config):
                                "المدد المتوفرة: 12، 24، 36، 48 أو 60 شهر.")
             quote = bot_listing_answer(config, body, lang, expect_model=True, default_months=active_term)
             if quote:
-                return ("faq" if quote[1] else "quote:" + str(active_term)), lang, quote[0], []
+                return (bot_product_state(quote[1]) if quote[1] else "quote:" + str(active_term)), lang, quote[0], []
             return "quote:" + str(active_term), lang, bot_only_installments(lang), []
     return None
 
@@ -1506,8 +1531,52 @@ def bot_is_question(body, normalized):
         normalized)) or bool(re.match(r"^où\b", body, re.I)) or normalized.startswith(("ou est ", "ou se ", "ou peut ", "ou vous "))
 
 
+def bot_product_link(row, lang):
+    link = str(row.get("product_url") or "")
+    name = row["reference"]
+    try:
+        parsed = urlsplit(link)
+        valid = (parsed.scheme == "https" and parsed.netloc.casefold() in
+                 {"csmtaksit.dz", "www.csmtaksit.dz", "eshop.csmtaksit.dz", "multibanks.csmtaksit.dz"}
+                 and len(link) <= 1024 and not any(c.isspace() or ord(c) < 32 for c in link))
+    except ValueError:
+        valid = False
+    if not valid:
+        return f"ما كاينش رابط منشور لـ {name} حاليا." if lang == "ar" else f"Aucun lien publié pour le {name} pour l’instant."
+    return f"هذا رابط {name}\n{link}" if lang == "ar" else f"Voici le lien du {name}\n{link}"
+
+
+def bot_product_followup(row, question, lang, config):
+    months = bot_finance_term(question)
+    duration_only = months is not None and bool(re.fullmatch(
+        r"(?:(?:et|a|sur|en|pour|pendant|على|مدة|في|لمدة|و|w|3la|f) )*"
+        r"(?:\d{1,3} ?[\w]+|cinq ans|خمس(?:ة)? (?:سنوات|سنين))(?: svp)?", question))
+    amount = question in {"combien", "prix", "mensualite", "combien par mois", "et la mensualite",
+                          "ch7al f chhar", "chhal f chher", "شحال في الشهر", "شحال القسط", "بشحال"}
+    availability = question in {"encore disponible", "toujours disponible", "encore en stock", "mazal kayen",
+                                "mazal dispo", "مازال كاين", "مازال متوفر", "مازال متوفرة"}
+    link = question in {"lien", "le lien", "lien du produit", "son lien", "lien svp", "ab3atli lien",
+                        "ab3atli le lien", "الرابط", "عطيني الرابط", "رابط المنتج", "ابعثولي الرابط"}
+    if not (duration_only or amount or availability or link):
+        return None
+    if not bot_in_stock(row):
+        text = bot_unavailable_text([row], lang, config)
+    elif link:
+        text = bot_product_link(row, lang)
+    elif availability:
+        text = (f"{row['reference']} مازال متوفر في المخزون." if lang == "ar" else f"{row['reference']} est disponible en stock.")
+    elif months is not None and months not in BOT_FINANCE_TERMS:
+        text = ("المدد المتاحة: 12 أو 24 أو 36 أو 48 أو 60 شهرًا." if lang == "ar" else
+                "Les durées disponibles sont 12, 24, 36, 48 ou 60 mois.")
+    else:
+        text = bot_product_quote(row, months or 60, lang)
+    return bot_product_state(row), lang, text, []
+
+
 def bot_step(state, choice, body, config=None):
     config = config or {}
+    if state and not choice and state[0].startswith(("pq_", "finance_", "quote:")) and bot_agent_requested(bot_key(body)):
+        choice = "agent"
     if state and state[0].startswith("pq_") and choice != "agent" and body not in {"commercial", "مستشار"}:
         return bot_prequal(state[0], state[1], choice, body)
     if choice in BOT_MENU:
@@ -1534,7 +1603,7 @@ def bot_step(state, choice, body, config=None):
             detected = bot_message_lang(body)
             quote = bot_listing_answer(config, body, detected)
             if quote:
-                return ("faq" if quote[1] else "price"), detected, quote[0], []
+                return (bot_product_state(quote[1]) if quote[1] else "price"), detected, quote[0], []
             service_step, answer = bot_service_reply(body, detected, config)
             if service_step == "dossier":
                 return bot_dossier_step(detected, choice, body, answer, config)
@@ -1600,7 +1669,7 @@ def bot_step(state, choice, body, config=None):
         if step == "model":
             wilaya = t.get("wilaya", "في أي ولاية تقيمون؟" if arabic else "Dans quelle wilaya êtes-vous ?")
             return "wilaya|" + json.dumps({"m": body.strip()[:60]}, ensure_ascii=False), lang, text + "\n\n" + wilaya, []
-        return ("product" if step == "price" else step), lang, text, []
+        return bot_product_state(confirmed), lang, text, []
     service_step, answer = bot_service_reply(body, lang, config)
     if service_step == "dossier":
         return bot_dossier_step(lang, choice, body, answer, config)
@@ -1799,10 +1868,29 @@ def bot_learned_reply(state, choice, body, config):
     if state and not choice:
         state = (state[0], bot_message_lang(body, state[1]))
     step = state[0].partition("|")[0] if state else ""
+    normalized = bot_key(body)
+    if step == "product_context":
+        ref, designation, seen_at = json.loads(state[0].partition("|")[2])
+        if not choice and 0 <= time.time() - seen_at < 86400:
+            row = next((row for row in config.get("listing", [])
+                        if row["reference"] == ref and row["designation"] == designation), None)
+            followup = bot_product_followup(row, normalized, state[1], config) if row else None
+            if followup:
+                return followup, None
+            next_step, answer = bot_service_reply(body, state[1], config)
+            if row and answer and next_step is None and not bot_finance_products(config, normalized):
+                return (state[0], state[1], answer, []), None
+        state, step = ("faq", state[1]), "faq"
     awaiting_model = step in ("price", "model")
     if choice or step in ("wilaya", "dossier", "send_docs", "done") or step.startswith(("finance_", "quote:", "pq_")):
         return bot_step(state, choice, body, config), None
-    normalized = bot_key(body)
+    if bot_matches_phrase(normalized, ("lien", "link", "رابط", "الرابط")) and not bot_agent_requested(normalized):
+        rows = bot_finance_products(config, normalized)
+        if len(rows) == 1:
+            row = rows[0]
+            lang = bot_message_lang(body, state[1] if state else "")
+            text = bot_product_link(row, lang) if bot_in_stock(row) else bot_unavailable_text(rows, lang, config)
+            return (bot_product_state(row), lang, text, []), None
     local_intent = next((key for key, terms in BOT_DARIJA.items() if bot_matches_phrase(normalized, terms)), None)
     # Pour une question annexe connue, garder l’étape du modèle sauf si la réponse ouvre un autre parcours.
     if awaiting_model:
@@ -1857,7 +1945,7 @@ def bot_learned_reply(state, choice, body, config):
                 return reply, None
             quote = bot_listing_answer(config, canonical + " " + body, lang)
             if quote:
-                return (("faq" if quote[1] else "price"), lang, quote[0], []), None
+                return ((bot_product_state(quote[1]) if quote[1] else "price"), lang, quote[0], []), None
             return ("price", lang, bot_only_installments(lang), []), None
         next_step, answer = bot_service_reply(canonical, lang, config)
         if next_step == "dossier":
@@ -1934,10 +2022,12 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
             return
     step, lang, text, buttons = reply
     # Le robot ne comprend pas et répète la même phrase (« قولولنا اسم الموديل » ×5, 11/12/2026) : à la 3e fois, un conseiller.
-    with _db_lock, db() as con:
-        row = con.execute("SELECT text, n FROM chatbot_repeat WHERE phone=?", (phone,)).fetchone()
-        repeats = row[1] + 1 if not resumed and row and row[0] == text else 1
-        con.execute("INSERT OR REPLACE INTO chatbot_repeat VALUES (?, ?, ?)", (phone, text, repeats))
+    clarification = text if unresolved or text == bot_only_installments(lang) or step.startswith(("quote:", "finance_")) else ""
+    repeats = 0
+    if clarification:
+        with _db_lock, db() as con:
+            row = con.execute("SELECT text, n FROM chatbot_repeat WHERE phone=?", (phone,)).fetchone()
+        repeats = row[1] + 1 if not resumed and row and row[0] == clarification else 1
     if repeats >= 3 and not step.startswith("waiting_agent"):
         step, buttons = "waiting_agent", []
         text = ("سمحولنا، ما فهمناش مليح. راح يرد عليكم أحد مستشارينا هنا." if lang == "ar" else
@@ -1987,6 +2077,11 @@ def reply_with_bot(phone, num, uid, value, event, choice, crm):
     if not wamid:
         return
     handoff = step.partition("|")[0] == "waiting_agent"
+    with _db_lock, db() as con:
+        if clarification and not handoff:
+            con.execute("INSERT OR REPLACE INTO chatbot_repeat VALUES (?, ?, ?)", (phone, clarification, repeats))
+        else:
+            con.execute("DELETE FROM chatbot_repeat WHERE phone=?", (phone,))
     if opted_in and step != "closed_wait":
         step = "closed_wait" if step == "waiting_agent" else CLOSED_BOT_PREFIX + step
     set_bot_state(phone, step, lang)
