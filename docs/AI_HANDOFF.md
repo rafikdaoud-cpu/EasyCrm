@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.102 · Filtre de qualification dans Qualité
+
+**Codex (OpenAI)** a ajouté le filtre **Qualification du client** dans les onglets Appels et WhatsApp. Il s’appuie sur le statut actuel de la fiche liée, affiche les statuts configurés (y compris les statuts historiques désactivés) et s’applique aux listes, à la pagination et au tirage. Le filtrage ignore les fiches hors périmètre du superviseur. **Nouveau (non qualifié)** correspond au statut initial lorsqu’il porte son libellé par défaut.
+
 ### Call CRM 0.61.101 · Transcription au choix (Codex)
 
 **Correctif Codex (OpenAI)**. Le script vérifie le décodage Faster Whisper au démarrage en lisant un WAV de test avant de contacter Call CRM. Avec Faster Whisper 1.2.1, utiliser PyAV 18.1.1, qui accepte encore `metadata_errors`. Lorsqu’une erreur de type survient pendant le traitement, le script la signale au CRM pour permettre une relance.

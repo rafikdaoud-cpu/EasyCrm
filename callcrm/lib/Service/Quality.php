@@ -73,6 +73,18 @@ class Quality {
 		return $v;
 	}
 
+	/** Critère sur la fiche visible, commun aux appels, aux conversations et aux tirages. */
+	private function qualificationCondition(string $status, callable $param): string {
+		if ($status === '') return '';
+		$condition = 'p.status = ' . $param($status);
+		$team = TeamScope::users();
+		if ($team !== null) {
+			$owners = implode(', ', array_map($param, array_merge($team, [''])));
+			$condition .= ' AND (p.assigned_to IS NULL OR p.assigned_to IN (' . $owners . '))';
+		}
+		return $condition;
+	}
+
 	/** Appels enregistrés d'un commercial (audio disponible), avec leur évaluation éventuelle. */
 	public function calls(array $f, int $offset): array {
 		$q = $this->db->getQueryBuilder();
@@ -85,6 +97,8 @@ class Quality {
 			->where($q->expr()->eq('r.state', $q->createNamedParameter('ready')))
 			->andWhere($q->expr()->neq('r.user_id', $q->createNamedParameter('')));
 		TeamScope::actors($q,'r.user_id');
+		$qualification = $this->qualificationCondition($f['qualification'] ?? '', fn(string $value) => $q->createNamedParameter($value));
+		if ($qualification !== '') $q->andWhere($qualification);
 		if (($f['agent'] ?? '') !== '') $q->andWhere($q->expr()->eq('r.user_id', $q->createNamedParameter($f['agent'])));
 		if (($f['direction'] ?? '') !== '') $q->andWhere($q->expr()->eq('r.direction', $q->createNamedParameter($f['direction'])));
 		if (($f['from'] ?? '') !== '') $q->andWhere($q->expr()->gte('r.started_at', $q->createNamedParameter($f['from'] . ' 00:00:00')));
@@ -97,15 +111,23 @@ class Quality {
 	}
 
 	/** Tirage au hasard : jusqu'à $n appels non évalués par commercial, parmi les 7 derniers jours (contrôle équitable). */
-	public function sample(int $n): array {
+	public function sample(int $n, string $qualification = ''): array {
 		$n = max(1, min(20, $n));
 		$since = date('Y-m-d H:i:s', time() - 7 * 86400);
 		$agents = $this->db->executeQuery("SELECT DISTINCT user_id FROM *PREFIX*callcrm_pbx_recordings WHERE state = 'ready' AND user_id <> '' AND started_at >= ?", [$since])->fetchAll(\PDO::FETCH_COLUMN);
 		$ids = [];
+		$params = [];
+		$condition = $this->qualificationCondition($qualification, static function (string $value) use (&$params): string {
+			$params[] = $value;
+			return '?';
+		});
+		$join = $condition === '' ? '' : ' JOIN *PREFIX*callcrm_prospects p ON p.id = r.prospect_id';
+		$where = $condition === '' ? '' : ' AND ' . $condition;
 		foreach ($agents as $agent) {
 			if (!TeamScope::canTarget((string)$agent)) continue;
-			$ids = array_merge($ids, $this->db->executeQuery("SELECT r.id FROM *PREFIX*callcrm_pbx_recordings r LEFT JOIN *PREFIX*callcrm_quality q ON q.recording_id = r.id
-				WHERE r.state = 'ready' AND r.user_id = ? AND r.started_at >= ? AND r.talk_duration >= 30 AND q.id IS NULL ORDER BY RAND() LIMIT " . $n, [$agent, $since])->fetchAll(\PDO::FETCH_COLUMN));
+			$ids = array_merge($ids, $this->db->executeQuery("SELECT r.id FROM *PREFIX*callcrm_pbx_recordings r LEFT JOIN *PREFIX*callcrm_quality q ON q.recording_id = r.id" . $join . "
+				WHERE r.state = 'ready' AND r.user_id = ? AND r.started_at >= ? AND r.talk_duration >= 30 AND q.id IS NULL" . $where . ' ORDER BY RAND() LIMIT ' . $n,
+				[$agent, $since, ...$params])->fetchAll(\PDO::FETCH_COLUMN));
 		}
 		if (!$ids) return ['rows' => [], 'has_more' => false];
 		$q = $this->db->getQueryBuilder();
@@ -189,6 +211,11 @@ class Quality {
 		$to = ($f['to'] ?? '') !== '' ? strtotime($f['to'] . ' 23:59:59') : $now;
 		$args = [$from, $to]; $where = '';
 		if (($f['agent'] ?? '') !== '') { $where = ' AND m.user_id = ?'; $args[] = $f['agent']; }
+		$qualification = $this->qualificationCondition($f['qualification'] ?? '', static function (string $value) use (&$args): string {
+			$args[] = $value;
+			return '?';
+		});
+		if ($qualification !== '') $where .= ' AND ' . $qualification;
 		$rows = $this->db->executeQuery('SELECT m.conv_id, m.user_id, COUNT(*) AS messages, MIN(m.created_at) AS first_at, MAX(m.created_at) AS last_at,
 				c.name, c.phone, c.prospect_id, p.firstname, p.lastname, p.assigned_to AS dossier_owner
 			FROM `*PREFIX*callcrm_wa_msg` m JOIN `*PREFIX*callcrm_wa_conv` c ON c.id = m.conv_id
@@ -208,9 +235,9 @@ class Quality {
 	}
 
 	/** Tirage au hasard : jusqu'à $n conversations non évaluées par commercial, parmi les 7 derniers jours. */
-	public function waSample(int $n, int $now): array {
+	public function waSample(int $n, int $now, string $qualification = ''): array {
 		$n = max(1, min(20, $n)); $rows = []; $pool = [];
-		foreach ($this->waAll(['state' => 'todo'], $now) as $r) $pool[$r['user_id']][] = $r;
+		foreach ($this->waAll(['state' => 'todo', 'qualification' => $qualification], $now) as $r) $pool[$r['user_id']][] = $r;
 		foreach ($pool as $list) { shuffle($list); $rows = array_merge($rows, array_slice($list, 0, $n)); }
 		return ['rows' => $rows, 'has_more' => false];
 	}

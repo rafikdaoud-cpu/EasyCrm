@@ -16,6 +16,10 @@ class QualityController extends Controller {
 		parent::__construct(Application::APP_ID, $request);
 	}
 	private function deny(): JSONResponse { return new JSONResponse(['error' => 'Accès refusé'], 403); }
+	private function qualification(): ?string {
+		$status = $this->request->getParam('qualification', '');
+		return is_string($status) && ($status === '' || Statuses::get($status) !== null) ? $status : null;
+	}
 	private function names(array $rows, array $keys): array {
 		$memo = [];
 		foreach ($rows as &$r) foreach ($keys as $k => $out) { $u = (string)($r[$k] ?? ''); $r[$out] = $u === '' ? '' : ($memo[$u] ??= ($this->users->getDisplayName($u) ?: $u)); }
@@ -30,9 +34,12 @@ class QualityController extends Controller {
 	#[NoAdminRequired]
 	public function calls(): JSONResponse {
 		if (!$this->access->can('quality')) return $this->deny();
+		$qualification = $this->qualification();
+		if ($qualification === null) return new JSONResponse(['error' => 'Qualification inconnue.'], 400);
 		$p = fn($k) => trim((string)$this->request->getParam($k, ''));
 		$sample = (int)$p('sample');
-		$r = $sample > 0 ? $this->quality->sample($sample) : $this->quality->calls([
+		$r = $sample > 0 ? $this->quality->sample($sample, $qualification) : $this->quality->calls([
+			'qualification' => $qualification,
 			'agent' => $p('agent'), 'direction' => in_array($p('direction'), ['inbound', 'outbound'], true) ? $p('direction') : '',
 			'from' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $p('from')) ? $p('from') : '', 'to' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $p('to')) ? $p('to') : '',
 			'min' => (int)$p('min'), 'state' => in_array($p('state'), ['todo', 'done'], true) ? $p('state') : ''], max(0, (int)$p('offset')));
@@ -165,10 +172,13 @@ class QualityController extends Controller {
 	#[NoAdminRequired]
 	public function waList(): JSONResponse {
 		if (!$this->access->can('quality')) return $this->deny();
+		$qualification = $this->qualification();
+		if ($qualification === null) return new JSONResponse(['error' => 'Qualification inconnue.'], 400);
 		$p = fn($k) => trim((string)$this->request->getParam($k, ''));
 		$day = fn($k) => preg_match('/^\d{4}-\d{2}-\d{2}$/', $p($k)) ? $p($k) : '';
 		$sample = (int)$p('sample');
-		$r = $sample > 0 ? $this->quality->waSample($sample, time()) : $this->quality->waItems(['agent' => $p('agent'), 'from' => $day('from'), 'to' => $day('to'),
+		$r = $sample > 0 ? $this->quality->waSample($sample, time(), $qualification) : $this->quality->waItems(['agent' => $p('agent'), 'from' => $day('from'), 'to' => $day('to'),
+			'qualification' => $qualification,
 			'state' => in_array($p('state'), ['todo', 'done'], true) ? $p('state') : ''], max(0, (int)$p('offset')), time());
 		foreach ($r['rows'] as &$row) {
 			if (!TeamScope::canSee($row['dossier_owner'] ?? null)) { $row['prospect_id'] = null; unset($row['firstname'], $row['lastname']); }

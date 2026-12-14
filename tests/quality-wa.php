@@ -33,14 +33,16 @@ ok($score===92 && !$elim && count($scores)===10,"notation WhatsApp : 12 / 13 poi
 ok(Quality::score(Quality::defaultGridWa()['criteria'],[2,2,2,2,2,1,2,1])[1]===0,'critère éliminatoire : 0');
 $db = new PDO('sqlite::memory:');
 $db->exec('CREATE TABLE callcrm_wa_msg (id INTEGER PRIMARY KEY, conv_id INTEGER, direction TEXT, type TEXT, user_id TEXT, created_at INTEGER)');
-$wa = new Wa(new class($db) implements \OCP\IDBConnection {
+$connection = new class($db) implements \OCP\IDBConnection {
 	public function __construct(private PDO $db) {}
 	public function executeQuery(string $sql, array $args): PDOStatement {
 		$statement = $this->db->prepare(str_replace('*PREFIX*', '', $sql));
 		$statement->execute($args);
 		return $statement;
 	}
-}, new class implements \OCP\IConfig {});
+};
+$config = new class implements \OCP\IConfig {};
+$wa = new Wa($connection, $config);
 $add = $db->prepare('INSERT INTO callcrm_wa_msg (conv_id, direction, type, user_id, created_at) VALUES (?, ?, ?, ?, ?)');
 $add->execute([1, 'out', 'text', 'ali', 900]);
 $add->execute([1, 'in', 'text', null, 1000]);
@@ -83,5 +85,19 @@ ok($wa->resumePending(3, $button, $closing, true) && !$wa->resumePending(3, $but
 	'les choix du robot restent utilisables la nuit');
 $add->execute([3, 'out', 'text', 'ali', $closing]);
 ok(!$wa->resumePending(3, $button, $closing, true), 'une réponse humaine annule la reprise nocturne');
+$db->exec("CREATE TABLE callcrm_wa_conv (id INTEGER PRIMARY KEY, name TEXT, phone TEXT, prospect_id INTEGER);
+	CREATE TABLE callcrm_prospects (id INTEGER PRIMARY KEY, firstname TEXT, lastname TEXT, assigned_to TEXT, status TEXT);
+	CREATE TABLE callcrm_quality (id INTEGER PRIMARY KEY, kind TEXT, conv_id INTEGER, agent_uid TEXT, period_to INTEGER);
+	INSERT INTO callcrm_prospects VALUES (101, 'Client', '', 'ali', 'interesse'), (102, 'Autre', '', 'rym', 'interesse'), (103, 'Nouveau', '', NULL, 'nouveau');
+	INSERT INTO callcrm_wa_conv VALUES (101, '', '', 101), (102, '', '', 102), (103, '', '', 103), (104, '', '', NULL);");
+foreach ([101, 102, 103, 104] as $conv) $add->execute([$conv, 'out', 'text', 'ali', 3000]);
+$quality = new Quality($connection, $config);
+$ids = static fn (array $result): array => array_map('intval', array_column($result['rows'], 'conv_id'));
+\OCA\CallCrm\Service\TeamScope::force(['ali']);
+ok($ids($quality->waItems(['qualification'=>'interesse'], 0, 3100)) === [101], 'le filtre ne révèle pas la qualification des dossiers hors périmètre');
+ok($ids($quality->waItems(['qualification'=>'nouveau'], 0, 3100)) === [103], 'Nouveau sélectionne les fiches non qualifiées, y compris non attribuées');
+ok($ids($quality->waSample(5, 3100, 'interesse')) === [101], 'le tirage respecte la qualification sélectionnée');
+ok(in_array(104, $ids($quality->waItems([], 0, 3100)), true), 'sans filtre, une conversation non rattachée reste disponible');
+\OCA\CallCrm\Service\TeamScope::reset();
 echo $fail?"$fail/$n quality wa checks FAILED\n":"callcrm: $n quality wa checks passed\n";exit($fail?1:0);
 }

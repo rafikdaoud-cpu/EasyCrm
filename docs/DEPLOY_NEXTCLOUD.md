@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.102 · Filtrer la qualité par qualification du client**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Dans **Qualité → Appels** et **Qualité → WhatsApp**, sélectionner une qualification de dossier, combiner avec **À évaluer**, puis vérifier que le tirage respecte la qualification. Les libellés et les statuts personnalisés suivent les réglages du CRM. Réalisé par **Codex (OpenAI)**.
+
 ## Call CRM 0.61.101 · Transcrire un appel choisi
 
 Réalisé par **Codex (OpenAI)**. Déployer sur le VPS avec `crm-deploy deploy <commit> --only callcrm`. La table de transcription existante est réutilisée.

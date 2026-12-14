@@ -5984,6 +5984,10 @@ function qualityTabs(tab){
  if(me.can.satisfaction)tabs.push(['survey','Satisfaction']);
  return h('div',{class:'bar',role:'tablist'},tabs.map(([k,l])=>h('button',{role:'tab','aria-selected':String(k===tab),class:k===tab?'primary':'',onclick:()=>qualityPage(null,k)},l)));
 }
+function qualityQualificationSelect(){
+ return h('select',{'aria-label':'Qualification du client'},h('option',{value:''},'Toutes les qualifications'),
+  (me.statuses||[]).map(({key,label})=>h('option',{value:key},key==='nouveau'&&label==='Nouveau'?'Nouveau (non qualifié)':label)));
+}
 function qualityPage(focus,tab){
  tab=tab||(me.can.quality?'calls':(me.can.quality_scope?'targets':'survey'));
  if(tab==='survey')return qualitySurveyTab();
@@ -5996,19 +6000,21 @@ function qualityPage(focus,tab){
  }
  const msg=h('p',{class:'muted',role:'status'}),rows=h('div',{class:'crm-q-list'}),more=h('button',{hidden:true},'Plus');
  const agent=h('select',{'aria-label':'Commercial'},h('option',{value:''},'Tous les commerciaux')),state=h('select',{'aria-label':'État'},h('option',{value:'todo'},'À évaluer'),h('option',{value:'done'},'Évalués'),h('option',{value:''},'Tous'));
+ const qualification=qualityQualificationSelect();
  const dir=h('select',{'aria-label':'Sens'},h('option',{value:''},'Entrants et sortants'),h('option',{value:'inbound'},'Entrants'),h('option',{value:'outbound'},'Sortants'));
  const from=h('input',{type:'date','aria-label':'Du'}),to=h('input',{type:'date','aria-label':'Au'}),min=h('select',{'aria-label':'Durée minimale'},h('option',{value:'30'},'30 s et plus'),h('option',{value:'60'},'1 min et plus'),h('option',{value:'0'},'Toutes durées'));
  let offset=0,grid=null,seq=0;
  const line=r=>{const row=h('article',{class:'crm-q-row'},h('div',{},h('strong',{},r.agent_name||'—'),h('span',{class:'muted'},' · '+(r.direction==='inbound'?'Entrant':'Sortant')+' · '+(r.started_at||'')+' · '+qDur(r.talk_duration)),h('div',{},qWho(r)),qualityDossier(r.id,r.prospect_id)),
    r.eval_id?(me.can.quality_scope?qBadge(Number(r.score),Number(r.eliminated)):h('span',{class:'muted'},'Évalué')):h('span',{class:'muted'},'À évaluer'),qAck(r.ack),h('button',{class:'primary',disabled:!!r.eval_id&&!me.can.quality_scope,onclick:()=>qualityEval(r,grid,()=>load(false))},r.eval_id?'Revoir':'Écouter et noter'));return row;};
  const load=async(append,sample)=>{const mine=++seq;if(!append){offset=0;rows.replaceChildren();}msg.textContent='Chargement…';
-  try{const r=await api('/quality/calls?'+new URLSearchParams(sample?{sample}:{agent:agent.value,state:state.value,direction:dir.value,from:from.value,to:to.value,min:min.value,offset}));if(mine!==seq)return;
+  try{const filters=sample?{sample}:{agent:agent.value,state:state.value,direction:dir.value,from:from.value,to:to.value,min:min.value,offset};
+   const r=await api('/quality/calls?'+new URLSearchParams({...filters,qualification:qualification.value}));if(mine!==seq)return;
    grid=r.grid;if(agent.options.length===1)agent.append(...(r.agents||[]).map(a=>h('option',{value:a.uid},a.name)));
    rows.append(...r.rows.map(line));offset+=r.rows.length;more.hidden=!r.has_more;
    msg.textContent=sample?(r.rows.length+' appel(s) tirés au hasard (jusqu’à '+sample+' par commercial, 7 derniers jours, non évalués).'):(rows.children.length?'':'Aucun appel enregistré ne correspond.');}catch(e){msg.textContent=e.message;}};
- [agent,state,dir,from,to,min].forEach(e=>e.addEventListener('change',()=>load(false)));more.onclick=()=>load(true);
+ [agent,state,qualification,dir,from,to,min].forEach(e=>e.addEventListener('change',()=>load(false)));more.onclick=()=>load(true);
  show(h('h2',{},'Qualité'),qualityTabs('calls'),h('div',{class:'card'},h('p',{class:'muted'},'Appels enregistrés des commerciaux. Écoutez, notez avec la grille, ajoutez un commentaire : le commercial est prévenu et retrouve l’évaluation dans « Mes évaluations ».'),
-  h('div',{class:'bar'},agent,state,dir,h('label',{},'Du ',from),h('label',{},'Au ',to),min,h('button',{type:'button',onclick:()=>load(false,5)},'🎲 Tirage : 5 par commercial')),msg,rows,more),me.can.quality_scope?qualityStatsCard():'');
+  h('div',{class:'bar'},agent,state,qualification,dir,h('label',{},'Du ',from),h('label',{},'Au ',to),min,h('button',{type:'button',onclick:()=>load(false,5)},'🎲 Tirage : 5 par commercial')),msg,rows,more),me.can.quality_scope?qualityStatsCard():'');
  load(false);if(Number(focus)>0&&me.can.quality_scope)qualityEval({id:Number(focus)},null,()=>load(false));
 }
 async function qualityEval(r,grid,done){
@@ -6037,6 +6043,7 @@ const fmtWait=s=>s==null?'—':(s>=3600?Math.floor(s/3600)+' h '+String(Math.flo
 function qualityWaTab(){
  const msg=h('p',{class:'muted',role:'status'}),rows=h('div',{class:'crm-q-list'}),more=h('button',{hidden:true},'Plus');
  const agent=h('select',{'aria-label':'Commercial'},h('option',{value:''},'Tous les commerciaux')),state=h('select',{'aria-label':'État'},h('option',{value:'todo'},'À évaluer'),h('option',{value:'done'},'Évaluées'),h('option',{value:''},'Toutes'));
+ const qualification=qualityQualificationSelect();
  const from=h('input',{type:'date','aria-label':'Du'}),to=h('input',{type:'date','aria-label':'Au'});
  let offset=0,seq=0;
  const line=r=>h('article',{class:'crm-q-row'},h('div',{},h('strong',{},r.agent_name||'—'),h('span',{class:'muted'},' · '+r.messages+' message(s) · du '+fmtDay(Number(r.first_at))+' au '+fmtDay(Number(r.last_at))),
@@ -6044,13 +6051,14 @@ function qualityWaTab(){
   r.eval_id?(me.can.quality_scope?qBadge(Number(r.score),Number(r.eliminated)):h('span',{class:'muted'},'Évaluée')):h('span',{class:'muted'},'À évaluer'),qAck(r.ack),
   h('button',{class:'primary',disabled:!!r.eval_id&&!me.can.quality_scope,onclick:()=>qualityEvalWa(r,()=>load(false))},r.eval_id?'Revoir':'Lire et noter'));
  const load=async(append,sample)=>{const mine=++seq;if(!append){offset=0;rows.replaceChildren();}msg.textContent='Chargement…';
-  try{const r=await api('/quality/wa?'+new URLSearchParams(sample?{sample}:{agent:agent.value,state:state.value,from:from.value,to:to.value,offset}));if(mine!==seq)return;
+  try{const filters=sample?{sample}:{agent:agent.value,state:state.value,from:from.value,to:to.value,offset};
+   const r=await api('/quality/wa?'+new URLSearchParams({...filters,qualification:qualification.value}));if(mine!==seq)return;
    if(agent.options.length===1)agent.append(...(r.agents||[]).map(a=>h('option',{value:a.uid},a.name)));
    rows.append(...r.rows.map(line));offset+=r.rows.length;more.hidden=!r.has_more;
    msg.textContent=sample?(r.rows.length+' conversation(s) tirées au hasard (jusqu’à '+sample+' par commercial, 7 derniers jours, non évaluées).'):(rows.children.length?'':'Aucune conversation ne correspond.');}catch(e){msg.textContent=e.message;}};
- [agent,state,from,to].forEach(e=>e.addEventListener('change',()=>load(false)));more.onclick=()=>load(true);
+ [agent,state,qualification,from,to].forEach(e=>e.addEventListener('change',()=>load(false)));more.onclick=()=>load(true);
  show(h('h2',{},'Qualité'),qualityTabs('wa'),h('div',{class:'card'},h('p',{class:'muted'},'Conversations WhatsApp où un commercial a répondu. Lisez les messages de la période, notez avec la grille WhatsApp, ajoutez un commentaire : le commercial le retrouve dans « Mes évaluations ».'),
-  h('div',{class:'bar'},agent,state,h('label',{},'Du ',from),h('label',{},'Au ',to),h('button',{type:'button',onclick:()=>load(false,2)},'🎲 Tirage : 2 par commercial')),msg,rows,more));
+  h('div',{class:'bar'},agent,state,qualification,h('label',{},'Du ',from),h('label',{},'Au ',to),h('button',{type:'button',onclick:()=>load(false,2)},'🎲 Tirage : 2 par commercial')),msg,rows,more));
  load(false);
 }
 async function qualityEvalWa(r,done){
