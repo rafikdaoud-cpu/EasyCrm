@@ -3,12 +3,14 @@
 
 import argparse
 import getpass
+import io
 import json
 import re
 import shutil
 import sys
 import tempfile
 import time
+import wave
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -18,6 +20,26 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+def check_audio_decoder():
+    from faster_whisper.audio import decode_audio
+
+    # Exercise Faster Whisper's decoder before reserving a customer's recording.
+    sample = io.BytesIO()
+    with wave.open(sample, "wb") as wav_file:
+        wav_file.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        wav_file.writeframes(bytes(3200))
+    sample.seek(0)
+    try:
+        decode_audio(sample)
+    except TypeError as exc:
+        if "metadata_errors" not in str(exc):
+            raise
+        raise SystemExit(
+            "PyAV est incompatible avec Faster Whisper. Dans cet environnement Python, "
+            "installez av==18.1.1 puis relancez le script."
+        ) from exc
 
 
 def main():
@@ -32,6 +54,7 @@ def main():
 
     from faster_whisper import WhisperModel
 
+    check_audio_decoder()
     token = getpass.getpass("Jeton Whisper de Call CRM : ").strip()
     if not re.fullmatch(r"[a-f0-9]{64}", token):
         parser.error("Le jeton Call CRM doit contenir 64 caractères hexadécimaux.")
@@ -74,7 +97,7 @@ def main():
                     "model": "faster-whisper small",
                     "language": info.language,
                 }
-        except (OSError, ValueError, RuntimeError) as exc:
+        except (OSError, ValueError, RuntimeError, TypeError) as exc:
             result = {"error": f"Échec de lecture ou de transcription ({type(exc).__name__})."}
             print(result["error"], file=sys.stderr, flush=True)
 

@@ -2,6 +2,8 @@
 
 ### Call CRM 0.61.101 · Transcription au choix (Codex)
 
+**Correctif Codex (OpenAI)**. Le script vérifie le décodage Faster Whisper au démarrage en lisant un WAV de test avant de contacter Call CRM. Avec Faster Whisper 1.2.1, utiliser PyAV 18.1.1, qui accepte encore `metadata_errors`. Lorsqu’une erreur de type survient pendant le traitement, le script la signale au CRM pour permettre une relance.
+
 Le compte `Admin.csm.nextcloud` peut demander un enregistrement Yeastar depuis le lecteur. La demande utilise les états `queued`, `requested` et `request_failed` de la table existante. Le service Faster Whisper du bureau utilise `POST /api/transcribe/claim-requested` et renvoie la réservation reçue avec le résultat. La file historique reste indépendante. L'interface affiche l'attente, l'échec et le résultat sous le lecteur. Le script de test reste en premier plan et ne lance aucun traitement historique. Voir [le déploiement](DEPLOY_NEXTCLOUD.md#call-crm-061101--transcrire-un-appel-choisi).
 
 ### Call CRM 0.61.100 · question libre dès l’ouverture de l’assistant

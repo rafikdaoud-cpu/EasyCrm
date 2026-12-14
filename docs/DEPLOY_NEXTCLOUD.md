@@ -4,11 +4,14 @@
 
 Réalisé par **Codex (OpenAI)**. Déployer sur le VPS avec `crm-deploy deploy <commit> --only callcrm`. La table de transcription existante est réutilisée.
 
-Sur `csm-ai`, copier `tools/transcribe-calls.py` dans le dossier personnel depuis ce commit et lancer avec l'environnement Faster Whisper déjà installé.
+Sur `csm-ai`, copier `tools/transcribe-calls.py` dans le dossier personnel depuis le dernier commit de correction du script et lancer avec l'environnement Faster Whisper déjà installé. Pour Faster Whisper 1.2.1, installer PyAV 18.1.1. PyAV 19.1.0 a supprimé l’argument `metadata_errors` utilisé par le décodeur.
 
 ```sh
+"$HOME/whisper-test/bin/python" -m pip install 'av==18.1.1'
 "$HOME/whisper-test/bin/python" "$HOME/transcribe-calls.py" https://cloud.csmtaksit.dz/index.php/apps/callcrm --watch
 ```
+
+Le script vérifie le décodage au démarrage. Si une version antérieure du script s’est arrêtée pendant un appel, la demande redevient disponible 30 minutes après sa dernière réservation. Cette correction concerne `csm-ai` et ne requiert aucun redéploiement Call CRM.
 
 Saisir le jeton Call CRM à l'invite masquée. S'il n'a pas été conservé, le compte `Admin.csm.nextcloud` peut en générer un nouveau dans **Administration → Transcription des appels**. Cela désactive l'ancien jeton. Laisser le terminal ouvert pendant le test. Sans `--watch`, le script traite au maximum une demande déjà en file et quitte.
 
