@@ -1196,6 +1196,6 @@ body:has(#callcrm[data-whatsapp-only]) #content {
 .crm-assistant-form { display: grid; gap: .75rem; }
 .crm-assistant-form textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 .crm-assistant-form .bar { align-items: center; flex-wrap: wrap; }
-.crm-assistant-form [hidden], .crm-assistant-result[hidden] { display: none; }
+.crm-assistant-form[hidden], .crm-assistant-form [hidden], .crm-assistant-result[hidden] { display: none; }
 .crm-assistant-result { min-width: 0; margin-top: .75rem; }
 .crm-assistant-table { overflow-x: auto; }

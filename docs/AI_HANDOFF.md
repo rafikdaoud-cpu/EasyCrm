@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.98 · accueil simplifié de l’assistant IA
+
+**Codex (OpenAI)** a réduit l’accueil de l’assistant aux questions d’exemple adaptées au profil. Un clic lance la question puis ouvre la réponse et le champ de suivi. Les demandes de période et d’analyse se font en langage naturel. Les filtres restent disponibles dans **Gestion → Rapport des imports**. [Évolution correspondante dans Gestion](https://github.com/rafikdaoud-cpu/csmtaksit/commit/23d85063be531ee3b0aa7e1f12ae2d346da59d33).
+
 ### Call CRM 0.61.97 · analyse des résultats et orientations
 
 **Codex (OpenAI)** a ajouté une analyse facultative dans l’assistant et la relance « Et ton avis ? » sur le rapport affiché. Les tableaux d’activité, sources, statuts, appels et motifs comparent des périodes écoulées équivalentes dans le même périmètre. Une base à zéro donne un écart en volume. Pour les rappels, l’agenda, WhatsApp et les imports, l’analyse s’appuie sur la situation disponible et précise quand elle concerne les lignes affichées. Les avis sont produits côté CRM à partir des compteurs et exportables avec le rapport selon le droit d’export. Aucun agrégat supplémentaire n’est envoyé à Ollama.
