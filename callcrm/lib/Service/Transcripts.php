@@ -38,45 +38,79 @@ class Transcripts {
 		return $q->select('*')->from('callcrm_transcripts')->where($q->expr()->eq('recording_id', $q->createNamedParameter($rid)))->executeQuery()->fetch() ?: null;
 	}
 
+	public function state(int $rid, int $now): string {
+		$row = $this->row($rid);
+		return match ($row['state'] ?? '') {
+			'requested' => (int)$row['lease_until'] <= $now ? 'queued' : 'processing',
+			'request_failed' => 'failed',
+			default => $row['state'] ?? '',
+		};
+	}
+
+	public function enqueue(int $rid, int $now): void {
+		$this->db->insertIfNotExist('*PREFIX*callcrm_transcripts', [
+			'recording_id' => $rid, 'state' => 'queued', 'created_at' => $now, 'updated_at' => $now,
+		], ['recording_id']);
+		$q = $this->db->getQueryBuilder();
+		$q->update('callcrm_transcripts')->set('state', $q->createNamedParameter('queued'))
+			->set('lease_until', $q->createNamedParameter(0))->set('updated_at', $q->createNamedParameter($now))
+			->where($q->expr()->eq('recording_id', $q->createNamedParameter($rid)))
+			->andWhere($q->expr()->in('state', $q->createNamedParameter(['failed', 'request_failed'], \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)))
+			->executeStatement();
+	}
+
 	/** Réserve jusqu'à $limit appels prêts à transcrire (les plus récents d'abord) pendant 30 minutes. */
-	public function claim(int $limit, int $now): array {
+	public function claim(int $limit, int $now, bool $requestedOnly = false): array {
 		$limit = max(1, min(20, $limit));
+		$eligible = $requestedOnly
+			? "(t.state = 'queued' OR (t.state = 'requested' AND t.lease_until <= ?))"
+			: "(t.id IS NULL OR (t.state = 'processing' AND t.lease_until < ?) OR (t.state = 'failed' AND t.attempts < ? AND t.lease_until < ?))";
+		$order = $requestedOnly ? 't.updated_at ASC, r.id ASC' : 'r.id DESC';
 		$sql = 'SELECT r.id, r.mime, r.direction, r.started_at, r.talk_duration, r.size FROM `*PREFIX*callcrm_pbx_recordings` r'
 			. ' LEFT JOIN `*PREFIX*callcrm_transcripts` t ON t.recording_id = r.id'
-			. " WHERE r.state = 'ready' AND (t.id IS NULL OR (t.state = 'processing' AND t.lease_until < ?) OR (t.state = 'failed' AND t.attempts < ? AND t.lease_until < ?))"
-			. ' ORDER BY r.id DESC LIMIT ' . ($limit * 3);
+			. " WHERE r.state = 'ready' AND $eligible ORDER BY $order LIMIT " . ($limit * 3);
+		$lease = $now + self::LEASE;
 		$out = [];
-		foreach ($this->db->executeQuery($sql, [$now, self::MAX_ATTEMPTS, $now])->fetchAll() as $r) {
+		foreach ($this->db->executeQuery($sql, $requestedOnly ? [$now] : [$now, self::MAX_ATTEMPTS, $now])->fetchAll() as $r) {
 			if (count($out) >= $limit) break;
 			$rid = (int)$r['id'];
 			$t = $this->row($rid);
 			if ($t === null) {
+				if ($requestedOnly) continue;
 				try {
 					$this->db->insertIfNotExist('*PREFIX*callcrm_transcripts', ['recording_id' => $rid, 'state' => 'processing', 'lease_until' => $now + self::LEASE,
 						'attempts' => 0, 'created_at' => $now, 'updated_at' => $now], ['recording_id']) || throw new \RuntimeException();
 				} catch (\Throwable $e) { continue; }  // déjà réservé par un autre passage
 			} else {
+				$eligibleStates = $requestedOnly ? ['queued', 'requested'] : ['failed', 'processing'];
+				if (!in_array($t['state'], $eligibleStates, true) || (int)$t['lease_until'] > $now
+					|| (!$requestedOnly && $t['state'] === 'failed' && (int)$t['attempts'] >= self::MAX_ATTEMPTS)) continue;
 				$q = $this->db->getQueryBuilder();
-				$n = $q->update('callcrm_transcripts')->set('state', $q->createNamedParameter('processing'))->set('lease_until', $q->createNamedParameter($now + self::LEASE))
+				$n = $q->update('callcrm_transcripts')->set('state', $q->createNamedParameter($requestedOnly ? 'requested' : 'processing'))->set('lease_until', $q->createNamedParameter($lease))
 					->set('updated_at', $q->createNamedParameter($now))
 					->where($q->expr()->eq('id', $q->createNamedParameter((int)$t['id'])))->andWhere($q->expr()->eq('lease_until', $q->createNamedParameter((int)$t['lease_until'])))
+					->andWhere($q->expr()->eq('state', $q->createNamedParameter($t['state'])))
 					->executeStatement();
 				if ($n !== 1) continue;
 			}
 			$out[] = ['id' => $rid, 'mime' => $r['mime'], 'direction' => $r['direction'], 'started_at' => $r['started_at'], 'talk_duration' => (int)$r['talk_duration'], 'size' => (int)$r['size']];
+			if ($requestedOnly) $out[array_key_last($out)]['lease'] = $lease;
 		}
 		return $out;
 	}
 
 	/** Résultat du service : texte et segments, ou erreur (nouvel essai plus tard, 3 au plus). */
-	public function save(int $rid, $in, int $now): void {
+	public function save(int $rid, $in, int $now, int $lease = 0): void {
 		$t = $this->row($rid);
-		if ($t === null || $t['state'] !== 'processing') throw new \InvalidArgumentException('Appel non réservé pour la transcription.');
+		$requested = ($t['state'] ?? '') === 'requested';
+		if ($t === null || ($requested ? $lease !== (int)$t['lease_until'] || $lease <= $now : $t['state'] !== 'processing' || $lease !== 0)) {
+			throw new \InvalidArgumentException('Appel non réservé pour la transcription.');
+		}
 		if (!is_array($in)) throw new \InvalidArgumentException('Résultat invalide.');
 		$q = $this->db->getQueryBuilder();
 		$q->update('callcrm_transcripts')->set('updated_at', $q->createNamedParameter($now))->set('lease_until', $q->createNamedParameter(0));
 		if (($in['error'] ?? '') !== '') {
-			$q->set('state', $q->createNamedParameter('failed'))->set('error', $q->createNamedParameter(mb_substr((string)$in['error'], 0, 255)))
+			$q->set('state', $q->createNamedParameter($requested ? 'request_failed' : 'failed'))->set('error', $q->createNamedParameter(mb_substr((string)$in['error'], 0, 255)))
 				->set('attempts', $q->createNamedParameter((int)$t['attempts'] + 1))->set('lease_until', $q->createNamedParameter($now + 600));
 		} else {
 			$c = self::clean($in);
@@ -85,7 +119,11 @@ class Transcripts {
 				->set('model', $q->createNamedParameter($c['model']))->set('language', $q->createNamedParameter($c['language']))
 				->set('error', $q->createNamedParameter(''));
 		}
-		$q->where($q->expr()->eq('id', $q->createNamedParameter((int)$t['id'])))->executeStatement();
+		$updated = $q->where($q->expr()->eq('id', $q->createNamedParameter((int)$t['id'])))
+			->andWhere($q->expr()->eq('state', $q->createNamedParameter($t['state'])))
+			->andWhere($q->expr()->eq('lease_until', $q->createNamedParameter((int)$t['lease_until'])))
+			->executeStatement();
+		if ($updated !== 1) throw new \InvalidArgumentException('La réservation de l’appel a changé.');
 	}
 
 	/** Résultat validé et borné : segments (5 000 au plus, piste 0 / 1 / null), texte (200 000 caractères), modèle, langue. */
@@ -111,8 +149,11 @@ class Transcripts {
 	public function stats(): array {
 		$rows = $this->db->executeQuery('SELECT state, COUNT(*) n FROM `*PREFIX*callcrm_transcripts` GROUP BY state')->fetchAll();
 		$ready = (int)$this->db->executeQuery("SELECT COUNT(*) FROM `*PREFIX*callcrm_pbx_recordings` WHERE state = 'ready'")->fetchOne();
-		$out = ['enabled' => $this->enabled(), 'recordings' => $ready, 'done' => 0, 'processing' => 0, 'failed' => 0];
-		foreach ($rows as $r) $out[$r['state']] = (int)$r['n'];
+		$out = ['enabled' => $this->enabled(), 'recordings' => $ready, 'done' => 0, 'queued' => 0, 'processing' => 0, 'failed' => 0];
+		foreach ($rows as $r) {
+			$state = match ($r['state']) { 'requested' => 'processing', 'request_failed' => 'failed', default => $r['state'] };
+			$out[$state] += (int)$r['n'];
+		}
 		return $out;
 	}
 }

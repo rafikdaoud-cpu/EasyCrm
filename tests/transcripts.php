@@ -28,5 +28,26 @@ ok(array_search('transcribe#token', $routeNames, true) < array_search('transcrib
 ok(preg_match('~^(?:'.($result['requirements']['id'] ?? '[^/]+').')$~D', '17') === 1
 	&& preg_match('~^(?:'.($result['requirements']['id'] ?? '[^/]+').')$~D', 'token') === 0,
 	'la route de résultat accepte un identifiant numérique et exclut le chemin token');
+ok($byName['yeastar_recording#requestTranscript']['verb'] === 'POST'
+	&& $byName['transcribe#claimRequested']['url'] === '/api/transcribe/claim-requested',
+	'la demande utilisateur et la file du pilote ont leurs propres routes');
+$db = new class implements \OCP\IDBConnection {
+	public \PDO $pdo;
+	public function __construct() {
+		$this->pdo = new \PDO('sqlite::memory:');
+		$this->pdo->exec("CREATE TABLE callcrm_pbx_recordings (id, mime, direction, started_at, talk_duration, size, state);
+			CREATE TABLE callcrm_transcripts (id, recording_id, state, lease_until, updated_at);
+			INSERT INTO callcrm_pbx_recordings VALUES (17, 'audio/wav', 'inbound', '', 60, 100, 'ready'), (18, 'audio/wav', 'outbound', '', 60, 100, 'ready');
+			INSERT INTO callcrm_transcripts VALUES (1, 17, 'requested', 9999, 100);");
+	}
+	public function executeQuery(string $sql, array $params): \PDOStatement {
+		$query = $this->pdo->prepare(str_replace('*PREFIX*', '', $sql));
+		foreach ($params as $index => $param) $query->bindValue($index + 1, $param, \PDO::PARAM_INT);
+		$query->execute();
+		return $query;
+	}
+};
+ok((new Transcripts($db, $cfg))->claim(1, 1000, true) === [],
+	'le pilote ignore les enregistrements sans demande et les demandes déjà réservées');
 echo $fail?"$fail/$n transcript checks FAILED\n":"callcrm: $n transcript checks passed\n";exit($fail?1:0);
 }

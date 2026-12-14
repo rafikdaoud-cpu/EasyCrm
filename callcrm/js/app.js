@@ -125,23 +125,69 @@ const recAudio = attrs => {
 };
 // Transcription d'un appel (service Whisper) : chargée à l'ouverture ; « Commercial » / « Client » selon la piste et le sens de l'appel.
 const recTranscript = id => {
-  const body = h('div', {class:'crm-transcript-body'}, h('p', {class:'muted'}, 'Chargement…'));
+  const path = '/yeastar/recordings/' + id + '/transcript';
+  const body = h('div', {class:'crm-transcript-body', role:'status'}, h('p', {class:'muted'}, 'Chargement…'));
   const box = h('details', {class:'crm-transcript'}, h('summary', {}, 'Transcription'), body);
-  let loaded = false;
-  box.addEventListener('toggle', async () => {
-    if (!box.open || loaded) return;
+  const request = String(me.uid || '').toLowerCase() === 'admin.csm.nextcloud'
+    ? h('button', {type:'button'}, 'Transcrire cet appel') : null;
+  const wrapper = h('div', {}, request || '', box);
+  let loaded = false, pending = false, timer, generation = 0;
+  const refresh = async () => {
+    const current = ++generation;
+    clearTimeout(timer);
     loaded = true;
     try {
-      const r = await api('/yeastar/recordings/' + id + '/transcript');
+      const r = await api(path);
+      if (current !== generation) return;
       const t = r.transcript;
-      if (!t) { body.replaceChildren(h('p', {class:'muted'}, 'Pas encore de transcription pour cet appel.')); return; }
+      pending = ['queued', 'processing'].includes(r.state);
+      if (request) {
+        request.hidden = Boolean(t);
+        request.disabled = pending;
+        request.textContent = pending ? 'Transcription demandée' : r.state === 'failed' ? 'Réessayer la transcription' : 'Transcrire cet appel';
+      }
+      if (!t) {
+        const messages = {
+          queued:'En attente du service Whisper.', processing:'Transcription en cours…',
+          failed:'La transcription a échoué. Réessayez ou vérifiez le terminal de Whisper.',
+        };
+        body.replaceChildren(h('p', {class:'muted'}, messages[r.state] || 'Pas encore de transcription pour cet appel.'));
+        if (pending && box.open && wrapper.isConnected) timer = setTimeout(() => {
+          if (box.open && wrapper.isConnected) refresh();
+        }, 5000);
+        return;
+      }
       const who = ch => ch === null || ch === undefined ? '' : ((ch === 0) === (r.direction === 'inbound') ? 'Client' : 'Commercial');
       const time = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
       body.replaceChildren(...(t.segments.length ? t.segments.map(s => h('p', {}, h('small', {class:'muted'}, time(s.start) + ' '), who(s.ch) ? h('strong', {}, who(s.ch) + ' : ') : '', s.text))
         : [h('p', {}, t.text)]), h('p', {class:'muted'}, 'Transcription automatique (' + (t.model || 'Whisper') + '), à vérifier à l’écoute.'));
-    } catch (e) { loaded = false; body.replaceChildren(h('p', {class:'err'}, e.message)); }
+    } catch (e) {
+      if (current !== generation) return;
+      loaded = false;
+      if (request) request.disabled = false;
+      body.replaceChildren(h('p', {class:'err'}, e.message));
+    }
+  };
+  box.addEventListener('toggle', () => {
+    if (!box.open) { clearTimeout(timer); return; }
+    if (!loaded || pending) refresh();
   });
-  return box;
+  if (request) request.addEventListener('click', async () => {
+    request.disabled = true;
+    ++generation;
+    clearTimeout(timer);
+    try {
+      await api(path, {method:'POST'});
+      box.open = true;
+      await refresh();
+    } catch (e) {
+      loaded = true;
+      box.open = true;
+      request.disabled = false;
+      body.replaceChildren(h('p', {class:'err'}, e.message));
+    }
+  });
+  return wrapper;
 };
 async function api(path, opt = {}) {
   const o = {method: opt.method || 'GET', headers: {requesttoken: tok(), Accept: 'application/json'}};
@@ -2387,7 +2433,7 @@ function transcribeCard() {
     box.replaceChildren(h('h3', {}, 'Transcription des appels'),
       h('p', {class:'muted'}, 'Les enregistrements sont transcrits par le service Whisper du serveur de bureau (les voix restent chez CSM Taksit). La transcription s’affiche sous chaque enregistrement, pour les personnes qui peuvent l’écouter.'),
       h('p', {}, s.enabled ? '✔ Service autorisé' : 'Service non autorisé (aucun jeton)', ' · ', s.done + ' appel(s) transcrit(s) sur ' + s.recordings + ' enregistré(s)',
-        s.processing ? ' · ' + s.processing + ' en cours' : '', s.failed ? ' · ' + s.failed + ' en échec' : ''),
+        s.queued ? ' · ' + s.queued + ' en attente' : '', s.processing ? ' · ' + s.processing + ' en cours' : '', s.failed ? ' · ' + s.failed + ' en échec' : ''),
       h('div', {class:'bar'}, h('button', {class:'primary', onclick:() => act(false)}, s.enabled ? 'Nouveau jeton' : 'Autoriser le service (créer un jeton)'),
         s.enabled ? h('button', {onclick:() => act(true)}, 'Arrêter') : ''), out);
   };

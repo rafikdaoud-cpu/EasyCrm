@@ -30,6 +30,12 @@ class TranscribeController extends Controller {
 	}
 
 	#[PublicPage] #[NoCSRFRequired] #[BruteForceProtection(action: 'callcrm_transcribe')]
+	public function claimRequested(): JSONResponse {
+		if (!$this->service()) return $this->refused();
+		return new JSONResponse(['calls' => $this->transcripts->claim(1, time(), true)]);
+	}
+
+	#[PublicPage] #[NoCSRFRequired] #[BruteForceProtection(action: 'callcrm_transcribe')]
 	public function audio(int $id): DataDisplayResponse|JSONResponse {
 		if (!$this->service()) return $this->refused();
 		$r = $this->recordings->find($id);
@@ -43,7 +49,7 @@ class TranscribeController extends Controller {
 	#[PublicPage] #[NoCSRFRequired] #[BruteForceProtection(action: 'callcrm_transcribe')]
 	public function result(int $id): JSONResponse {
 		if (!$this->service()) return $this->refused();
-		try { $this->transcripts->save($id, $this->request->getParams()['result'] ?? null, time()); }
+		try { $this->transcripts->save($id, $this->request->getParams()['result'] ?? null, time(), (int)$this->request->getParam('lease', 0)); }
 		catch (\InvalidArgumentException $e) { return new JSONResponse(['error' => $e->getMessage()], 400); }
 		return new JSONResponse(['ok' => true]);
 	}

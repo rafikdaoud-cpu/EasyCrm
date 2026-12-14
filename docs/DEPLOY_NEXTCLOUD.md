@@ -1,5 +1,19 @@
 # Déployer Call CRM / EasyCrm
 
+## Call CRM 0.61.101 · Transcrire un appel choisi
+
+Réalisé par **Codex (OpenAI)**. Déployer sur le VPS avec `crm-deploy deploy <commit> --only callcrm`. La table de transcription existante est réutilisée.
+
+Sur `csm-ai`, copier `tools/transcribe-calls.py` dans le dossier personnel depuis ce commit et lancer avec l'environnement Faster Whisper déjà installé.
+
+```sh
+"$HOME/whisper-test/bin/python" "$HOME/transcribe-calls.py" https://cloud.csmtaksit.dz/index.php/apps/callcrm --watch
+```
+
+Saisir le jeton Call CRM à l'invite masquée. S'il n'a pas été conservé, le compte `Admin.csm.nextcloud` peut en générer un nouveau dans **Administration → Transcription des appels**. Cela désactive l'ancien jeton. Laisser le terminal ouvert pendant le test. Sans `--watch`, le script traite au maximum une demande déjà en file et quitte.
+
+Dans **Enregistrements**, choisir un appel Yeastar disponible avec le compte `Admin.csm.nextcloud`, puis cliquer sur **Transcrire cet appel**. Le texte apparaît sous le lecteur. Vérifier qu'un second appel sans demande reste en l'état. Le script de test demande uniquement les enregistrements sélectionnés et supprime son fichier audio temporaire en fin de traitement. Les droits d'écoute continuent de s'appliquer à la lecture du texte. Ce premier script transcrit l'audio en mono.
+
 **Call CRM 0.61.100 · champ de saisie visible dans l’assistant IA**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Ouvrir **Assistant IA**, écrire une question directement dans le champ, l’envoyer, puis tester un exemple. Réalisé par **Codex (OpenAI)**.
 
 **Call CRM 0.61.99 · nouvelle interface de l’assistant IA**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Dans **Assistant IA**, ouvrir un exemple, vérifier la réponse, puis poser une question de suivi. Le bouton **Voir les exemples** réaffiche la grille. Réalisé par **Codex (OpenAI)**.

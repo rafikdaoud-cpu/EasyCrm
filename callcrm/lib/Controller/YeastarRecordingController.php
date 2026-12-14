@@ -2,7 +2,7 @@
 namespace OCA\CallCrm\Controller;
 
 use OCA\CallCrm\AppInfo\Application;
-use OCA\CallCrm\Service\{Access,Store,TeamScope,YeastarRecordings};
+use OCA\CallCrm\Service\{Access,Store,TeamScope,Transcripts,YeastarRecordings};
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\{JSONResponse,DataDownloadResponse,DataDisplayResponse};
 use OCP\AppFramework\Http\Attribute\{NoAdminRequired,NoCSRFRequired};
@@ -204,8 +204,20 @@ class YeastarRecordingController extends Controller {
     public function transcript(int $id): JSONResponse {
         $r=$this->recordings->find($id);
         if(!$r || !$this->allowed($r))return new JSONResponse(['error'=>'Appel introuvable'],404);
-        $t=\OCP\Server::get(\OCA\CallCrm\Service\Transcripts::class)->get($id);
-        return new JSONResponse(['transcript'=>$t,'direction'=>$r['direction']]);
+        $transcripts=\OCP\Server::get(Transcripts::class);
+        return new JSONResponse([
+            'transcript'=>$transcripts->get($id), 'direction'=>$r['direction'], 'state'=>$transcripts->state($id,time()),
+        ]);
+    }
+    #[NoAdminRequired]
+    public function requestTranscript(int $id): JSONResponse {
+        if(!Transcripts::isOwner($this->access->uid()))return new JSONResponse(['error'=>'Accès refusé'],403);
+        $r=$this->recordings->find($id);
+        if(!$r || !$this->allowed($r) || $r['state']!=='ready')return new JSONResponse(['error'=>'Enregistrement indisponible'],404);
+        $transcripts=\OCP\Server::get(Transcripts::class);
+        if(!$transcripts->enabled())return new JSONResponse(['error'=>'Autorisez le service de transcription dans Administration.'],409);
+        $transcripts->enqueue($id,time());
+        return new JSONResponse(['ok'=>true]);
     }
     #[NoAdminRequired]
     #[NoCSRFRequired]

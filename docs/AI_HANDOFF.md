@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.101 · Transcription au choix (Codex)
+
+Le compte `Admin.csm.nextcloud` peut demander un enregistrement Yeastar depuis le lecteur. La demande utilise les états `queued`, `requested` et `request_failed` de la table existante. Le service Faster Whisper du bureau utilise `POST /api/transcribe/claim-requested` et renvoie la réservation reçue avec le résultat. La file historique reste indépendante. L'interface affiche l'attente, l'échec et le résultat sous le lecteur. Le script de test reste en premier plan et ne lance aucun traitement historique. Voir [le déploiement](DEPLOY_NEXTCLOUD.md#call-crm-061101--transcrire-un-appel-choisi).
+
 ### Call CRM 0.61.100 · question libre dès l’ouverture de l’assistant
 
 **Codex (OpenAI)** a remis le champ **Poser une question** en haut de l’assistant IA dès l’ouverture. Le champ utilise le même format de demande pour la première question et pour les suivis. Les exemples restent cliquables et les filtres du rapport des imports restent sur leur écran. La saisie directe et l’envoi ont été vérifiés dans Chromium sur ordinateur et sur mobile. La suite complète reproduit les trois échecs existants des écrans d’appels et de pilotage.
