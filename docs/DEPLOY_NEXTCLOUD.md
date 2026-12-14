@@ -17,6 +17,19 @@ Le script vérifie le décodage au démarrage. Si une version antérieure du scr
 
 Saisir le jeton Call CRM à l'invite masquée. S'il n'a pas été conservé, le compte `Admin.csm.nextcloud` peut en générer un nouveau dans **Administration → Transcription des appels**. Cela désactive l'ancien jeton. Laisser le terminal ouvert pendant le test. Sans `--watch`, le script traite au maximum une demande déjà en file et quitte.
 
+### Laisser Whisper tourner sur `csm-ai`
+
+Après le test, arrêter le script lancé au premier plan avec `Ctrl+C`. Copier la version actuelle de `tools/transcribe-calls.py` dans le dossier personnel et `tools/callcrm-whisper.service` dans `~/.config/systemd/user/`. Enregistrer le jeton existant dans `~/.config/callcrm-whisper/token` avec des droits `600`. Saisir le jeton dans un éditeur local ou via une invite masquée. Puis, depuis le compte qui possède `~/whisper-test`, lancer :
+
+```sh
+sudo loginctl enable-linger "$(id -un)"
+systemctl --user daemon-reload
+systemctl --user enable --now callcrm-whisper.service
+journalctl --user -u callcrm-whisper.service -n 25 --no-pager
+```
+
+Le service continue après la déconnexion et redémarre après un échec réseau. Une erreur de configuration (jeton refusé, URL incorrecte ou PyAV incompatible) arrête le service et s’affiche dans son journal. Après correction, lancer `systemctl --user restart callcrm-whisper.service`. Aucune action sur le VPS. Ajout réalisé par **Codex (OpenAI)**.
+
 Dans **Enregistrements**, choisir un appel Yeastar disponible avec le compte `Admin.csm.nextcloud`, puis cliquer sur **Transcrire cet appel**. Le texte apparaît sous le lecteur. Vérifier qu'un second appel sans demande reste en l'état. Le script de test demande uniquement les enregistrements sélectionnés et supprime son fichier audio temporaire en fin de traitement. Les droits d'écoute continuent de s'appliquer à la lecture du texte. Ce premier script transcrit l'audio en mono.
 
 **Call CRM 0.61.100 · champ de saisie visible dans l’assistant IA**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Ouvrir **Assistant IA**, écrire une question directement dans le champ, l’envoyer, puis tester un exemple. Réalisé par **Codex (OpenAI)**.

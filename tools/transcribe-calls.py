@@ -16,10 +16,17 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+CONFIG_ERROR = 78
+
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+def config_error(message):
+    print(message, file=sys.stderr)
+    raise SystemExit(CONFIG_ERROR)
 
 
 def check_audio_decoder():
@@ -36,16 +43,32 @@ def check_audio_decoder():
     except TypeError as exc:
         if "metadata_errors" not in str(exc):
             raise
-        raise SystemExit(
+        config_error(
             "PyAV est incompatible avec Faster Whisper. Dans cet environnement Python, "
             "installez av==18.1.1 puis relancez le script."
-        ) from exc
+        )
+
+
+def read_token(path):
+    if path is None:
+        token = getpass.getpass("Jeton Whisper de Call CRM : ").strip()
+    else:
+        try:
+            if path.stat().st_mode & 0o077:
+                config_error("Le fichier du jeton doit être réservé à son propriétaire (chmod 600).")
+            token = path.read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError):
+            config_error("Impossible de lire le fichier du jeton Whisper.")
+    if not re.fullmatch(r"[a-f0-9]{64}", token):
+        config_error("Le jeton Call CRM doit contenir 64 caractères hexadécimaux.")
+    return token
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", help="URL HTTPS complète de Call CRM, sans /api")
     parser.add_argument("--watch", action="store_true", help="Attendre les demandes suivantes")
+    parser.add_argument("--token-file", type=Path, help="Fichier privé contenant le jeton pour le service systemd")
     args = parser.parse_args()
     url = urlsplit(args.url)
     if (url.scheme != "https" or not url.hostname or url.username or url.password
@@ -55,9 +78,7 @@ def main():
     from faster_whisper import WhisperModel
 
     check_audio_decoder()
-    token = getpass.getpass("Jeton Whisper de Call CRM : ").strip()
-    if not re.fullmatch(r"[a-f0-9]{64}", token):
-        parser.error("Le jeton Call CRM doit contenir 64 caractères hexadécimaux.")
+    token = read_token(args.token_file)
     opener = build_opener(NoRedirect)
 
     def request(path, payload=None):
@@ -114,7 +135,9 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except HTTPError as exc:
-        sys.exit(f"Call CRM a répondu HTTP {exc.code}. Vérifiez l’URL et le jeton.")
+        if exc.code in (401, 403, 404) or 300 <= exc.code < 400:
+            config_error(f"Call CRM a répondu HTTP {exc.code}. Vérifiez l’URL et le jeton de transcription.")
+        sys.exit(f"Call CRM a répondu HTTP {exc.code}. Le service réessaiera s’il est géré par systemd.")
     except (URLError, TimeoutError):
         sys.exit("Connexion à Call CRM indisponible.")
     except KeyboardInterrupt:
