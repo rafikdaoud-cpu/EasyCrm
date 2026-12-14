@@ -6621,9 +6621,8 @@ function assistantPage(importOnly = false) {
     form.append(h('div', {class:'bar'}, h('label', {for:period.id}, 'Période'), period,
       h('label', {for:importType.id}, 'Type d’import'), importType, submit), dates);
   } else {
-    form.hidden = true;
-    form.classList.add('crm-assistant-followup');
-    form.append(h('label', {for:question.id}, 'Question de suivi'),
+    form.classList.add('crm-assistant-question-form');
+    form.append(h('label', {for:question.id}, 'Poser une question'),
       h('div', {class:'crm-assistant-compose'}, question, submit));
   }
   let lastBody;
@@ -6784,7 +6783,6 @@ function assistantPage(importOnly = false) {
   function beginQuestion(text) {
     asked.textContent = text;
     asked.hidden = false;
-    form.hidden = false;
     toggleExamples.hidden = false;
     if (examples.contains(document.activeElement)) toggleExamples.focus({preventScroll:true});
     setExamplesVisible(false);
@@ -6793,7 +6791,7 @@ function assistantPage(importOnly = false) {
   asked.hidden = true;
   show(h('section', {class:'crm-assistant-page', 'aria-labelledby':'crm-assistant-title'},
     h('header', {class:'crm-assistant-head'}, h('h2', {id:'crm-assistant-title'}, title), toggleExamples),
-    examples, asked, notice, results, form));
+    form, examples, asked, notice, results));
 }
 
 async function reportPage(){

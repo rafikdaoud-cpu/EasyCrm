@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.100 · question libre dès l’ouverture de l’assistant
+
+**Codex (OpenAI)** a remis le champ **Poser une question** en haut de l’assistant IA dès l’ouverture. Le champ utilise le même format de demande pour la première question et pour les suivis. Les exemples restent cliquables et les filtres du rapport des imports restent sur leur écran. La saisie directe et l’envoi ont été vérifiés dans Chromium sur ordinateur et sur mobile. La suite complète reproduit les trois échecs existants des écrans d’appels et de pilotage.
+
 ### Call CRM 0.61.99 · interface de l’assistant IA
 
 **Codex (OpenAI)** a refait l’écran de l’assistant. À l’ouverture, une grille affiche les exemples accessibles au profil. Après sélection, l’écran affiche la question, la réponse et le champ de suivi. Les compteurs courts sont présentés sous forme de cartes. Les tableaux, liens vers les dossiers et exports restent accessibles selon les droits. En cas d’erreur, la demande peut être relancée depuis l’écran. Vérifié dans Chromium sur ordinateur en clair et sur mobile en sombre.

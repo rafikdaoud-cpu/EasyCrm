@@ -1299,8 +1299,8 @@ body:has(#callcrm[data-whatsapp-only]) #content {
 }
 #callcrm .crm-assistant-indicators > div { padding: .7rem .85rem; background: var(--soft); border-radius: .5rem; }
 #callcrm .crm-assistant-indicators dd { margin: .2rem 0 0; font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-#callcrm .crm-assistant-followup { gap: .5rem; margin-block-start: .85rem; }
-#callcrm .crm-assistant-followup label { color: var(--color-main-text, inherit); font-weight: 600; }
+#callcrm .crm-assistant-question-form { gap: .5rem; margin-block: 0 1rem; }
+#callcrm .crm-assistant-question-form label { color: var(--color-main-text, inherit); font-weight: 600; }
 #callcrm .crm-assistant-compose {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.100 · champ de saisie visible dans l’assistant IA**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Ouvrir **Assistant IA**, écrire une question directement dans le champ, l’envoyer, puis tester un exemple. Réalisé par **Codex (OpenAI)**.
+
 **Call CRM 0.61.99 · nouvelle interface de l’assistant IA**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Dans **Assistant IA**, ouvrir un exemple, vérifier la réponse, puis poser une question de suivi. Le bouton **Voir les exemples** réaffiche la grille. Réalisé par **Codex (OpenAI)**.
 
 **Call CRM 0.61.98 · accueil de l’assistant simplifié**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Ouvrir **Assistant IA**, lancer un exemple et poser une question de suivi. Vérifier les filtres dans **Gestion → Rapport des imports**. Modification réalisée par **Codex (OpenAI)**.
