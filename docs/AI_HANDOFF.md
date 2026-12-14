@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.99 · interface de l’assistant IA
+
+**Codex (OpenAI)** a refait l’écran de l’assistant. À l’ouverture, une grille affiche les exemples accessibles au profil. Après sélection, l’écran affiche la question, la réponse et le champ de suivi. Les compteurs courts sont présentés sous forme de cartes. Les tableaux, liens vers les dossiers et exports restent accessibles selon les droits. En cas d’erreur, la demande peut être relancée depuis l’écran. Vérifié dans Chromium sur ordinateur en clair et sur mobile en sombre.
+
 ### Call CRM 0.61.98 · accueil simplifié de l’assistant IA
 
 **Codex (OpenAI)** a réduit l’accueil de l’assistant aux questions d’exemple adaptées au profil. Un clic lance la question puis ouvre la réponse et le champ de suivi. Les demandes de période et d’analyse se font en langage naturel. Les filtres restent disponibles dans **Gestion → Rapport des imports**. [Évolution correspondante dans Gestion](https://github.com/rafikdaoud-cpu/csmtaksit/commit/23d85063be531ee3b0aa7e1f12ae2d346da59d33).

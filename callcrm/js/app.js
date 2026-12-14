@@ -6594,10 +6594,12 @@ async function catalogueStatsPage(){
 
 /** Rapport d'activité : période au choix (du … au …), analyse et graphiques ; impression / PDF ; réglages de l'envoi automatique (heure, destinataires : droit report_settings). */
 function assistantPage(importOnly = false) {
-  const message = h('p', {role:'status', class:'muted', hidden:true});
+  const message = h('p', {role:'status'});
+  const notice = h('div', {class:'crm-assistant-notice', hidden:true}, message);
+  const asked = h('p', {class:'crm-assistant-asked', dir:'auto'});
   const title = importOnly ? 'Rapport des imports' : 'Assistant IA';
   if (importOnly ? !me.can.audit : !me.can.ai_assistant) { show(h('h2', {}, title), h('p', {}, 'Accès refusé.')); return; }
-  const results = h('section', {class:'card crm-assistant-result', hidden:true, 'aria-label':'Résultat du rapport'});
+  const results = h('section', {class:'card crm-assistant-result', hidden:true, 'aria-label':importOnly ? 'Résultat du rapport' : 'Réponse de l’assistant'});
   const canViewCatalogue = ['admin','superviseur','commercial'].includes(me.role);
   const question = h('textarea', {rows:2, dir:'auto', maxlength:500, required:true,
     id:'crm-assistant-question', placeholder:'Votre question sur le CRM'});
@@ -6620,14 +6622,24 @@ function assistantPage(importOnly = false) {
       h('label', {for:importType.id}, 'Type d’import'), importType, submit), dates);
   } else {
     form.hidden = true;
-    form.append(h('label', {for:question.id}, 'Question de suivi'), question, h('div', {class:'bar'}, submit));
+    form.classList.add('crm-assistant-followup');
+    form.append(h('label', {for:question.id}, 'Question de suivi'),
+      h('div', {class:'crm-assistant-compose'}, question, submit));
   }
   let lastBody;
   let previousReport = '', previousImportType = 'all', previousRange = null;
 
+  function showNotice(text, retry) {
+    notice.classList.toggle('is-error', Boolean(retry));
+    message.textContent = text;
+    notice.replaceChildren(message);
+    if (retry) notice.append(h('button', {type:'button', onclick:retry}, 'Réessayer'));
+    notice.hidden = false;
+  }
+
   function excel(data) {
     const xlsx = window.XLSX;
-    if (!xlsx) { message.textContent = 'Export Excel indisponible. Rechargez la page.'; return; }
+    if (!xlsx) { showNotice('Export Excel indisponible. Rechargez la page.'); return; }
     try {
       const book = xlsx.utils.book_new();
       const range = data.range ? ['Période', data.range.from + ' → ' + data.range.to] : ['Période', 'Situation actuelle'];
@@ -6641,7 +6653,7 @@ function assistantPage(importOnly = false) {
         ]), 'Analyse');
       }
       xlsx.writeFile(book, 'callcrm_assistant.xlsx');
-    } catch (error) { message.textContent = error.message; }
+    } catch (error) { showNotice(error.message); }
   }
 
   function renderReport(data) {
@@ -6650,25 +6662,39 @@ function assistantPage(importOnly = false) {
     const rows = data.rows.map((row, index) => h('tr', {}, row.map((value, column) => h('td', {},
       column === 0 && data.ids[index] ? h('button', {type:'button', onclick:() => detail(data.ids[index]), title:'Ouvrir le dossier'}, value) :
         typeof value === 'string' && value.includes('\n') ? h('div', {style:'white-space:pre-line'}, value) : value))));
+    const indicators = !importOnly && data.columns[0] === 'Indicateur' && data.columns[1] === 'Nombre' &&
+      rows.length > 0 && data.rows.every(row => row.length === 2 && typeof row[1] === 'number');
+    const destinations = {
+      search:'Ouvrir la recherche', dossiers:'Ouvrir les dossiers', agenda:'Ouvrir l’agenda',
+      wa:'Ouvrir WhatsApp', admin:'Ouvrir les paramètres', 'import-report':'Ouvrir le rapport des imports',
+      produits:'Ouvrir le catalogue', qualite:'Ouvrir le suivi qualité', enregistrements:'Ouvrir les enregistrements',
+      'bank-compare':'Ouvrir le comparateur bancaire', sim:'Ouvrir le simulateur',
+    };
     results.replaceChildren(
-      h('div', {class:'bar'}, h('h3', {}, data.title), guide ? '' : h('span', {class:'muted'}, range),
-        data.destination && ['search','dossiers','agenda','wa','admin','import-report','produits','qualite','enregistrements','bank-compare','sim'].includes(data.destination)
-          ? h('button', {type:'button', onclick:() => go(data.destination)}, 'Ouvrir l’écran correspondant') : '',
-        data.can_export && me.can.export && data.rows.length ? h('button', {type:'button', onclick:() => excel(data)},
-          data.offset !== undefined ? 'Exporter les lignes affichées' : 'Exporter en Excel') : ''),
+      h('header', {class:'crm-assistant-result-head'},
+        h('div', {}, h('h3', {tabindex:'-1'}, data.title),
+          guide ? '' : h('p', {class:'muted'}, range)),
+        h('div', {class:'crm-assistant-actions'},
+          Object.hasOwn(destinations, data.destination)
+            ? h('button', {type:'button', onclick:() => go(data.destination)}, destinations[data.destination]) : '',
+          data.can_export && me.can.export && data.rows.length ? h('button', {type:'button', onclick:() => excel(data)},
+          data.offset !== undefined ? 'Exporter les lignes affichées' : 'Exporter en Excel') : '')),
       data.offset === undefined && data.total > rows.length ? h('p', {class:'muted'}, rows.length + ' résultats affichés sur ' + data.total + '.') : '',
       data.summary ? h('p', {role:'status'}, data.summary) : '',
-      data.analysis ? h('section', {class:'card', 'aria-label':'Analyse du rapport'},
+      data.analysis ? h('section', {class:'crm-assistant-analysis', 'aria-label':'Analyse du rapport'},
         h('h4', {}, 'Analyse des résultats'),
         data.analysis.reference ? h('p', {class:'muted'}, data.analysis.reference) : '',
         data.analysis.facts.length ? h('ul', {}, data.analysis.facts.map(text=>h('li', {}, text))) : '',
         data.analysis.actions.length ? h('div', {}, h('h4', {}, 'Orientations proposées'),
           h('ol', {}, data.analysis.actions.map(text=>h('li', {}, text)))) : '') : '',
-      guide ? (data.guide?.length ? h('ol', {}, data.guide.map(step => h('li', {}, step))) :
+      guide ? (data.guide?.length ? h('ol', {class:'crm-assistant-steps'}, data.guide.map(step => h('li', {}, step))) :
         h('div', {class:'bar'}, (data.topics || []).map(topic => h('button', {type:'button', onclick:()=>{
+          if (submit.disabled) return;
           lastBody = {report:'guide', query:topic.key, period:'default'};
+          if (!importOnly) beginQuestion(topic.title);
           load();
-        }}, topic.title)))) : rows.length ? h('div', {class:'crm-assistant-table'}, h('table', {class:'grid'}, h('thead', {},
+        }}, topic.title)))) : indicators ? h('dl', {class:'crm-assistant-indicators'},
+          data.rows.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, new Intl.NumberFormat('fr-DZ').format(value))))) : rows.length ? h('div', {class:'crm-assistant-table'}, h('table', {class:'grid'}, h('thead', {},
         h('tr', {}, data.columns.map(label => h('th', {scope:'col'}, label)))), h('tbody', {}, rows)))
         : h('p', {class:'muted'}, 'Aucun résultat pour cette sélection.'),
       data.offset !== undefined && (data.offset || data.has_more) ? h('div', {class:'bar'},
@@ -6682,8 +6708,8 @@ function assistantPage(importOnly = false) {
     if (submit.disabled) return;
     submit.disabled = true;
     results.hidden = true;
-    message.hidden = false;
-    message.textContent = lastBody.report ? 'Calcul du rapport…' : 'Analyse de la question…';
+    question.readOnly = true;
+    showNotice(lastBody.report ? 'Calcul du rapport…' : 'Analyse de la question…');
     try {
       const data = await api(importOnly ? '/import/report' : '/assistant', {method:'POST', body:{...lastBody, offset}});
       previousReport = data.report || '';
@@ -6694,11 +6720,17 @@ function assistantPage(importOnly = false) {
           analyse:!!data.analysis};
       }
       renderReport(data);
-      message.textContent = '';
-      message.hidden = true;
-      if (!importOnly) question.value = '';
-    } catch (error) { message.textContent = error.message; }
-    finally { submit.disabled = false; }
+      notice.hidden = true;
+      if (!importOnly) {
+        question.value = '';
+        if (results.isConnected) results.querySelector('h3').focus();
+      }
+    } catch (error) {
+      showNotice(error.message, () => load(offset));
+    } finally {
+      submit.disabled = false;
+      question.readOnly = false;
+    }
   }
   form.addEventListener('submit', event => {
     event.preventDefault();
@@ -6709,6 +6741,7 @@ function assistantPage(importOnly = false) {
     } else {
       const text = question.value.trim();
       if (!text) return;
+      beginQuestion(text);
       lastBody = {question:text, period:'default'};
       if (previousReport) {
         lastBody.previous_report = previousReport;
@@ -6721,20 +6754,46 @@ function assistantPage(importOnly = false) {
     }
     load();
   });
-  const examples = importOnly ? '' : h('div', {class:'bar', 'aria-label':'Exemples de questions'},
+  if (importOnly) {
+    show(h('h2', {}, title), form, notice, results);
+    form.requestSubmit();
+    return;
+  }
+
+  const toggleExamples = h('button', {type:'button', hidden:true, 'aria-controls':'crm-assistant-examples',
+    'aria-expanded':'true', onclick:() => setExamplesVisible(examples.hidden)}, 'Voir les exemples');
+  const examples = h('div', {class:'crm-assistant-examples', id:'crm-assistant-examples', 'aria-label':'Exemples de questions'},
     ['Comment demander les documents ?', 'Combien de WhatsApp non lus ?',
       ...(canViewCatalogue ? ['Stock du Coral'] : []),
       ...(me.can.report ? ['Analyse l’activité commerciale cette semaine'] : []),
       ...(me.can.audit ? ['Pourquoi mon import Google Sheets a donné zéro hier ?'] : [])]
-      .map(text => h('button', {type:'button', onclick:()=>{
+      .map(text => h('button', {type:'button', onclick:() => {
         if (submit.disabled) return;
-        form.hidden = false;
+        beginQuestion(text);
+        question.value = '';
         lastBody = {question:text, period:'default'};
         load();
-      }}, text)));
-  if (importOnly) show(h('h2', {}, title), form, message, results);
-  else show(h('h2', {}, title), examples, message, results, form);
-  if (importOnly) form.requestSubmit();
+      }}, h('span', {}, text.replace(/ \?/g, '\u00a0?')), h('span', {class:'crm-assistant-example-arrow', 'aria-hidden':'true'}, '→'))));
+
+  function setExamplesVisible(visible) {
+    examples.hidden = !visible;
+    toggleExamples.setAttribute('aria-expanded', String(visible));
+    toggleExamples.textContent = visible ? 'Masquer les exemples' : 'Voir les exemples';
+  }
+
+  function beginQuestion(text) {
+    asked.textContent = text;
+    asked.hidden = false;
+    form.hidden = false;
+    toggleExamples.hidden = false;
+    if (examples.contains(document.activeElement)) toggleExamples.focus({preventScroll:true});
+    setExamplesVisible(false);
+  }
+
+  asked.hidden = true;
+  show(h('section', {class:'crm-assistant-page', 'aria-labelledby':'crm-assistant-title'},
+    h('header', {class:'crm-assistant-head'}, h('h2', {id:'crm-assistant-title'}, title), toggleExamples),
+    examples, asked, notice, results, form));
 }
 
 async function reportPage(){
