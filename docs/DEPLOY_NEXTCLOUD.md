@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.103 · Affichage des indicateurs de l’assistant IA**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Ouvrir **Assistant IA → Activité commerciale** et vérifier que chaque chiffre reste visible sous son libellé sur ordinateur et sur mobile. Réalisé par **Codex (OpenAI)**.
+
 **Call CRM 0.61.102 · Filtrer la qualité par qualification du client**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Dans **Qualité → Appels** et **Qualité → WhatsApp**, sélectionner une qualification de dossier, combiner avec **À évaluer**, puis vérifier que le tirage respecte la qualification. Les libellés et les statuts personnalisés suivent les réglages du CRM. Réalisé par **Codex (OpenAI)**.
 
 ## Call CRM 0.61.101 · Transcrire un appel choisi

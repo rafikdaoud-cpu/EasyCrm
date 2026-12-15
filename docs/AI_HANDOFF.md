@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.103 · Affichage des indicateurs de l’assistant IA
+
+**Codex (OpenAI)** a corrigé les cartes de rapport dans l’assistant IA de Call CRM. Le chiffre s’affiche sous le libellé. Les libellés longs se replient et les chiffres restent alignés en bas des cartes d’une même rangée.
+
 ### Call CRM 0.61.102 · Filtre de qualification dans Qualité
 
 **Codex (OpenAI)** a ajouté le filtre **Qualification du client** dans les onglets Appels et WhatsApp. Il s’appuie sur le statut actuel de la fiche liée, affiche les statuts configurés (y compris les statuts historiques désactivés) et s’applique aux listes, à la pagination et au tirage. Le filtrage ignore les fiches hors périmètre du superviseur. **Nouveau (non qualifié)** correspond au statut initial lorsqu’il porte son libellé par défaut.
