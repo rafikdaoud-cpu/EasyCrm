@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace OCP {
 	interface IUserManager {} interface IRequest {}
+	interface IConfig { public function getAppValue(string $app, string $key, string $default = ''): string; }
 	class Server { public static array $services = []; public static function get(string $name): object { return self::$services[$name]; } }
 }
 namespace OCP\Http\Client { interface IClientService {} }
@@ -76,12 +77,13 @@ namespace {
 	}
 	$http = new class implements IClientService {
 		public int $calls = 0;
+		public string $expectedModel = 'qwen3:14b';
 		public function newClient(): self { return $this; }
 		public function post(string $url, array $options): object {
 			$this->calls++;
 			verify($url === 'http://127.0.0.1:11435/api/chat' && !$options['allow_redirects'], 'Requête limitée au tunnel.');
 			$data = json_decode($options['body'], true, flags: JSON_THROW_ON_ERROR);
-			verify($data['model'] === 'qwen3:14b' && count($data['messages']) === 2
+			verify($data['model'] === $this->expectedModel && count($data['messages']) === 2
 				&& $data['messages'][1] === ['role' => 'user', 'content' => 'مصادر الزبائن هذا الأسبوع؟'], 'Seule la question est transmise.');
 			return new class {
 				public function getStatusCode(): int { return 200; }
@@ -90,7 +92,14 @@ namespace {
 		}
 	};
 	$store = new Store();
-	$assistant = new Assistant($store, new class implements \OCP\IUserManager {}, $http);
+	$config = new class implements \OCP\IConfig {
+		public string $model = '';
+		public function getAppValue(string $app, string $key, string $default = ''): string {
+			verify($app === 'callcrm' && $key === 'assistant_ollama_model', 'Le paramètre est propre à Call CRM.');
+			return $this->model;
+		}
+	};
+	$assistant = new Assistant($store, new class implements \OCP\IUserManager {}, $http, $config);
 	$request = new class implements \OCP\IRequest {
 		public array $fields = ['question' => 'مصادر الزبائن هذا الأسبوع؟'];
 		public function getParam(string $key, mixed $default = null): mixed { return $this->fields[$key] ?? $default; }
@@ -197,5 +206,9 @@ namespace {
 	$request->fields = ['report'=>'activity', 'analyse'=>true];
 	verify((new AssistantController($request, new Access('commercial', []), $assistant))->ask()->status === 403,
 		'L’analyse ne permet pas de contourner le droit du rapport.');
+	$config->model = ' qwen3:4b ';
+	$http->expectedModel = 'qwen3:4b';
+	verify($assistant->interpret('مصادر الزبائن هذا الأسبوع؟')['report'] === 'sources' && $http->calls === 2,
+		'Le modèle configuré est utilisé pour interpréter les questions.');
 	echo "callcrm: assistant checks passed\n";
 }

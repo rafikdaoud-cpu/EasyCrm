@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.104 · Modèle de l’assistant IA configurable
+
+Le réglage Nextcloud `callcrm/assistant_ollama_model` permet de comparer les modèles Ollama. Par défaut, l’assistant utilise `qwen3:14b`. Les rapports directs restent calculés par Call CRM. Voir [la commande de configuration](DEPLOY_NEXTCLOUD.md#call-crm-061104--tester-un-autre-modèle-ollama).
+
 ### Call CRM 0.61.103 · Affichage des indicateurs de l’assistant IA
 
 **Codex (OpenAI)** a corrigé les cartes de rapport dans l’assistant IA de Call CRM. Le chiffre s’affiche sous le libellé. Les libellés longs se replient et les chiffres restent alignés en bas des cartes d’une même rangée.

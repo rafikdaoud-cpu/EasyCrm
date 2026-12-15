@@ -1,5 +1,15 @@
 # Déployer Call CRM / EasyCrm
 
+## Call CRM 0.61.104 · Tester un autre modèle Ollama
+
+Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Sur le VPS, utiliser la commande suivante pour tester le 4B dans l’assistant IA.
+
+```sh
+sudo -u csmtak11 /opt/cpanel/ea-php85/root/usr/bin/php /home/csmtak11/cloud.csmtaksit.dz/occ config:app:set callcrm assistant_ollama_model --value=qwen3:4b
+```
+
+Pour revenir au modèle par défaut, utiliser la même commande avec `--value=qwen3:14b`. Comparer le rapport, la période et le temps de réponse sur les mêmes questions, notamment en darija. Le robot WhatsApp utilise son propre réglage.
+
 **Call CRM 0.61.103 · Affichage des indicateurs de l’assistant IA**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Ouvrir **Assistant IA → Activité commerciale** et vérifier que chaque chiffre reste visible sous son libellé sur ordinateur et sur mobile. Réalisé par **Codex (OpenAI)**.
 
 **Call CRM 0.61.102 · Filtrer la qualité par qualification du client**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Dans **Qualité → Appels** et **Qualité → WhatsApp**, sélectionner une qualification de dossier, combiner avec **À évaluer**, puis vérifier que le tirage respecte la qualification. Les libellés et les statuts personnalisés suivent les réglages du CRM. Réalisé par **Codex (OpenAI)**.
