@@ -228,7 +228,7 @@ test('pilotage exports summary, workload and the full open list to Excel', async
     writeFile:(book,name)=>{sheets.file=name;}};
   const rows=[{uid:'a',name:'Alice',status:'online',incoming:2,outgoing:5,outgoing_answered:3,outgoing_no_answer:1,pending:3,processed:4,late:2}];
   const ctx=vm.createContext({document,Node,URLSearchParams,setInterval:()=>0,clearInterval:()=>{},window:{XLSX},
-    me:{uid:'manager',can:{export:true}},show:page=>root.replaceChildren(page),fmt:String,ST:{},detail:()=>{},
+    me:{uid:'manager',can:{export:true,pilotage_details:true}},show:page=>root.replaceChildren(page),fmt:String,ST:{},detail:()=>{},
     api:async path=>{
       const query=new URLSearchParams(path.split('?')[1]);queries.push(query);
       if(query.has('detail')) return {rows:Array.from({length:query.get('export')?60:1},(_, i)=>({at:i+1,phone:'0550',total_seconds:3,
@@ -266,7 +266,7 @@ test('pilotage renders calls, progress and a sortable workload with team and per
   const rows=[{uid:'a',name:'Alice',status:'online',incoming:2,outgoing:5,pending:3,processed:4,late:2},
     {uid:'b',name:'Brahim',status:'pause',incoming:5,outgoing:2,pending:7,processed:6,late:1}];
   const ctx=vm.createContext({document,Node,URLSearchParams,setInterval:()=>0,clearInterval:()=>{},
-    me:{uid:'manager'},show:page=>root.replaceChildren(page),fmt:String,ST:{interesse:'Intéressé'},detail:()=>root.replaceChildren(),
+    me:{uid:'manager',can:{pilotage_details:true}},show:page=>root.replaceChildren(page),fmt:String,ST:{interesse:'Intéressé'},detail:()=>root.replaceChildren(),
     api:async path=>{
       const query=new URLSearchParams(path.split('?')[1]);queries.push(query);
       if(query.has('detail')) {

@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.105 · Pilotage commercial pour les qualiticiens
+
+Le menu et l’API partagent le droit `pilotage`. Les profils Qualité peuvent consulter les indicateurs de leur périmètre. Le détail et l’export de fiches continuent de suivre les droits du profil.
+
 ### Call CRM 0.61.104 · Modèle de l’assistant IA configurable
 
 Le réglage Nextcloud `callcrm/assistant_ollama_model` permet de comparer les modèles Ollama. Par défaut, l’assistant utilise `qwen3:14b`. Les rapports directs restent calculés par Call CRM. Voir [la commande de configuration](DEPLOY_NEXTCLOUD.md#call-crm-061104--tester-un-autre-modèle-ollama).

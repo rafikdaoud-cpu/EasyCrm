@@ -268,6 +268,8 @@ class ApiController extends Controller {
 		$can = [];
 		foreach (['call', 'assign', 'create', 'import', 'invite', 'teams', 'fields', 'labels', 'delete', 'all', 'audit', 'export', 'export_phone', 'mask', 'quality', 'quality_mine', 'quality_scope', 'quality_internal', 'quality_export', 'scripts', 'quality_grid', 'statuses', 'bot_learning', 'satisfaction', 'report', 'analytics'] as $k) { $can[$k] = $this->a->can($k); }
 		$can['duplicates'] = $this->a->canManageDuplicates();
+		$can['pilotage'] = $this->a->can('pilotage');
+		$can['pilotage_details'] = $this->a->canReadPilotageDetails();
 		$can['report_settings'] = $this->a->isSuperAdmin();
 		$can['ai_assistant'] = \OCA\CallCrm\Service\Assistant::allowed($this->a);
 		$can['catalogue_stats'] = CatalogueStatsController::allowed($this->a);

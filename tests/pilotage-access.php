@@ -1,0 +1,47 @@
+<?php
+namespace OCP {
+    interface IGroupManager {}
+    interface IUserSession {}
+    interface IConfig {}
+    class Server {
+        public static object $config;
+        public static function get(string $type): object { return self::$config; }
+    }
+}
+namespace {
+    require __DIR__ . '/../callcrm/lib/Service/Access.php';
+    use OCA\CallCrm\Service\Access;
+    use OCP\{IConfig, IGroupManager, IUserSession, Server};
+
+    Server::$config = new class implements IConfig {
+        public array $values = [];
+        public function getAppValue(string $app, string $key, string $default): string { return $this->values[$key] ?? $default; }
+    };
+    $session = new class implements IUserSession {
+        public function getUser(): object {
+            return new class { public function getUID(): string { return 'agent'; } };
+        }
+    };
+    $groups = new class implements IGroupManager {
+        public string $group = 'qualite';
+        public function isAdmin(string $uid): bool { return false; }
+        public function isInGroup(string $uid, string $group): bool { return $group === $this->group; }
+    };
+    Server::$config->values['custom_profiles'] = json_encode([
+        ['id'=>'p_controle', 'name'=>'Qualiticienne', 'base'=>'lecture', 'group'=>'qualite'],
+    ]);
+    function checkPilotage(bool $condition, string $description): void {
+        if (!$condition) throw new \RuntimeException($description);
+    }
+    $quality = new Access($session, $groups);
+    checkPilotage($quality->can('pilotage') && !$quality->canReadPilotageDetails() && !$quality->can('teams'),
+        'Le profil qualité consulte les indicateurs sans gérer les groupes ni accéder au détail.');
+    Server::$config->values['role_rights'] = json_encode(['_profiles'=>['p_controle'], 'pilotage'=>[]]);
+    checkPilotage(!$quality->can('pilotage'), 'Le retrait explicite du droit est respecté.');
+    unset(Server::$config->values['role_rights']);
+    $groups->group = 'callcrm_commercial';
+    checkPilotage(!(new Access($session, $groups))->can('pilotage'), 'Un commercial ordinaire reste exclu.');
+    $groups->group = 'callcrm_superviseur';
+    checkPilotage((new Access($session, $groups))->canReadPilotageDetails(), 'Le superviseur conserve les détails.');
+    echo "Pilotage commercial : droits vérifiés\n";
+}

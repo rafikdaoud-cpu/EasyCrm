@@ -61,6 +61,7 @@ class Access {
 		'all' => ['admin', 'superviseur', 'lecture'], 'audit' => ['admin', 'superviseur'],
 		'export' => ['admin', 'superviseur', 'commercial', 'lecture'], 'export_phone' => ['admin', 'superviseur'], 'mask' => [],
 		'quality' => ['admin', 'superviseur'],
+		'pilotage' => ['admin', 'superviseur'],
 		'quality_mine' => ['admin', 'commercial'],
 		'quality_scope' => ['admin', 'superviseur'],
 		'quality_internal' => ['admin', 'superviseur'],
@@ -115,6 +116,7 @@ class Access {
 		'teams' => ['Gérer les groupes', 'Changer un commercial de groupe, groupes des superviseurs, droits des profils.'],
 		'mask' => ['Masquer téléphones et e-mails', 'Restriction : le profil voit les fiches sans coordonnées.'],
 		'quality' => ['Évaluer la qualité des appels', 'Onglet Qualité : écouter les enregistrements de tous les commerciaux et les noter avec la grille.'],
+		'pilotage' => ['Voir le Pilotage commercial', 'Consulter les indicateurs et les résultats par commercial dans le périmètre autorisé.'],
 		'scripts' => ['Gérer les guides d’appel', 'Ajouter, modifier et supprimer les guides d’appel (étapes, objections) et les remettre à la première rédaction.'],
 		'quality_mine' => ['Lire ses évaluations qualité', 'Ouvrir Mes évaluations et répondre à ses propres évaluations.'],
 		'quality_scope' => ['Consulter les évaluations qualité', 'Consulter le rapport et les évaluations du périmètre autorisé.'],
@@ -132,6 +134,9 @@ class Access {
 		foreach (self::customProfiles() as $p) { if (str_contains($p['id'], 'qualit')) {
 			foreach (['quality','quality_scope','quality_internal','quality_export'] as $right) $map[$right][] = $p['id'];
 		} }
+		foreach (self::customProfiles() as $p) {
+			if (str_contains($p['id'], 'qualit') || preg_match('/\bqualit(?:icien(?:ne)?|é)\b/iu', $p['name'])) $map['pilotage'][] = $p['id'];
+		}
 		try { $raw = json_decode((string)\OCP\Server::get(\OCP\IConfig::class)->getAppValue('callcrm', 'role_rights', ''), true); } catch (\Throwable $e) { $raw = null; }
 		if (is_array($raw)) {
 			$editable = array_keys(self::editableProfiles());
@@ -155,6 +160,11 @@ class Access {
 	}
 	public function canManageDuplicates(): bool {
 		return $this->can('view') && !$this->can('mask') && ($this->isSuperAdmin() || $this->can('duplicates'));
+	}
+
+	public function canReadPilotageDetails(): bool {
+		return $this->can('pilotage') && !$this->can('mask')
+			&& in_array($this->role(), ['admin', 'superviseur'], true);
 	}
 
 	public function can(string $a): bool {

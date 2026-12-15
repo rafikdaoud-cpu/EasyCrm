@@ -1147,7 +1147,7 @@ function nav() {
   };
 
   const inDossiers = !!KINDS[tab], t = [];
-  if (['admin','superviseur'].includes(me.role) && !me.can.mask) t.push(['pilotage','Pilotage commercial']);
+  if (me.can.pilotage) t.push(['pilotage','Pilotage commercial']);
   if (me.can.analytics) t.push(['mon-tableau','Mon tableau de bord']);
   if (me.role === 'commercial') {
     if (!me.can.mask) t.push(['priorities','À traiter maintenant']);
@@ -2551,7 +2551,7 @@ function hoursChart(hrs) {
     h('div', {class:'muted', style:'margin-top:6px'}, total + ' appel(s) — heure la plus active : ' + best + 'h–' + (best + 1) + 'h (' + hrs[best] + ')'));
 }
 function pilotagePage() {
-  const uid=me.uid;
+  const uid=me.uid, canDetails=me.can.pilotage_details;
   const saved=pilotagePage.saved?.uid===uid?pilotagePage.saved:{uid,query:null,list:null};
   pilotagePage.saved=saved;
   const choose = (label, options) => h('select', {'aria-label':label},
@@ -2566,7 +2566,7 @@ function pilotagePage() {
   const refreshButton = h('button',{type:'button',onclick:()=>load(true)},'Actualiser');
   const excelButton = h('button',{type:'button',title:'Synthèse, charge par commercial et, si elle est ouverte, la liste détaillée complète',onclick:()=>exportExcel()},'Exporter Excel');
   const page = h('section',{class:'crm-pilotage'},
-    h('div',{class:'crm-card-head'},h('h2',{},'Pilotage commercial'),h('div',{class:'bar'},excelButton,refreshButton)),
+    h('div',{class:'crm-card-head'},h('h2',{},'Pilotage commercial'),h('div',{class:'bar'},me.can.export ? excelButton : '',refreshButton)),
     h('div',{class:'crm-pilotage-filters'},period,team,agent),dateFields,message,content);
   let generation=0, sort='name', direction=1;
   const statuses={online:'Connecté au CRM',pause:'En pause',absent:'Absent'};
@@ -2647,6 +2647,7 @@ function pilotagePage() {
     finally{excelButton.disabled=false;}
   }
   async function openDetails(kind, offset=0, button=null, slot=null, label='', sort='at', dir='desc') {
+    if(!canDetails)return;
     if(button)trigger=button;
     const request=++selection, processed=kind==='processed', assigned=kind==='assigned';
     const showResponder=['inbound','answered','closure_window'].includes(kind);
@@ -2723,8 +2724,8 @@ function pilotagePage() {
   function draw() {
     const {answered,missed,lost=0,menu=0,unknown=0,closed=0,missed_called_back=0,lost_called_back=0,series,objective,range}=report;
     const total=answered+missed+lost, peak=Math.max(1,...series.flatMap(slot=>[slot.answered,slot.missed,slot.lost||0]));
-    const metric=(label,value,tone='',kind='')=>h(kind?'button':'div', {
-      class:'card pilotage-metric '+tone, title:tip(label), ...(kind?{type:'button',onclick:e=>openDetails(kind,0,e.currentTarget)}:{})
+    const metric=(label,value,tone='',kind='')=>h(kind&&canDetails?'button':'div', {
+      class:'card pilotage-metric '+tone, title:tip(label), ...(kind&&canDetails?{type:'button',onclick:e=>openDetails(kind,0,e.currentTarget)}:{})
     },h('span',{},label),h('strong',{},String(value)));
     const chart=h('div',{class:'pilotage-chart-scroll'},h('div',{class:'pilotage-chart',role:'list','aria-label':'Appels par créneau'},
       series.map(slot=>{
@@ -2732,7 +2733,7 @@ function pilotagePage() {
         const when=range.from===range.to?label+' – '+String(Number(slot.label)+1).padStart(2,'0')+' h':label;
         const bars=['answered','missed','lost'].map(kind=>{
           const count=slot[kind]||0, caption=names[kind]+' · '+when+' : '+count;
-          return h('button',{type:'button',class:kind,style:'height:'+(100*count/peak)+'%',disabled:!count,
+          return h('button',{type:'button',class:kind,style:'height:'+(100*count/peak)+'%',disabled:!count||!canDetails,
             'aria-label':caption,title:caption,onclick:e=>openDetails(kind,0,e.currentTarget,slot.slot,when)});
         });
         return h('div',{class:'pilotage-slot',role:'listitem','aria-label':when},
@@ -2759,7 +2760,7 @@ function pilotagePage() {
         h('section',{class:'card'},h('h3',{},'Activité téléphonique'),chart,
           h('p',{class:'pilotage-legend'},h('span',{class:'answered'},'Décrochés'),h('span',{class:'missed'},'Manqués'),h('span',{class:'lost'},'Perdus')),
           h('p',{class:'muted'},'Détails Yeastar reçus · '+report.timezone+(unknown?' · '+unknown+' indéterminé(s)':'')),
-          h('button',{type:'button',onclick:e=>openDetails('closed',0,e.currentTarget)},closed+' appel(s) hors horaires')),
+          canDetails ? h('button',{type:'button',onclick:e=>openDetails('closed',0,e.currentTarget)},closed+' appel(s) hors horaires') : h('p',{},closed+' appel(s) hors horaires')),
         h('section',{class:'card pilotage-goal'},h('h3',{},'Objectif de l’équipe'),
           h('p',{},h('strong',{},objective.current+' / '+(objective.target||'—')),' appels consignés'),
           progress,h('p',{class:'muted'},'Période précédente : '+objective.previous+' appels consignés'))),

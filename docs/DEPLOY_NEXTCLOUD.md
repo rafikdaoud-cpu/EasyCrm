@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.105 · Pilotage commercial pour les qualiticiens**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Le droit **Voir le Pilotage commercial** est ajouté aux profils Qualité par défaut et peut être ajusté dans **Administration → Droits des profils**. Les indicateurs et les filtres respectent les équipes attribuées. Les détails des fiches restent réservés aux profils d’administration ou de supervision dont les coordonnées sont visibles. Aucune migration applicative.
+
 ## Call CRM 0.61.104 · Tester un autre modèle Ollama
 
 Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Sur le VPS, utiliser la commande suivante pour tester le 4B dans l’assistant IA.

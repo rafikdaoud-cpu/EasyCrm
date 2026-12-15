@@ -43,7 +43,7 @@ class DashboardController extends Controller {
     }
     #[NoAdminRequired]
     public function pilotage(): JSONResponse {
-        if (!$this->manager() || !$this->access->can('view') || $this->access->can('mask')) {
+        if (!$this->access->can('pilotage')) {
             return new JSONResponse(['error'=>'Accès refusé'],403);
         }
         $team = $this->request->getParam('team', '');
@@ -53,6 +53,7 @@ class DashboardController extends Controller {
         $slot = $rawSlot === null ? null : filter_var($rawSlot,FILTER_VALIDATE_INT);
         if (!is_string($team) || !is_string($agent) || !in_array($detail,['','answered','missed','lost','menu','missed_called_back','lost_called_back','closed','closure_window','processed','assigned','inbound','outbound','outgoing_answered','outgoing_no_answer','outgoing_other'],true)
             || $slot === false || ($slot !== null && !in_array($detail,['answered','missed','lost','menu'],true))) return new JSONResponse(['error'=>'Filtre invalide'],400);
+        if ($detail !== '' && !$this->access->canReadPilotageDetails()) return new JSONResponse(['error'=>'Accès au détail refusé'],403);
         $scope = \OCA\CallCrm\Service\TeamScope::users();
         $users = [];
         $groups = [Access::groups()['commercial']];
@@ -65,7 +66,7 @@ class DashboardController extends Controller {
         }
         asort($users,SORT_NATURAL|SORT_FLAG_CASE);
         $teamUsers = $teams = [];
-        $allowedTeams = $this->access->role()==='admin' ? null : (\OCA\CallCrm\Service\TeamScope::config()[$this->access->uid()] ?? []);
+        $allowedTeams = $this->access->role()==='admin' ? null : (TeamScope::config()[$this->access->uid()] ?? ($this->manager() ? [] : null));
         foreach (Access::teams() as $id=>$label) {
             if ($allowedTeams !== null && !in_array($id,$allowedTeams,true)) continue;
             $members = [];
@@ -89,7 +90,7 @@ class DashboardController extends Controller {
             $range = \OCA\CallCrm\Service\PresenceRange::resolve($filter,$zone,$now);
             $days = (new \DateTimeImmutable($range['from'],$zone))->diff(new \DateTimeImmutable($range['to'],$zone))->days + 1;
             if ($days > 92) throw new \InvalidArgumentException('Choisissez une période de 92 jours maximum.');
-            $global = $allowedTeams===null && $team==='' && $agent==='';
+            $global = $this->access->role()==='admin' && $team==='' && $agent==='';
             if ($detail === 'closure_window') {
                 $range = $closureRange;
                 $detail = 'inbound';
