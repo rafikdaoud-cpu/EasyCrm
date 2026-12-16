@@ -98,9 +98,10 @@ namespace {
 	$store = new Store();
 	$config = new class implements \OCP\IConfig {
 		public string $model = '';
+		public string $reportModel = '';
 		public function getAppValue(string $app, string $key, string $default = ''): string {
-			verify($app === 'callcrm' && $key === 'assistant_ollama_model', 'Le paramètre est propre à Call CRM.');
-			return $this->model;
+			verify($app === 'callcrm' && in_array($key, ['assistant_ollama_model', 'assistant_ollama_report_model'], true), 'Le paramètre est propre à Call CRM.');
+			return $key === 'assistant_ollama_model' ? $this->model : $this->reportModel;
 		}
 	};
 	$assistant = new Assistant($store, new class implements \OCP\IUserManager {}, $http, $config);
@@ -247,9 +248,12 @@ namespace {
 	$request->fields = ['report'=>'activity', 'analyse'=>true];
 	verify((new AssistantController($request, new Access('commercial', []), $assistant))->ask()->status === 403,
 		'L’analyse ne permet pas de contourner le droit du rapport.');
+	$http->expectedModel = 'modele-rapports';
+	$config->reportModel = ' modele-rapports ';
+	verify($assistant->chooseCustom('مصادر الزبائن هذا الأسبوع؟') === null, 'Les réglages de rapport utilisent leur propre modèle et une réponse inconnue est refusée.');
 	$config->model = ' qwen3:4b ';
 	$http->expectedModel = 'qwen3:4b';
-	verify($assistant->interpret('مصادر الزبائن هذا الأسبوع؟')['report'] === 'sources' && $http->calls === 2,
+	verify($assistant->interpret('مصادر الزبائن هذا الأسبوع؟')['report'] === 'sources' && $http->calls === 3,
 		'Le modèle configuré est utilisé pour interpréter les questions.');
 	$calls = $http->calls;
 	foreach ([
