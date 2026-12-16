@@ -134,9 +134,7 @@ class Access {
 		foreach (self::customProfiles() as $p) { if (str_contains($p['id'], 'qualit')) {
 			foreach (['quality','quality_scope','quality_internal','quality_export'] as $right) $map[$right][] = $p['id'];
 		} }
-		foreach (self::customProfiles() as $p) {
-			if (str_contains($p['id'], 'qualit') || preg_match('/\bqualit(?:icien(?:ne)?|é)\b/iu', $p['name'])) $map['pilotage'][] = $p['id'];
-		}
+		foreach (self::customProfiles() as $p) { if (self::qualityProfile($p)) $map['pilotage'][] = $p['id']; }
 		try { $raw = json_decode((string)\OCP\Server::get(\OCP\IConfig::class)->getAppValue('callcrm', 'role_rights', ''), true); } catch (\Throwable $e) { $raw = null; }
 		if (is_array($raw)) {
 			$editable = array_keys(self::editableProfiles());
@@ -160,6 +158,16 @@ class Access {
 	}
 	public function canManageDuplicates(): bool {
 		return $this->can('view') && !$this->can('mask') && ($this->isSuperAdmin() || $this->can('duplicates'));
+	}
+
+	private static function qualityProfile(array $p): bool {
+		return str_contains($p['id'], 'qualit') || preg_match('/\bqualit(?:icien(?:ne)?|é)\b/iu', $p['name']) === 1;
+	}
+
+	/** Profil Qualité (qualiticien, responsable qualité) : suit tous les commerciaux si aucune équipe ne lui est attribuée. */
+	public function isQuality(): bool {
+		foreach (self::customProfiles() as $p) { if ($p['id'] === $this->profile()) return self::qualityProfile($p); }
+		return false;
 	}
 
 	public function canReadPilotageDetails(): bool {

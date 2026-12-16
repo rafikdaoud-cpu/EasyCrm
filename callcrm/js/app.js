@@ -189,12 +189,23 @@ const recTranscript = id => {
   });
   return wrapper;
 };
+/** Compteurs demandés par plusieurs parties de l'écran : une seule requête, reprise pendant 3 s ou jusqu'à la prochaine écriture. */
+const sharedGets = new Map();
+function apiShared(path) {
+  const hit = sharedGets.get(path);
+  if (hit && Date.now() - hit.at < 3000) return hit.promise;
+  const entry = {at: Date.now(), promise: api(path)};
+  sharedGets.set(path, entry);
+  entry.promise.catch(() => { if (sharedGets.get(path) === entry) sharedGets.delete(path); });
+  return entry.promise;
+}
 async function api(path, opt = {}) {
   const o = {method: opt.method || 'GET', headers: {requesttoken: tok(), Accept: 'application/json'}};
   if (opt.body instanceof FormData) o.body = opt.body;
   else if (opt.body) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(opt.body); }
   let r;
   try { r = await fetch(API + path, o); } catch (e) { const x = new Error('Connexion indisponible'); x.offline = true; throw x; }
+  if (o.method !== 'GET' || /^\/wa\/\d+/.test(path)) sharedGets.clear(); // ouvrir une conversation la marque lue
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || ('Erreur ' + r.status));
   return j;
@@ -1104,7 +1115,7 @@ const show = (...n) => {
 let CNT = {overdue:0, today:null, goal:0};
 /** Badge des rappels en retard + progression de l'objectif quotidien (commerciaux). */
 async function paintCounters() {
-  try { CNT = await api('/counters'); } catch (e) { return; }
+  try { CNT = await apiShared('/counters'); } catch (e) { return; }
   const btn = root.querySelector('.dossier-states button[data-k="rappels"]');
   if (btn) { btn.querySelector('.ovd')?.remove(); if (CNT.overdue) btn.append(h('span', {class:'ovd', title:'Rappels en retard'}, String(CNT.overdue))); }
   const g = root.querySelector('.goal');
@@ -1861,7 +1872,7 @@ function missedCard({manager = false, filter = 'all', period = 'day', onStats = 
   const reload = async () => {
     if (busy || !box.isConnected) return; busy = true;
     try {
-      const r = await api('/missed?period=' + period); if (!Array.isArray(r?.rows)) throw new Error('Appels manqués indisponibles.'); missedCache = r; paintMissedBadge();
+      const r = await apiShared('/missed?period=' + period); if (!Array.isArray(r?.rows)) throw new Error('Appels manqués indisponibles.'); missedCache = r; paintMissedBadge();
       if (onStats) onStats(r);
       let rows = r.rows;
       if (manager && filter === 'pool') rows = rows.filter(x => !x.assigned_to);
@@ -3365,7 +3376,7 @@ async function refreshMyDay() {
   if (me.role !== 'commercial' || tab !== 'journee' || !box?.isConnected || dayBusy || document.hidden) return;
   dayBusy = true;
   try {
-    const [report, counters] = await Promise.all([api('/presence/mine?period=day'),api('/counters')]);
+    const [report, counters] = await Promise.all([api('/presence/mine?period=day'),apiShared('/counters')]);
     if (box !== dayBox || !box.isConnected || tab !== 'journee') return;
     const totals = report.totals.selected, goal = counters.goal || 0, wgoal = counters.week_goal || 0;
     const tile = (cls, label, value, extra = '') => h('div', {class:'crm-kpi ' + cls, title:tip(label)}, h('span', {class:'crm-kpi-label'}, label), h('strong', {}, value), extra);
@@ -4735,7 +4746,7 @@ function waWin(c) {
 }
 async function paintWa() {
   try {
-    const c = await api('/wa/counters');
+    const c = await apiShared('/wa/counters');
     const btn = root.querySelector('.nav button[data-k="wa"]');
     if (btn) { btn.querySelector('.ovd')?.remove(); const n = Number(c.unread || 0) || Number(c.queue || 0); if (n) btn.append(h('span', {class:'ovd', title: me.can.all ? 'Messages en file d’attente' : 'Messages non lus'}, String(n))); }
     const n = Number(c.unread || 0);
@@ -5445,7 +5456,7 @@ function crmChat() {
   setInterval(refreshPresenceBoard, 15000);
   setInterval(refreshPersonalTimes, 15000);
   setInterval(refreshMyDay, 15000);
-  if (['commercial','admin','superviseur'].includes(me.role)) { const pm = async () => { try { const r = await api('/missed'); if (Array.isArray(r?.rows)) { missedCache = r; paintMissedBadge(); } } catch (e) {} }; pm(); setInterval(pm, 60000); }
+  if (['commercial','admin','superviseur'].includes(me.role)) { const pm = async () => { try { const r = await apiShared('/missed?period=day'); if (Array.isArray(r?.rows)) { missedCache = r; paintMissedBadge(); } } catch (e) {} }; pm(); setInterval(pm, 60000); }
   window.addEventListener('online', () => { updateMyPresence(); refreshPresenceBoard(); refreshPersonalTimes(); refreshMyDay(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { updateMyPresence(); refreshPresenceBoard(); refreshPersonalTimes(); refreshMyDay(); } });
   if (window.Notification && Notification.permission === 'default') Notification.requestPermission();

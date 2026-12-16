@@ -11,6 +11,7 @@ for edition in callcrm nextcloud; do
   "$PHP_BIN" "$edition/tests/presence.php"
   node "$edition/tests/announcements-ui.cjs"
 done
+node tests/shared-counters.cjs
 node tests/transfers-ui.cjs
 node tests/bank-compare-ui.cjs
 node tests/amount-input.cjs

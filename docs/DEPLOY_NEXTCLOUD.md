@@ -1,5 +1,7 @@
 # Déployer Call CRM / EasyCrm
 
+**Call CRM 0.61.106 · Pilotage commercial du responsable qualité**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Un profil Qualité basé sur « superviseur » sans équipe attribuée ouvrait une page vide. Il voit maintenant toutes les équipes. Si des équipes lui sont attribuées, il reste limité à celles-ci. Les autres superviseurs gardent leur périmètre. Les compteurs (rappels, WhatsApp, appels manqués) demandés plusieurs fois à l’ouverture d’un écran ne font plus qu’une requête, reprise 3 secondes ou jusqu’à la prochaine écriture. La lecture du dernier appel dans la liste des dossiers est inchangée : mesurée sur les données réelles, elle est plus rapide ou équivalente aux variantes SQL (jointure, date maximale, `ROW_NUMBER`).
+
 **Call CRM 0.61.105 · Pilotage commercial pour les qualiticiens**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Le droit **Voir le Pilotage commercial** est ajouté aux profils Qualité par défaut et peut être ajusté dans **Administration → Droits des profils**. Les indicateurs et les filtres respectent les équipes attribuées. Les détails des fiches restent réservés aux profils d’administration ou de supervision dont les coordonnées sont visibles. Aucune migration applicative.
 
 ## Call CRM 0.61.104 · Tester un autre modèle Ollama

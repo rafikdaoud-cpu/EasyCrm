@@ -66,7 +66,7 @@ class DashboardController extends Controller {
         }
         asort($users,SORT_NATURAL|SORT_FLAG_CASE);
         $teamUsers = $teams = [];
-        $allowedTeams = $this->access->role()==='admin' ? null : (TeamScope::config()[$this->access->uid()] ?? ($this->manager() ? [] : null));
+        $allowedTeams = $this->access->role()==='admin' ? null : (TeamScope::config()[$this->access->uid()] ?? ($this->manager() && !$this->access->isQuality() ? [] : null));
         foreach (Access::teams() as $id=>$label) {
             if ($allowedTeams !== null && !in_array($id,$allowedTeams,true)) continue;
             $members = [];
