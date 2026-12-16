@@ -19,6 +19,8 @@ namespace OCA\CallCrm\Service {
 		public function role(): string { return $this->role; }
 		public function can(string $right): bool { return $right === 'view' ? $this->role !== 'none' : in_array($right, $this->rights, true); }
 		public function canManageDuplicates(): bool { return $this->can('duplicates') && !$this->can('mask'); }
+		public function canReadCallHistory(): bool { return in_array($this->role, ['admin', 'superviseur', 'commercial'], true); }
+		public function isSuperAdmin(): bool { return false; }
 		public function uid(): string { return $this->role === 'commercial' ? 'commercial-test' : 'superviseur-test'; }
 	}
 	class Store {
@@ -68,7 +70,7 @@ namespace {
 	require __DIR__ . '/../callcrm/lib/Service/AssistantHelp.php';
 	require __DIR__ . '/../callcrm/lib/Service/ImportReport.php';
 	require __DIR__ . '/../callcrm/lib/Controller/AssistantController.php';
-	use OCA\CallCrm\Service\{Access, Assistant, AssistantAnalysis, ImportReport, Store};
+	use OCA\CallCrm\Service\{Access, Assistant, AssistantAnalysis, AssistantHelp, ImportReport, Store};
 	use OCA\CallCrm\Controller\AssistantController;
 	use OCP\Http\Client\IClientService;
 
@@ -151,10 +153,47 @@ namespace {
 	$controller = new AssistantController($request, $crmReader, $assistant);
 	$request->fields = ['question' => 'Kifach demander les documents ?'];
 	$res = $controller->ask();
-	verify($res->status === 200 && $res->data['report'] === 'guide' && count($res->data['guide']) === 2 &&
+	verify($res->status === 200 && $res->data['report'] === 'guide' && count($res->data['guide']) === 4 && count($res->data['topics']) === 3 &&
 		$res->data['destination'] === 'dossiers' && $http->calls === 1, 'La procédure en darija est résolue localement avec les étapes vérifiées.');
 	$request->fields = ['report'=>'guide', 'query'=>'assign'];
 	verify($controller->ask()->status === 403, 'La procédure d’attribution exige le droit correspondant.');
+	$request->fields = ['question' => 'Comment répartir les prospects non attribués ?'];
+	verify($controller->ask()->status === 403 && $http->calls === 1, 'Une question sur une procédure interdite est refusée sans Ollama.');
+	$request->fields = ['question' => 'Comment réserver un billet d’avion ?'];
+	$res = $controller->ask();
+	verify($res->status === 200 && !isset($res->data['guide']) && str_contains($res->data['summary'], 'pas de fiche exacte') && $http->calls === 1,
+		'Hors du logiciel, aucune fiche n’est affirmée et Ollama n’est pas interrogé.');
+	$picker = new class implements IClientService {
+		public string $pick = 'team_presence';
+		public function newClient(): self { return $this; }
+		public function post(string $url, array $options): object {
+			$data = json_decode($options['body'], true, flags: JSON_THROW_ON_ERROR);
+			verify(in_array('team_presence', $data['format']['properties']['guide']['enum'], true) && !in_array('assign', $data['format']['properties']['guide']['enum'], true),
+				'Ollama ne choisit que parmi les fiches proches et permises.');
+			return new class($this->pick) {
+				public function __construct(private string $pick) {}
+				public function getStatusCode(): int { return 200; }
+				public function getBody(): string { return json_encode(['message' => ['content' => json_encode(['guide' => $this->pick])]]); }
+			};
+		}
+	};
+	$helper = new AssistantController($request, $crmReader, new Assistant($store, new class implements \OCP\IUserManager {}, $picker, $config));
+	$request->fields = ['question' => 'Comment savoir qui est en pause ?'];
+	$res = $helper->ask();
+	verify($res->data['destination'] === 'commerciaux' && count($res->data['guide']) > 1, 'Ollama départage, la fiche vérifiée est affichée.');
+	$picker->pick = 'assign';
+	verify(!isset($helper->ask()->data['guide']), 'Un choix hors de la liste est ignoré.');
+	foreach (['Stock du Coral', 'Combien de WhatsApp non lus ?', 'Je veux voir les dépenses', 'Pourquoi mon import a donné zéro ?', 'Mon agenda'] as $figures) {
+		verify(!AssistantHelp::isHow($figures), 'Une demande de chiffres reste un rapport : ' . $figures);
+	}
+	// Chaque fiche ouvre un écran qui existe et utilise un droit connu.
+	$screens = file_get_contents(__DIR__ . '/../callcrm/js/app.js');
+	$rights = file_get_contents(__DIR__ . '/../callcrm/lib/Service/Access.php');
+	foreach (json_decode(file_get_contents(__DIR__ . '/../callcrm/lib/Service/assistant_guides.json'), true, flags: JSON_THROW_ON_ERROR) as $key => $guide) {
+		verify($guide['title'] !== '' && count($guide['steps']) > 1 && $guide['terms'] !== [], 'Fiche incomplète : ' . $key);
+		verify($guide['page'] === '' || preg_match("/k\\s*===?\\s*'" . preg_quote($guide['page'], '/') . "'/", $screens) === 1, 'Écran inconnu : ' . $key);
+		verify($guide['right'][0] === '@' || str_contains($rights, "'" . $guide['right'] . "'"), 'Droit inconnu : ' . $key);
+	}
 	$request->fields = ['question' => 'Combien de WhatsApp non lus ?'];
 	$res = $controller->ask();
 	verify($res->data['rows'] === [['Messages non lus', 9], ['Conversations ouvertes', 3]], 'Les compteurs WhatsApp suivent le périmètre utilisateur.');

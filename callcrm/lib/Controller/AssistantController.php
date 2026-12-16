@@ -28,6 +28,7 @@ final class AssistantController extends Controller {
 		$importType = $this->request->getParam('import_type', 'all');
 		$analyse = $this->request->getParam('analyse', false);
 		$summary = '';
+		$near = [];
 		if (!is_string($report) || ($report !== '' && !isset(Assistant::REPORTS[$report])) ||
 			!in_array($period, Assistant::PERIODS, true) || !is_string($question) || mb_strlen($question) > 500 ||
 			!is_string($query) || mb_strlen($query) > 120 || !is_string($importType) || !isset(ImportReport::ACTIONS[$importType]) || !is_bool($analyse)) {
@@ -48,6 +49,11 @@ final class AssistantController extends Controller {
 				$analyse = true;
 			} elseif ($followUp && in_array($previous, ['activity','sources','statuses','agents','reasons','callbacks','late_callbacks','interested','imports'], true)) {
 				$plan = ['report'=>$previous, 'period'=>$followUp];
+			} elseif (AssistantHelp::isHow($question) || AssistantHelp::find($question) !== '') {
+				$how = $this->assistant->how($this->access, $question);
+				$plan = ['report'=>'guide', 'period'=>'default', 'query'=>$how['topic']];
+				$near = $how['near'];
+				if ($how['topic'] === '' && !$near) $summary = 'Je n’ai pas de fiche exacte pour cette question. Voici les rubriques d’aide.';
 			} else {
 				try {
 					$plan = $this->assistant->interpret($question);
@@ -60,6 +66,7 @@ final class AssistantController extends Controller {
 			if ($report === 'imports' && !$followUp && !$analysisFollowUp) $importType = Assistant::importType($question);
 			if ($report === 'unsupported') {
 				$report = 'guide';
+				$plan['query'] = '';
 				$summary = 'Cette question ne correspond pas encore à une réponse vérifiée. Vous pouvez préciser le module ou choisir une rubrique.';
 			}
 			if ($period === 'default') $period = $plan['period'];
@@ -69,12 +76,20 @@ final class AssistantController extends Controller {
 			}
 			if ($report === 'guide') $query = $plan['query'] ?? '';
 		}
-		if ($report === 'guide' && trim($query) === '' && trim($question) !== '') {
-			$query = AssistantHelp::local($question)['query'] ?? '';
+		// Question reconnue comme une aide sans tournure « comment » : même recherche, sans second appel à Ollama.
+		if ($report === 'guide' && trim($query) === '' && !$near && count(explode(' ', AssistantHelp::key($question))) > 2) {
+			$scores = AssistantHelp::candidates($this->access, $question);
+			$query = AssistantHelp::clear($scores);
+			$near = array_slice(array_keys($scores), 0, 6);
 		}
-		if (!Assistant::reportAllowed($this->access, $report) ||
-			($report === 'guide' && !AssistantHelp::allowed($this->access, trim($query)))) {
+		if ($report === 'guide' && trim($query) === '' && $near) {
+			$summary = 'Je n’ai pas de fiche exacte pour cette question. Voici les plus proches.';
+		}
+		if (!Assistant::reportAllowed($this->access, $report)) {
 			return new JSONResponse(['error'=>'Votre profil n’a pas accès à cette rubrique.'], 403);
+		}
+		if ($report === 'guide' && !AssistantHelp::allowed($this->access, trim($query))) {
+			return new JSONResponse(['error'=>'Cette procédure demande un droit que votre profil n’a pas. Voyez avec votre responsable.'], 403);
 		}
 		$query = trim($query);
 		if ($report === 'client' && mb_strlen($query) < 3) {
@@ -98,8 +113,10 @@ final class AssistantController extends Controller {
 		} catch (\InvalidArgumentException $e) {
 			return new JSONResponse(['error' => $e->getMessage()], 400);
 		}
-		$result = $this->assistant->run($this->access, $report, $range, $query, $importType,
-			max(0, (int)$this->request->getParam('offset', 0)));
+		$result = $report === 'guide'
+			? AssistantHelp::answer($this->access, $query, $near) + ['range'=>null, 'columns'=>[], 'rows'=>[], 'ids'=>[], 'can_export'=>false]
+			: $this->assistant->run($this->access, $report, $range, $query, $importType,
+				max(0, (int)$this->request->getParam('offset', 0)));
 		if ($analyse) {
 			$previousRange = AssistantAnalysis::previousRange($report, $range, $now);
 			$previous = $previousRange ? $this->assistant->run($this->access, $report, $previousRange) : null;

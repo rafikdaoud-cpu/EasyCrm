@@ -6808,13 +6808,14 @@ function assistantPage(importOnly = false) {
       produits:'Ouvrir le catalogue', qualite:'Ouvrir le suivi qualité', enregistrements:'Ouvrir les enregistrements',
       'bank-compare':'Ouvrir le comparateur bancaire', sim:'Ouvrir le simulateur',
     };
+    const screen = destinations[data.destination] || 'Ouvrir l’écran';
     results.replaceChildren(
       h('header', {class:'crm-assistant-result-head'},
         h('div', {}, h('h3', {tabindex:'-1'}, data.title),
           guide ? '' : h('p', {class:'muted'}, range)),
         h('div', {class:'crm-assistant-actions'},
-          Object.hasOwn(destinations, data.destination)
-            ? h('button', {type:'button', onclick:() => go(data.destination)}, destinations[data.destination]) : '',
+          data.destination
+            ? h('button', {type:'button', onclick:() => go(data.destination)}, screen) : '',
           data.can_export && me.can.export && data.rows.length ? h('button', {type:'button', onclick:() => excel(data)},
           data.offset !== undefined ? 'Exporter les lignes affichées' : 'Exporter en Excel') : '')),
       data.offset === undefined && data.total > rows.length ? h('p', {class:'muted'}, rows.length + ' résultats affichés sur ' + data.total + '.') : '',
@@ -6825,13 +6826,14 @@ function assistantPage(importOnly = false) {
         data.analysis.facts.length ? h('ul', {}, data.analysis.facts.map(text=>h('li', {}, text))) : '',
         data.analysis.actions.length ? h('div', {}, h('h4', {}, 'Orientations proposées'),
           h('ol', {}, data.analysis.actions.map(text=>h('li', {}, text)))) : '') : '',
-      guide ? (data.guide?.length ? h('ol', {class:'crm-assistant-steps'}, data.guide.map(step => h('li', {}, step))) :
-        h('div', {class:'bar'}, (data.topics || []).map(topic => h('button', {type:'button', onclick:()=>{
+      guide && data.guide?.length ? h('ol', {class:'crm-assistant-steps'}, data.guide.map(step => h('li', {}, step))) : '',
+      guide && data.guide?.length && data.topics?.length ? h('p', {class:'muted'}, 'Voir aussi') : '',
+      guide ? h('div', {class:'bar'}, (data.topics || []).map(topic => h('button', {type:'button', onclick:()=>{
           if (submit.disabled) return;
           lastBody = {report:'guide', query:topic.key, period:'default'};
           if (!importOnly) beginQuestion(topic.title);
           load();
-        }}, topic.title)))) : indicators ? h('dl', {class:'crm-assistant-indicators'},
+        }}, topic.title))) : indicators ? h('dl', {class:'crm-assistant-indicators'},
           data.rows.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, new Intl.NumberFormat('fr-DZ').format(value))))) : rows.length ? h('div', {class:'crm-assistant-table'}, h('table', {class:'grid'}, h('thead', {},
         h('tr', {}, data.columns.map(label => h('th', {scope:'col'}, label)))), h('tbody', {}, rows)))
         : h('p', {class:'muted'}, 'Aucun résultat pour cette sélection.'),
@@ -6901,7 +6903,7 @@ function assistantPage(importOnly = false) {
   const toggleExamples = h('button', {type:'button', hidden:true, 'aria-controls':'crm-assistant-examples',
     'aria-expanded':'true', onclick:() => setExamplesVisible(examples.hidden)}, 'Voir les exemples');
   const examples = h('div', {class:'crm-assistant-examples', id:'crm-assistant-examples', 'aria-label':'Exemples de questions'},
-    ['Comment demander les documents ?', 'Combien de WhatsApp non lus ?',
+    ['Comment demander les documents ?', 'Comment programmer un rappel ?', 'Combien de WhatsApp non lus ?',
       ...(canViewCatalogue ? ['Stock du Coral'] : []),
       ...(me.can.report ? ['Analyse l’activité commerciale cette semaine'] : []),
       ...(me.can.audit ? ['Pourquoi mon import Google Sheets a donné zéro hier ?'] : [])]
