@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 namespace OCP {
-	interface IUserManager {} interface IRequest {}
+	interface IUserManager {} interface IRequest {} interface IDBConnection {} interface IGroupManager {}
 	interface IConfig { public function getAppValue(string $app, string $key, string $default = ''): string; }
 	class Server { public static array $services = []; public static function get(string $name): object { return self::$services[$name]; } }
 }
@@ -68,9 +68,11 @@ namespace {
 	require __DIR__ . '/../callcrm/lib/Service/Assistant.php';
 	require __DIR__ . '/../callcrm/lib/Service/AssistantAnalysis.php';
 	require __DIR__ . '/../callcrm/lib/Service/AssistantHelp.php';
+	require __DIR__ . '/../callcrm/lib/Service/Analytics.php';
+	require __DIR__ . '/../callcrm/lib/Service/AssistantCustom.php';
 	require __DIR__ . '/../callcrm/lib/Service/ImportReport.php';
 	require __DIR__ . '/../callcrm/lib/Controller/AssistantController.php';
-	use OCA\CallCrm\Service\{Access, Assistant, AssistantAnalysis, AssistantHelp, ImportReport, Store};
+	use OCA\CallCrm\Service\{Access, Assistant, Analytics, AssistantAnalysis, AssistantCustom, AssistantHelp, ImportReport, Store};
 	use OCA\CallCrm\Controller\AssistantController;
 	use OCP\Http\Client\IClientService;
 
@@ -249,5 +251,69 @@ namespace {
 	$http->expectedModel = 'qwen3:4b';
 	verify($assistant->interpret('مصادر الزبائن هذا الأسبوع؟')['report'] === 'sources' && $http->calls === 2,
 		'Le modèle configuré est utilisé pour interpréter les questions.');
+	$calls = $http->calls;
+	foreach ([
+		['Taux de contact par commercial ce mois', ['calls_contact_rate'], 'user', ''],
+		['Appels perdus par heure la semaine dernière', ['in_lost'], 'hour', ''],
+		['Appels reçus par commercial hier', ['phone_in'], 'user', ''],
+		['Nouveaux prospects par source et par semaine', ['dossiers_n'], 'source', 'week'],
+		['Qui a fait le plus d’intéressés ce mois ?', ['calls_interested'], 'user', ''],
+		['Évolution des SMS envoyés ce mois', ['sms_n'], 'day', ''],
+		['مكالمات ضائعة هذا الأسبوع', ['in_lost'], '', ''],
+	] as [$text, $measures, $x, $series]) {
+		$plan = AssistantCustom::plan($text);
+		verify($plan === ['measures'=>$measures, 'x'=>$x, 'series'=>$series], 'Réglage du rapport : ' . $text);
+		Analytics::validate($plan, 1797177600);
+	}
+	foreach (['Combien de prospects intéressés sans rappel ?', 'Ventes TAKSIT par commercial', 'Rapport des imports', 'Mon agenda'] as $text) {
+		verify(AssistantCustom::plan($text) === null, 'Pas un rapport à la demande : ' . $text);
+	}
+	foreach (['Rapport d’activité d’hier', 'Fais-moi le rapport du mois dernier', 'Rapport du 01/12 au 10/12', 'تقرير اليوم'] as $text) verify(AssistantCustom::full($text), $text);
+	foreach (['Rapport de stock', 'Rapport des sources', 'Qui reçoit le rapport du jour ?', 'Envoyer le rapport du jour'] as $text) verify(!AssistantCustom::full($text), $text);
+	$visible = array_keys(array_filter(Analytics::MEASURES, static fn(array $item): bool => $item[0][0] !== '_'));
+	$described = array_keys(AssistantCustom::metrics()['measures']);
+	sort($visible); sort($described);
+	verify($visible === $described, 'Chaque mesure est expliquée.');
+	$today = new \DateTimeImmutable('2026-12-16');
+	verify(AssistantCustom::dates('en novembre', $today) === ['2026-11-01', '2026-11-30']
+		&& AssistantCustom::dates('depuis le 5/12', $today) === ['2026-12-05', '2026-12-16']
+		&& AssistantCustom::dates('le 31/12', $today) === ['2025-12-31', '2025-12-31']
+		&& AssistantCustom::dates('32/13', $today) === null, 'Dates écrites dans la question.');
+	$engine = new class extends Analytics {
+		public function __construct() {}
+		public function rows(string $ds, int $from, int $to): array {
+			$row = static fn(int $at, string $wilaya, bool $reached = true): array => ['at'=>$at, 'user'=>'', 'wilaya'=>$wilaya, 'result'=>'x', 'f'=>['reached'=>$reached, 'interested'=>false, 'qualified'=>false]];
+			return array_values(array_filter([...array_fill(0, 6, $row(1796690000, 'Alger')), ...array_fill(0, 4, $row(1796690000, 'Oran', false)),
+				...array_fill(0, 2, $row(1796600000, 'Alger')), ...array_fill(0, 5, $row(1796600000, 'Oran'))], static fn(array $item): bool => $item['at'] >= $from && $item['at'] < $to));
+		}
+	};
+	\OCP\Server::$services[Analytics::class] = $engine;
+	$day = ['from'=>'2026-12-08', 'to'=>'2026-12-08', 'start'=>1796684400, 'end'=>1796770800];
+	$admin = new Access('admin', ['analytics', 'export']);
+	$result = $assistant->custom($admin, ['measures'=>['calls_n'], 'x'=>'wilaya', 'series'=>''], $day, '', true, 1797177600);
+	$facts = implode(' ', $result['analysis']['facts']);
+	verify(str_contains($facts, '10, contre 7 avant (+3, +42,9 %)') && str_contains($facts, 'La hausse vient surtout de : Alger (+4). À l’inverse : Oran (−1).')
+		&& str_contains($result['analysis']['reference'], '2026-12-07 au 2026-12-07'), 'L’explication compare avec la veille et montre d’où vient la hausse : ' . $facts);
+	$result = $assistant->custom($admin, ['measures'=>['calls_contact_rate'], 'x'=>'', 'series'=>''], $day, '', false, 1797177600);
+	verify(str_contains(AssistantCustom::explain($result, null, null)['facts'][0], '60 %, soit 6 (clients joints) sur 10'), 'Le taux montre son calcul.');
+	$result = $assistant->custom($admin, ['measures'=>['calls_n'], 'x'=>'', 'series'=>''], $day, 'Appels saisis à Oran', false, 1797177600);
+	verify($result['rows'][0][1] === 4 && str_ends_with($result['title'], '· Oran'), 'La wilaya citée filtre le rapport.');
+	$request->fields = ['question'=>'Résultats saisis par wilaya hier'];
+	$res = (new AssistantController($request, $admin, $assistant))->ask();
+	verify($res->status === 200 && $res->data['report'] === 'custom' && $res->data['custom']['x'] === 'wilaya', 'La question lance le rapport à la demande.');
+	$request->fields = ['question'=>'Explique-moi ces chiffres', 'previous_report'=>'custom', 'custom'=>$res->data['custom'], 'previous_from'=>'2026-12-08', 'previous_to'=>'2026-12-08'];
+	$res = (new AssistantController($request, $admin, $assistant))->ask();
+	verify($res->data['range']['from'] === '2026-12-08' && !empty($res->data['analysis']['about']), 'L’explication porte sur le rapport affiché.');
+	$request->fields = ['report'=>'custom', 'custom'=>['measures'=>['DROP TABLE']]];
+	verify((new AssistantController($request, $admin, $assistant))->ask()->status === 400, 'Une mesure inconnue est refusée.');
+	verify((new AssistantController($request, new Access('commercial', []), $assistant))->ask()->status === 403, 'Le rapport à la demande exige le droit Mes analyses.');
+	$request->fields = ['question'=>'C’est quoi le taux de contact ?'];
+	$res = (new AssistantController($request, $admin, $assistant))->ask();
+	verify($res->data['report'] === 'custom' && str_contains($res->data['analysis']['about'][0], 'Clients joints divisés'), 'La définition est donnée avec le chiffre.');
+	$res = (new AssistantController($request, new Access('commercial', []), $assistant))->ask();
+	verify($res->data['report'] === 'guide' && str_contains($res->data['summary'], 'Clients joints divisés'), 'Sans le droit, la définition seule est donnée.');
+	$request->fields = ['report'=>'full'];
+	verify((new AssistantController($request, new Access('commercial', []), $assistant))->ask()->status === 403, 'Le rapport complet exige le droit Rapport.');
+	verify($http->calls === $calls, 'Aucun de ces rapports n’a besoin d’Ollama.');
 	echo "callcrm: assistant checks passed\n";
 }

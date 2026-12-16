@@ -156,7 +156,8 @@ class Analytics {
 				'data' => array_map(fn($k) => $this->value($first, $cells[$k][$s] ?? []), $xs)];
 		}
 		return ['dataset' => $ds, 'x' => array_map(fn($k) => $this->label($x, (string)$k), $xs), 'series' => $out,
-			'totals' => array_map(fn($m) => ['key' => $m, 'label' => self::MEASURES[$m][0], 'unit' => self::MEASURES[$m][3], 'value' => $this->value($m, $tot)], $measures),
+			'totals' => array_map(fn($m) => ['key' => $m, 'label' => self::MEASURES[$m][0], 'unit' => self::MEASURES[$m][3], 'value' => $this->value($m, $tot),
+				'parts' => self::MEASURES[$m][2][0] === 'ratio' ? array_map(fn($k) => $this->value($k, $tot), array_slice(self::MEASURES[$m][2], 1)) : []], $measures),
 			'truncated' => !$isTime && $x !== '' && count($cells) > self::MAX_X, 'rows' => count($rows)];
 	}
 
@@ -216,7 +217,7 @@ class Analytics {
 		return (string)($r[$d] ?? '');
 	}
 
-	private function label(string $d, string $v): string {
+	public function label(string $d, string $v): string {
 		if ($d === '') return 'Total';
 		if ($d === 'user' || $d === 'evaluator') return $v === '' ? 'Non attribué' : ($this->names[$v] ??= ($this->users->getDisplayName($v) ?: $v));
 		if ($d === 'team') return $v === '' ? 'Sans équipe' : (Access::teams()[$v] ?? $v);

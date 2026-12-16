@@ -6765,7 +6765,7 @@ function assistantPage(importOnly = false) {
       h('div', {class:'crm-assistant-compose'}, question, submit));
   }
   let lastBody;
-  let previousReport = '', previousImportType = 'all', previousRange = null;
+  let previousReport = '', previousImportType = 'all', previousRange = null, previousCustom = null;
 
   function showNotice(text, retry) {
     notice.classList.toggle('is-error', Boolean(retry));
@@ -6794,6 +6794,24 @@ function assistantPage(importOnly = false) {
     } catch (error) { showNotice(error.message); }
   }
 
+  function explain(data) {
+    if (submit.disabled) return;
+    lastBody = {report:data.report, query:data.query || '', period:data.range ? 'custom' : 'default', analyse:true};
+    if (data.range) { lastBody.from = data.range.from; lastBody.to = data.range.to; }
+    if (data.custom) lastBody.custom = data.custom;
+    if (data.import_type) lastBody.import_type = data.import_type;
+    load();
+  }
+
+  async function keep(data, button) {
+    button.disabled = true;
+    try {
+      await api('/analytics/saved', {method:'POST', body:{id:'', name:data.title.slice(0, 80), shared:false,
+        config:{...data.custom, chart:data.chart_type, period:'custom', from:data.range.from, to:data.range.to}}});
+      button.textContent = 'Enregistré';
+    } catch (error) { button.disabled = false; showNotice(error.message); }
+  }
+
   function renderReport(data) {
     const guide = data.report === 'guide';
     const range = data.range ? 'Du ' + data.range.from + ' au ' + data.range.to : 'Situation actuelle';
@@ -6816,6 +6834,9 @@ function assistantPage(importOnly = false) {
         h('div', {class:'crm-assistant-actions'},
           data.destination
             ? h('button', {type:'button', onclick:() => go(data.destination)}, screen) : '',
+          !guide && !data.analysis && data.rows.length && !['client','catalog','taksit_case','gestion_ged','gestion_guide'].includes(data.report) ? h('button', {type:'button', onclick:() => explain(data)}, 'Expliquer ces chiffres') : '',
+          data.custom && me.can.analytics ? h('button', {type:'button', onclick:event => keep(data, event.currentTarget)}, 'Enregistrer dans Mes analyses') : '',
+          data.html ? h('button', {type:'button', onclick:() => printReport(data.html)}, 'Imprimer / PDF') : '',
           data.can_export && me.can.export && data.rows.length ? h('button', {type:'button', onclick:() => excel(data)},
           data.offset !== undefined ? 'Exporter les lignes affichées' : 'Exporter en Excel') : '')),
       data.offset === undefined && data.total > rows.length ? h('p', {class:'muted'}, rows.length + ' résultats affichés sur ' + data.total + '.') : '',
@@ -6825,7 +6846,11 @@ function assistantPage(importOnly = false) {
         data.analysis.reference ? h('p', {class:'muted'}, data.analysis.reference) : '',
         data.analysis.facts.length ? h('ul', {}, data.analysis.facts.map(text=>h('li', {}, text))) : '',
         data.analysis.actions.length ? h('div', {}, h('h4', {}, 'Orientations proposées'),
-          h('ol', {}, data.analysis.actions.map(text=>h('li', {}, text)))) : '') : '',
+          h('ol', {}, data.analysis.actions.map(text=>h('li', {}, text)))) : '',
+        data.analysis.about?.length ? h('div', {}, h('h4', {}, 'Ce que comptent ces chiffres'),
+          h('ul', {}, data.analysis.about.map(text=>h('li', {}, text)))) : '') : '',
+      data.html ? reportFrame(data.html) : '',
+      data.chart?.series.length && data.chart_type !== 'kpi' ? anaChart(data.chart, data.chart_type) : '',
       guide && data.guide?.length ? h('ol', {class:'crm-assistant-steps'}, data.guide.map(step => h('li', {}, step))) : '',
       guide && data.guide?.length && data.topics?.length ? h('p', {class:'muted'}, 'Voir aussi') : '',
       guide ? h('div', {class:'bar'}, (data.topics || []).map(topic => h('button', {type:'button', onclick:()=>{
@@ -6833,7 +6858,7 @@ function assistantPage(importOnly = false) {
           lastBody = {report:'guide', query:topic.key, period:'default'};
           if (!importOnly) beginQuestion(topic.title);
           load();
-        }}, topic.title))) : indicators ? h('dl', {class:'crm-assistant-indicators'},
+        }}, topic.title))) : data.html ? '' : data.chart ? anaChart(data.chart, data.custom.x ? 'table' : 'kpi') : indicators ? h('dl', {class:'crm-assistant-indicators'},
           data.rows.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, new Intl.NumberFormat('fr-DZ').format(value))))) : rows.length ? h('div', {class:'crm-assistant-table'}, h('table', {class:'grid'}, h('thead', {},
         h('tr', {}, data.columns.map(label => h('th', {scope:'col'}, label)))), h('tbody', {}, rows)))
         : h('p', {class:'muted'}, 'Aucun résultat pour cette sélection.'),
@@ -6855,6 +6880,7 @@ function assistantPage(importOnly = false) {
       previousReport = data.report || '';
       previousImportType = data.import_type || 'all';
       previousRange = data.range;
+      previousCustom = data.custom || null;
       if (!importOnly && data.import_type && data.range) {
         lastBody = {report:'imports', period:'custom', from:data.range.from, to:data.range.to, import_type:data.import_type,
           analyse:!!data.analysis};
@@ -6886,6 +6912,7 @@ function assistantPage(importOnly = false) {
       if (previousReport) {
         lastBody.previous_report = previousReport;
         lastBody.import_type = previousImportType;
+        if (previousCustom) lastBody.custom = previousCustom;
         if (previousRange) {
           lastBody.previous_from = previousRange.from;
           lastBody.previous_to = previousRange.to;
@@ -6904,6 +6931,7 @@ function assistantPage(importOnly = false) {
     'aria-expanded':'true', onclick:() => setExamplesVisible(examples.hidden)}, 'Voir les exemples');
   const examples = h('div', {class:'crm-assistant-examples', id:'crm-assistant-examples', 'aria-label':'Exemples de questions'},
     ['Comment demander les documents ?', 'Comment programmer un rappel ?', 'Combien de WhatsApp non lus ?',
+      ...(me.can.analytics ? ['Appels perdus par heure cette semaine', 'Pourquoi les appels perdus changent cette semaine ?'] : []),
       ...(canViewCatalogue ? ['Stock du Coral'] : []),
       ...(me.can.report ? ['Analyse l’activité commerciale cette semaine'] : []),
       ...(me.can.audit ? ['Pourquoi mon import Google Sheets a donné zéro hier ?'] : [])]
@@ -6935,6 +6963,18 @@ function assistantPage(importOnly = false) {
     form, examples, asked, notice, results));
 }
 
+/** Rapport d’activité : HTML autonome du serveur, affiché à sa hauteur. */
+function reportFrame(html){
+ const frame=h('iframe',{title:'Rapport d’activité',style:'width:100%;min-height:70vh;border:0;background:#fff'});
+ frame.addEventListener('load',()=>{try{frame.style.height=(frame.contentDocument.body.scrollHeight+40)+'px';}catch(e){}});
+ frame.srcdoc='<!doctype html><meta charset="utf-8"><body style="margin:0;padding:12px;background:#fff">'+html+'</body>';
+ return frame;
+}
+function printReport(html){
+ const w=window.open('','_blank');if(!w)return false;
+ w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Rapport d’activité</title></head><body style="margin:16px;background:#fff">'+html+'</body></html>');
+ w.document.close();w.focus();w.print();return true;
+}
 async function reportPage(){
  const today=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
  const from=h('input',{type:'date',value:today,'aria-label':'Du'}),to=h('input',{type:'date',value:today,'aria-label':'Au'});
@@ -6943,11 +6983,9 @@ async function reportPage(){
  const gen=async()=>{msg.textContent='Génération…';out.replaceChildren(skel());
   try{const r=await api('/report?'+new URLSearchParams({from:from.value,to:to.value}));html=r.html;
    if(!me.can.report_settings)cfg.replaceChildren(h('p',{class:'muted'},r.auto.enabled?'Le rapport du jour est envoyé automatiquement à '+r.auto.time.replace(':',' h ')+' (sauf le vendredi).':'Envoi automatique désactivé.'));
-   const frame=h('iframe',{title:'Rapport d’activité',style:'width:100%;min-height:70vh;border:0;background:#fff'});out.replaceChildren(frame);frame.srcdoc='<!doctype html><meta charset="utf-8"><body style="margin:12px;background:#fff">'+html+'</body>';
-   frame.addEventListener('load',()=>{try{frame.style.height=(frame.contentDocument.body.scrollHeight+40)+'px';}catch(e){}});msg.textContent='';}
+   out.replaceChildren(reportFrame(html));msg.textContent='';}
   catch(e){out.replaceChildren();msg.textContent=e.message;}};
- const print=()=>{if(!html)return;const w=window.open('','_blank');if(!w){msg.textContent='Autorisez les fenêtres pour imprimer.';return;}
-  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Rapport d’activité</title></head><body style="margin:16px;background:#fff">'+html+'</body></html>');w.document.close();w.focus();w.print();};
+ const print=()=>{if(html&&!printReport(html))msg.textContent='Autorisez les fenêtres pour imprimer.';};
  const send=async e=>{const b=e.currentTarget;b.disabled=true;msg.textContent='Envoi…';
   try{const r=await api('/report/send',{method:'POST',body:{from:from.value,to:to.value}});msg.textContent='✔ Envoyé à '+r.sent+' adresse(s)'+(r.failed.length?' · échec : '+r.failed.join(', '):'')+'.';}
   catch(err){msg.textContent=err.message;}finally{b.disabled=false;}};

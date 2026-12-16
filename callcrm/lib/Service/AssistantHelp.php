@@ -86,6 +86,11 @@ final class AssistantHelp {
 		return $scores;
 	}
 
+	/** Tournure « comment… » sans équivoque, même si la question nomme un chiffre. */
+	public static function asksHow(string $question): bool {
+		return (bool)preg_match(self::HOW, self::key($question));
+	}
+
 	public static function isHow(string $question): bool {
 		$text = self::key($question);
 		return preg_match(self::HOW, $text) || (preg_match(self::MAYBE_HOW, $text) && !preg_match(self::FIGURES, $text));

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace OCA\CallCrm\Controller;
 
 use OCA\CallCrm\AppInfo\Application;
-use OCA\CallCrm\Service\{Access, Assistant, AssistantAnalysis, AssistantHelp, ImportReport};
+use OCA\CallCrm\Service\{Access, Assistant, AssistantAnalysis, AssistantCustom, AssistantHelp, ImportReport};
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\{NoAdminRequired, UserRateLimit};
 use OCP\AppFramework\Http\JSONResponse;
@@ -27,7 +27,7 @@ final class AssistantController extends Controller {
 		$query = $this->request->getParam('query', '');
 		$importType = $this->request->getParam('import_type', 'all');
 		$analyse = $this->request->getParam('analyse', false);
-		$summary = '';
+		$summary = $meaning = '';
 		$near = [];
 		if (!is_string($report) || ($report !== '' && !isset(Assistant::REPORTS[$report])) ||
 			!in_array($period, Assistant::PERIODS, true) || !is_string($question) || mb_strlen($question) > 500 ||
@@ -36,19 +36,36 @@ final class AssistantController extends Controller {
 		}
 		$analyse = $analyse || Assistant::wantsAnalysis($question);
 		$analysisFollowUp = false;
+		try {
+			$spec = $this->request->getParam('custom') === null ? null : AssistantCustom::clean($this->request->getParam('custom'));
+		} catch (\InvalidArgumentException $e) {
+			return new JSONResponse(['error'=>$e->getMessage()], 400);
+		}
 		if ($report === '') {
 			$question = trim($question);
 			if ($question === '') return new JSONResponse(['error' => 'Saisissez une question ou choisissez un rapport.'], 400);
 			$previous = $this->request->getParam('previous_report', '');
 			$followUp = Assistant::followUpPeriod($question);
-			$analysisFollowUp = in_array(AssistantHelp::key($question),
-				['et ton avis', 'ton avis', 'donne moi ton avis', 'que recommandes tu', 'quelles priorites', 'analyse ce resultat', 'واش رايك'], true)
-				&& in_array($previous, ['activity','sources','statuses','agents','reasons','callbacks','late_callbacks','interested','imports','agenda','whatsapp'], true);
+			$wanted = AssistantCustom::plan($question);
+			$custom = Assistant::reportAllowed($this->access, 'custom') ? $wanted : null;
+			$analysisFollowUp = (!$custom && AssistantCustom::explainsPrevious($question) || in_array(AssistantHelp::key($question),
+				['et ton avis', 'ton avis', 'donne moi ton avis', 'que recommandes tu', 'quelles priorites', 'analyse ce resultat', 'واش رايك'], true))
+				&& in_array($previous, ['activity','sources','statuses','agents','reasons','callbacks','late_callbacks','interested','imports','agenda','whatsapp', ...($spec ? ['custom'] : [])], true);
 			if ($analysisFollowUp) {
 				$plan = ['report'=>$previous, 'period'=>'default'];
 				$analyse = true;
-			} elseif ($followUp && in_array($previous, ['activity','sources','statuses','agents','reasons','callbacks','late_callbacks','interested','imports'], true)) {
+			} elseif ($followUp && in_array($previous, ['activity','sources','statuses','agents','reasons','callbacks','late_callbacks','interested','imports','full', ...($spec ? ['custom'] : [])], true)) {
 				$plan = ['report'=>$previous, 'period'=>$followUp];
+			} elseif ($wanted && $wanted['x'] === '' && AssistantCustom::defines($question) && AssistantHelp::find($question) === '') {
+				$plan = ['report'=>$custom ? 'custom' : 'guide', 'period'=>$custom ? Assistant::period($question) : 'default'];
+				$spec = $custom;
+				$analyse = true;
+				if (!$custom) $meaning = $summary = implode(' ', AssistantCustom::about($wanted['measures']));
+			} elseif ($custom && !AssistantHelp::asksHow($question) && ($custom['x'] !== '' || Assistant::period($question) !== 'default' || !AssistantHelp::isHow($question))) {
+				$plan = ['report'=>'custom', 'period'=>Assistant::period($question)];
+				$spec = $custom;
+			} elseif (!AssistantHelp::isHow($question) && AssistantCustom::full($question) && Assistant::reportAllowed($this->access, 'full')) {
+				$plan = ['report'=>'full', 'period'=>Assistant::period($question)];
 			} elseif (AssistantHelp::isHow($question) || AssistantHelp::find($question) !== '') {
 				$how = $this->assistant->how($this->access, $question);
 				$plan = ['report'=>'guide', 'period'=>'default', 'query'=>$how['topic']];
@@ -57,6 +74,10 @@ final class AssistantController extends Controller {
 			} else {
 				try {
 					$plan = $this->assistant->interpret($question);
+					if ($plan['report'] === 'custom' && Assistant::reportAllowed($this->access, 'custom')) {
+						$spec = $this->assistant->chooseCustom($question);
+						if (!$spec) $plan = ['report'=>'unsupported', 'period'=>'default'];
+					}
 				} catch (\Throwable $e) {
 					$plan = ['report'=>'guide', 'period'=>'default'];
 					$summary = 'Ollama est indisponible. Vous pouvez utiliser les rubriques d’aide ou sélectionner un rapport directement.';
@@ -77,7 +98,7 @@ final class AssistantController extends Controller {
 			if ($report === 'guide') $query = $plan['query'] ?? '';
 		}
 		// Question reconnue comme une aide sans tournure « comment » : même recherche, sans second appel à Ollama.
-		if ($report === 'guide' && trim($query) === '' && !$near && count(explode(' ', AssistantHelp::key($question))) > 2) {
+		if ($report === 'guide' && trim($query) === '' && !$near && $meaning === '' && count(explode(' ', AssistantHelp::key($question))) > 2) {
 			$scores = AssistantHelp::candidates($this->access, $question);
 			$query = AssistantHelp::clear($scores);
 			$near = array_slice(array_keys($scores), 0, 6);
@@ -113,6 +134,15 @@ final class AssistantController extends Controller {
 		} catch (\InvalidArgumentException $e) {
 			return new JSONResponse(['error' => $e->getMessage()], 400);
 		}
+		if ($report === 'custom' || $report === 'full') {
+			try {
+				if ($report === 'custom' && !$spec) throw new \InvalidArgumentException('Précisez le chiffre voulu, par exemple « appels perdus par heure cette semaine ».');
+				$result = $report === 'full' ? $this->assistant->full($range, $now) : $this->assistant->custom($this->access, $spec, $range, $question, $analyse, $now);
+			} catch (\InvalidArgumentException $e) {
+				return new JSONResponse(['error'=>$e->getMessage()], 400);
+			}
+			return new JSONResponse($result + ['report'=>$report, 'summary'=>$summary]);
+		}
 		$result = $report === 'guide'
 			? AssistantHelp::answer($this->access, $query, $near) + ['range'=>null, 'columns'=>[], 'rows'=>[], 'ids'=>[], 'can_export'=>false]
 			: $this->assistant->run($this->access, $report, $range, $query, $importType,
@@ -120,8 +150,10 @@ final class AssistantController extends Controller {
 		if ($analyse) {
 			$previousRange = AssistantAnalysis::previousRange($report, $range, $now);
 			$previous = $previousRange ? $this->assistant->run($this->access, $report, $previousRange) : null;
-			$result['analysis'] = AssistantAnalysis::build($report, $result, $previous, $previousRange);
+			$about = AssistantCustom::metrics()['reports'][$report] ?? '';
+			$analysis = AssistantAnalysis::build($report, $result, $previous, $previousRange);
+			$result['analysis'] = $analysis === null && $about === '' ? null : ($analysis ?? ['facts'=>[], 'actions'=>[], 'reference'=>'']) + ['about'=>$about === '' ? [] : [$about]];
 		}
-		return new JSONResponse($result + ['report'=>$report, 'summary'=>$summary]);
+		return new JSONResponse($result + ['report'=>$report, 'summary'=>$summary, 'query'=>$report === 'guide' ? '' : $query]);
 	}
 }

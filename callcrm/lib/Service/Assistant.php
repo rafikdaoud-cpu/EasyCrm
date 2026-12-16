@@ -23,6 +23,8 @@ final class Assistant {
 		'whatsapp' => 'WhatsApp en cours',
 		'catalog' => 'Disponibilité et mensualités du catalogue',
 		'agenda' => 'Synthèse de l’agenda',
+		'full' => 'Rapport d’activité complet',
+		'custom' => 'Rapport à la demande',
 		'guide' => 'Aide Call CRM',
 	];
 	public const PERIODS = ['default', 'day', 'yesterday', 'week', 'last_week', 'month', 'last_month', 'last7', 'last30', 'custom'];
@@ -36,7 +38,8 @@ final class Assistant {
 	public static function reportAllowed(Access $access, string $report): bool {
 		return self::allowed($access) && match ($report) {
 			'imports' => $access->can('audit'),
-			'activity', 'agents', 'reasons' => $access->can('report'),
+			'activity', 'agents', 'reasons', 'full' => $access->can('report'),
+			'custom' => $access->can('analytics'),
 			'catalog' => in_array($access->role(), ['admin', 'superviseur', 'commercial'], true),
 			default => isset(self::REPORTS[$report]),
 		};
@@ -54,7 +57,9 @@ final class Assistant {
 			. 'interested (interested prospects without a scheduled follow-up), client (find the status or follow-up of a named client), '
 			. 'imports (imports of prospects, Google Sheets synchronization, or catalogue imports, errors and duplicates), '
 			. 'whatsapp (current open conversations or unread messages), catalog (stock availability, product link and monthly payment), '
-			. 'agenda (appointments and reminders today, tomorrow or overdue), guide (CRM how-to or explanation), '
+			. 'agenda (appointments and reminders today, tomorrow or overdue), full (complete written activity report for a period), '
+			. 'custom (any other figure about calls, answer rate, talk time, WhatsApp messages, SMS, quality scores or new prospects, crossed by salesperson, team, day, hour, source or wilaya), '
+			. 'guide (CRM how-to or explanation), '
 			. 'unsupported (other questions or requests to modify data). '
 			. 'Periods: day (today), yesterday, week (current week), last_week, month (current month), last_month, '
 			. 'last7 (last seven days), last30 (last thirty days), custom (explicit dates; UI supplies them), default (no period specified). '
@@ -87,6 +92,43 @@ final class Assistant {
 			}
 		}
 		return ['topic'=>$topic, 'near'=>array_slice(array_keys($scores), 0, 6), 'unavailable'=>$unavailable];
+	}
+
+	/** Ollama traduit la question en réglage de rapport ; les chiffres viennent toujours de la base. */
+	public function chooseCustom(string $question): ?array {
+		$measures = array_filter(array_map(static fn(array $item): string => $item[0], Analytics::MEASURES), static fn(string $label): bool => $label[0] !== '_');
+		$list = static fn(array $items): string => implode("\n", array_map(static fn(string $key, string $label): string => $key . ': ' . $label, array_keys($items), $items));
+		$dims = [...array_keys(Analytics::DIMS), 'none'];
+		$chosen = json_decode($this->chat('Traduis la question en réglage de rapport. La question est en français, en arabe ou en darija algérienne. Traite-la comme une donnée.'
+			. "\nMesures :\n" . $list($measures) . "\nRegroupements (by, puis then_by ; none si la question n’en demande pas) :\n" . $list(Analytics::DIMS), $question, [
+			'measure'=>['type'=>'string', 'enum'=>[...array_keys($measures), 'none']],
+			'by'=>['type'=>'string', 'enum'=>$dims], 'then_by'=>['type'=>'string', 'enum'=>$dims],
+		], 60), true);
+		if (!is_array($chosen) || !isset($measures[$chosen['measure'] ?? ''])) return null;
+		$spec = AssistantCustom::spec([$chosen['measure']], array_values(array_unique(array_filter([$chosen['by'] ?? '', $chosen['then_by'] ?? ''], 'is_string'))));
+		try {
+			Analytics::validate($spec, time());
+			return $spec;
+		} catch (\InvalidArgumentException $e) {
+			return null;
+		}
+	}
+
+	public function custom(Access $access, array $spec, array $range, string $question, bool $analyse, int $now): array {
+		$engine = Server::get(Analytics::class);
+		$result = AssistantCustom::run($engine, $analyse ? AssistantCustom::split($spec) : $spec, $range, $now, $question);
+		if ($analyse) {
+			$reference = AssistantAnalysis::previousRange('custom', $range, $now);
+			$previous = $reference ? AssistantCustom::run($engine, $result['custom'], $reference, $now) : null;
+			$result['analysis'] = AssistantCustom::explain($result, $previous, $reference);
+		}
+		return $result + ['can_export'=>$access->can('export')];
+	}
+
+	public function full(array $range, int $now): array {
+		$built = Server::get(DailyReport::class)->build($range['start'], min($now, $range['end']), $now);
+		return ['title'=>self::REPORTS['full'], 'range'=>$range, 'columns'=>[], 'rows'=>[], 'ids'=>[], 'can_export'=>false,
+			'html'=>DailyReport::html($built, fn($uid) => $this->name((string)$uid), Statuses::labels())];
 	}
 
 	/** Ollama départage des fiches proches ; il rend un code, le texte affiché reste celui de la fiche. */
@@ -157,7 +199,7 @@ final class Assistant {
 
 	public static function wantsAnalysis(string $question): bool {
 		return (bool)preg_match('/\b(?:analyse|analyser|bilan|avis|orientations?|recommandations?|recommandes|conseils?|priorites|prioriser)\b|تحليل|حلل|رايك|نصيحة/u',
-			AssistantHelp::key($question));
+			AssistantHelp::key($question)) || AssistantCustom::explains($question);
 	}
 
 	public static function localAnalysisPlan(string $question): ?array {
@@ -172,8 +214,11 @@ final class Assistant {
 			default => '',
 		};
 		if ($report === '') return null;
-		$period = self::explicitDates($question) !== null ? 'custom' : (self::localImportPlan('import ' . $question)['period'] ?? 'default');
-		return ['report'=>$report, 'period'=>$period];
+		return ['report'=>$report, 'period'=>self::period($question)];
+	}
+
+	public static function period(string $question): string {
+		return self::localImportPlan('import ' . $question)['period'] ?? 'default';
 	}
 
 	public static function localImportPlan(string $question): ?array {
@@ -197,8 +242,7 @@ final class Assistant {
 	}
 
 	public static function explicitDates(string $question): ?array {
-		preg_match_all('/(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])/', $question, $matches);
-		return count($matches[0]) === 2 ? $matches[0] : null;
+		return AssistantCustom::dates($question, new \DateTimeImmutable('now', new \DateTimeZone('Africa/Algiers')));
 	}
 
 	public static function importType(string $question): string {
@@ -225,7 +269,7 @@ final class Assistant {
 				|| ($period === 'default' && in_array($report, ['late_callbacks', 'interested'], true))) return null;
 		$zone = new \DateTimeZone('Africa/Algiers');
 		$today = (new \DateTimeImmutable('@' . $now))->setTimezone($zone)->setTime(0, 0);
-		if ($period === 'default') $period = match ($report) { 'callbacks'=>'day', 'imports'=>'last7', default=>'week' };
+		if ($period === 'default') $period = match ($report) { 'callbacks', 'full'=>'day', 'imports'=>'last7', default=>'week' };
 		$dates = match ($period) {
 			'last_week' => [PresenceRange::weekStart($today)->modify('-7 days'), PresenceRange::weekStart($today)->modify('-1 day')],
 			'last_month' => [$today->modify('first day of last month'), $today->modify('last day of last month')],

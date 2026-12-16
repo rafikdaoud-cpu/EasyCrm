@@ -4,7 +4,7 @@ namespace OCA\CallCrm\Service;
 
 /** Interprète les compteurs CRM et propose des actions de suivi. */
 final class AssistantAnalysis {
-	private const COMPARABLE = ['activity', 'sources', 'statuses', 'agents', 'reasons'];
+	private const COMPARABLE = ['activity', 'sources', 'statuses', 'agents', 'reasons', 'custom'];
 
 	public static function previousRange(string $report, ?array $range, int $now): ?array {
 		if ($range === null || !in_array($report, self::COMPARABLE, true)) return null;
@@ -14,8 +14,8 @@ final class AssistantAnalysis {
 		$start = $range['start'] - $duration;
 		$end = $start + $elapsed;
 		$zone = new \DateTimeZone('Africa/Algiers');
-		$format = static fn(int $time) => (new \DateTimeImmutable('@' . $time))->setTimezone($zone)->format('d/m/Y H:i');
-		return ['start'=>$start, 'end'=>$end, 'from'=>$format($start), 'to'=>$format($end)];
+		$format = static fn(int $time) => (new \DateTimeImmutable('@' . $time))->setTimezone($zone)->format($report === 'custom' ? 'Y-m-d' : 'd/m/Y H:i');
+		return ['start'=>$start, 'end'=>$end, 'from'=>$format($start), 'to'=>$format($report === 'custom' ? $end - 1 : $end)];
 	}
 
 	private static function comparison(string $label, int $current, int $previous): string {
@@ -58,8 +58,8 @@ final class AssistantAnalysis {
 				if ($total === 0) {
 					$facts[] = 'Aucun résultat enregistré dans le périmètre et la période sélectionnés.';
 				} else {
-					$facts[] = 'Le premier poste est « ' . $rows[0][0] . ' » avec ' . $rows[0][1] . ' sur ' . $total .
-						' (' . number_format(100 * (int)$rows[0][1] / $total, 1, ',', ' ') . ' %).';
+					$amounts = static fn(array $data): array => array_column($data['rows'], 1, 0);
+					$facts = array_values(array_filter([AssistantCustom::shares($amounts($result)), $previous ? AssistantCustom::movers($amounts($result), $amounts($previous)) : '']));
 				}
 				if ($previous !== null) {
 					$label = match ($report) { 'agents'=>'Appels saisis', 'reasons'=>'Motifs de refus saisis', default=>'Dossiers actifs créés' };
