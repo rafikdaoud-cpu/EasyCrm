@@ -116,6 +116,7 @@ class Store {
 	public function withActivity(array $rows): array {
 		$ids = array_map(fn($r) => (int)$r['id'], $rows);
 		if (!$ids) return $rows;
+		if (count($ids) > 1000) return array_merge(...array_map(fn($part) => $this->withActivity($part), array_chunk($rows, 1000))); // limite de Nextcloud : 1 000 valeurs par requête
 		$q = $this->db->getQueryBuilder();
 		$q->select('prospect_id')->selectAlias($q->func()->max('created_at'), 'at')->from('callcrm_client_events')
 			->where($q->expr()->in('prospect_id', $q->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)))->groupBy('prospect_id');

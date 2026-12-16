@@ -20,6 +20,14 @@ function applyStatuses() {
   KINDS.tous = {t:'Tous les prospects', all:1};
   KINDS.archives = {t:'Dossiers archivés', all:1, archived:true};
 }
+/** Recharge les statuts et motifs après un refus du serveur : la page a pu rester ouverte pendant leur modification. */
+async function refreshStatuses() {
+  try {
+    const {statuses} = await api('/me');
+    if (!statuses || JSON.stringify(statuses) === JSON.stringify(me.statuses)) return false;
+    me.statuses = statuses; applyStatuses(); return true;
+  } catch (e) { return false; }
+}
 const inkOn = c => { const n = parseInt(String(c).slice(1), 16) || 0, l = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)); return l > 160 ? '#000' : '#fff'; };
 const badge = k => h('span', {class:'badge', style:'--bc:' + (STC[k] || '#888') + ';background:' + (STC[k] || '#888') + ';color:' + inkOn(STC[k] || '#888')}, ST[k] || k);
 const fmtD = t => Number(t) ? new Date(t * 1000).toLocaleDateString('fr-FR', {day:'2-digit', month:'2-digit', year:'numeric'}) : '';
@@ -1644,7 +1652,11 @@ async function detail(id) {
       sel=null;dirtyChecks.delete('call');callDone();
       form.style.display='none';
       if(advance)await next();else await detail(id);
-    } catch (e) { msg.textContent = e.offline ? 'Connexion indisponible.' : e.message; }
+    } catch (e) {
+      const changed = !e.offline && await refreshStatuses();
+      if (changed && RES.includes(sel)) pick(sel); // la note et la date de rappel sont conservées
+      msg.textContent = e.offline ? 'Connexion indisponible.' : changed ? 'Les statuts ou les motifs ont été modifiés par un responsable : la liste est à jour, choisissez de nouveau le motif puis enregistrez.' : e.message;
+    }
     finally{savingOutcome=false;}
   };
   const ro = !me.can.call;
@@ -1674,13 +1686,18 @@ async function detail(id) {
     infoBody,ro?'':imsg);
   let savedFields;
   const saveInfo=ro?null:h('button', {type:'button',class:'primary',onclick:async () => {
+      if (saveInfo.disabled) return;
       imsg.className = 'err'; imsg.textContent = '';
+      const done = text => { saveInfo.textContent = text; setTimeout(() => { saveInfo.textContent = 'Enregistrer les informations'; }, 2500); };
+      saveInfo.disabled = true;
       try { const current=collect(info);
         const snapshot=Object.fromEntries(Object.entries(current).filter(([key,value])=>JSON.stringify(savedFields[key])!==JSON.stringify(value)));
+        if (!Object.keys(snapshot).length) { imsg.className = 'muted'; imsg.textContent = 'Aucune modification à enregistrer.'; done('Rien à enregistrer'); return; }
         const result=await api('/prospects/' + id + '/update', {method:'POST', body: {...snapshot,_base_note:String(p.remarque||''),_edit_revision:d.edit_revision}});
         d.edit_revision=result.edit_revision;savedFields=current; if('remarque' in snapshot)p.remarque=snapshot.remarque;
-        for (const f of visF) if (f.key in snapshot) { if (f.builtin) p[f.key] = snapshot[f.key]; else (p.extra = p.extra || {})[f.key] = snapshot[f.key]; } paintView(); info.dispatchEvent(new CustomEvent('crm-saved',{detail:current})); imsg.className = 'muted'; imsg.textContent = 'Informations enregistrées.'; }
+        for (const f of visF) if (f.key in snapshot) { if (f.builtin) p[f.key] = snapshot[f.key]; else (p.extra = p.extra || {})[f.key] = snapshot[f.key]; } paintView(); info.dispatchEvent(new CustomEvent('crm-saved',{detail:current})); imsg.className = 'muted'; imsg.textContent = 'Informations enregistrées.'; done('✓ Enregistré'); }
       catch (e) { imsg.textContent = e.message; }
+      finally { saveInfo.disabled = false; }
     }}, 'Enregistrer les informations');
   if(!ro)edit.append(fieldsGrid(p,false,true));
   savedFields = collect(info);
