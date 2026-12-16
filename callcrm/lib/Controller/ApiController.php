@@ -499,6 +499,15 @@ class ApiController extends Controller {
 		return new JSONResponse(['ok' => true, 'status' => 'non_eligible']);
 	}
 
+	/** Un rappel appartient au commercial de la fiche : il est prévenu quand quelqu'un d'autre le programme. */
+	private function notifyCallback(array $p, ?int $cb): void {
+		$owner = (string)($p['assigned_to'] ?? ''); $uid = $this->a->uid();
+		if (!$cb || $owner === '' || $owner === $uid) { return; }
+		\OCA\CallCrm\Service\ClientNotify::send($owner, 'colleague_callback', 'colleague_callback', (string)$p['id'], [
+			'name' => trim(($p['lastname'] ?? '') . ' ' . ($p['firstname'] ?? '')) ?: (string)$p['phone'], 'colleague' => $this->um->getDisplayName($uid) ?: $uid,
+			'at' => (new \DateTimeImmutable('@' . $cb))->setTimezone(new \DateTimeZone(Prefs::all()['tz']))->format('d/m/Y à H:i')]);
+	}
+
 	/** Le service qualité corrige la qualification d'une fiche : aucun appel n'est créé, les résultats du commercial ne changent pas. */
 	#[NoAdminRequired]
 	public function reclassify(int $id): JSONResponse {
@@ -527,6 +536,7 @@ class ApiController extends Controller {
 		$text = 'Qualification modifiée : « ' . (Statuses::labels()[$from] ?? $from) . ' » → « ' . $sd['label'] . ' »' . ($reason !== '' ? ' · motif : ' . $reason : '');
 		$this->s->addClientNote($id, $uid, $text . ($note !== '' ? "\n" . $note : ''));
 		$this->s->audit($uid, 'reclassify', $id, $text);
+		$this->notifyCallback($p, $sd['callback'] ? $cb : null);
 		return new JSONResponse(['ok' => true]);
 	}
 
@@ -574,6 +584,7 @@ class ApiController extends Controller {
 			}
 		}
 		$this->s->update($id, ['status' => $res, 'callback_at' => $cb, 'last_note' => $note, 'last_call_at' => $now]);
+		$this->notifyCallback($p, $cb);
 		return new JSONResponse(['ok' => true, 'auto_closed' => $auto, 'attempts' => $n, 'max' => $max]);
 	}
 

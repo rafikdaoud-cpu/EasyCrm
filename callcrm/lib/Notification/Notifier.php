@@ -12,7 +12,7 @@ class Notifier implements INotifier {
 	public function getID(): string { return 'callcrm'; }
 	public function getName(): string { return 'Call CRM'; }
 	public function prepare(INotification $n, string $languageCode): INotification {
-		if ($n->getApp() !== 'callcrm' || !in_array($n->getSubject(), ['documents_started', 'documents_received', 'wa_routed', 'client_message', 'client_document', 'quality_eval', 'quality_ack', 'wa_wait', 'daily_report', 'colleague_call'], true)) {
+		if ($n->getApp() !== 'callcrm' || !in_array($n->getSubject(), ['documents_started', 'documents_received', 'wa_routed', 'client_message', 'client_document', 'quality_eval', 'quality_ack', 'wa_wait', 'daily_report', 'colleague_call', 'colleague_callback'], true)) {
 			throw new UnknownNotificationException();
 		}
 		$p = $n->getSubjectParameters();
@@ -35,6 +35,13 @@ class Notifier implements INotifier {
 		if ($n->getSubject() === 'colleague_call') {
 			$n->setParsedSubject(($p['colleague'] ?? 'Un collègue') . ' a répondu à votre client ' . $name . (($p['at'] ?? '') !== '' ? ' à ' . $p['at'] : '') . '.');
 			$n->setParsedMessage('Le client vous reste affecté. Ouvrez la fiche pour voir l’appel et son classement.');
+			$n->setLink($this->url->linkToRouteAbsolute('callcrm.page.index') . '#fiche=' . (int)$n->getObjectId());
+			$n->setIcon($this->url->getAbsoluteURL($this->url->imagePath('core', 'actions/phone.svg')));
+			return $n;
+		}
+		if ($n->getSubject() === 'colleague_callback') {
+			$n->setParsedSubject(($p['colleague'] ?? 'Un collègue') . ' a programmé un rappel pour votre client ' . $name . ' le ' . ($p['at'] ?? '') . '.');
+			$n->setParsedMessage('Ce rappel est dans votre liste « À rappeler ».');
 			$n->setLink($this->url->linkToRouteAbsolute('callcrm.page.index') . '#fiche=' . (int)$n->getObjectId());
 			$n->setIcon($this->url->getAbsoluteURL($this->url->imagePath('core', 'actions/phone.svg')));
 			return $n;
