@@ -203,7 +203,7 @@ Renseigner ces variables dans `/home/csmtak11/wa-nextcloud/.env` après vérific
 
 ```dotenv
 DARIJA_OLLAMA_URL=http://127.0.0.1:11435
-DARIJA_OLLAMA_MODEL=qwen3:14b
+DARIJA_OLLAMA_MODEL=csm-rapide
 DARIJA_OLLAMA_TIMEOUT=12
 ```
 
