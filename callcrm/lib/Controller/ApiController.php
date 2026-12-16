@@ -268,6 +268,7 @@ class ApiController extends Controller {
 		foreach (['call', 'assign', 'create', 'import', 'invite', 'teams', 'fields', 'labels', 'delete', 'all', 'audit', 'export', 'export_phone', 'mask', 'quality', 'quality_mine', 'quality_scope', 'quality_internal', 'quality_export', 'scripts', 'quality_grid', 'statuses', 'bot_learning', 'satisfaction', 'report', 'analytics'] as $k) { $can[$k] = $this->a->can($k); }
 		$can['duplicates'] = $this->a->canManageDuplicates();
 		$can['pilotage'] = $this->a->can('pilotage');
+		$can['reclassify'] = $this->a->can('reclassify');
 		$can['call_history'] = $this->a->canReadCallHistory();
 		$can['pilotage_details'] = $this->a->canReadPilotageDetails();
 		$can['report_settings'] = $this->a->isSuperAdmin();
@@ -472,6 +473,37 @@ class ApiController extends Controller {
 		$this->s->update($id, ['status' => 'non_eligible'], $uid, ['status' => Statuses::ROBOT] + $p);
 		$this->s->addClientNote($id, $uid, 'Classement du robot WhatsApp (non éligible) validé par ' . ($this->um->getDisplayName($uid) ?: $uid) . '.');
 		return new JSONResponse(['ok' => true, 'status' => 'non_eligible']);
+	}
+
+	/** Le service qualité corrige la qualification d'une fiche : aucun appel n'est créé, les résultats du commercial ne changent pas. */
+	#[NoAdminRequired]
+	public function reclassify(int $id): JSONResponse {
+		if (!$this->a->can('view') || !$this->a->can('reclassify')) { return $this->deny(); }
+		$p = $this->visible($id, true);
+		if (!$p) { return $this->err('Introuvable', Http::STATUS_NOT_FOUND); }
+		if (!$this->canEditClient($p)) { return $this->deny(); }
+		if (!empty($p['archived_at'])) { return $this->err('Cette fiche est archivée.', Http::STATUS_CONFLICT); }
+		$to = (string)$this->request->getParam('status', '');
+		$from = (string)$this->request->getParam('from', '');
+		$reason = trim((string)$this->request->getParam('reason', ''));
+		$note = trim((string)$this->request->getParam('note', ''));
+		$cb = (int)$this->request->getParam('callback_at', 0) ?: null;
+		if (!in_array($to, Statuses::results(), true)) { return $this->err('Statut invalide'); }
+		if ($from !== (string)$p['status']) { return $this->err('La fiche a changé. Rechargez-la avant d’enregistrer.', Http::STATUS_CONFLICT); }
+		if ($to === $from) { return $this->err('La fiche a déjà cette qualification.'); }
+		if (mb_strlen($note) > 2000) { return $this->err('Note trop longue (2 000 caractères maximum)'); }
+		$sd = Statuses::get($to);
+		if ($sd['callback'] && !$cb) { return $this->err('Date et heure de rappel obligatoires'); }
+		if ($sd['callback'] && ($e = Prefs::checkCallback($cb, time()))) { return $this->err($e); }
+		if ($sd['note'] && $note === '') { return $this->err('Une note est obligatoire pour « ' . $sd['label'] . ' »'); }
+		if ((!empty($sd['reason']) && $reason === '') || ($reason !== '' && !in_array($reason, $sd['reason_options'], true))) { return $this->err('Choisissez un motif valide pour « ' . $sd['label'] . ' »'); }
+		$uid = $this->a->uid();
+		try { $this->s->update($id, ['status' => $to, 'callback_at' => $sd['callback'] ? $cb : null], $uid, $p); }
+		catch (\DomainException $e) { return $this->err($e->getMessage(), Http::STATUS_CONFLICT); }
+		$text = 'Qualification modifiée : « ' . (Statuses::labels()[$from] ?? $from) . ' » → « ' . $sd['label'] . ' »' . ($reason !== '' ? ' · motif : ' . $reason : '');
+		$this->s->addClientNote($id, $uid, $text . ($note !== '' ? "\n" . $note : ''));
+		$this->s->audit($uid, 'reclassify', $id, $text);
+		return new JSONResponse(['ok' => true]);
 	}
 
 	#[NoAdminRequired]
@@ -1156,17 +1188,17 @@ class ApiController extends Controller {
 	}
 
 	/** Synthèse par commercial : appels, contacts utiles, intéressés et taux (même définition que l'écran Statistiques). */
-	private function perfRows(array $calls, callable $who): array {
+	private function perfRows(array $calls, callable $who, array $cases): array {
 		$cbk = Statuses::callbackKeys(); $by = [];
 		foreach ($calls as $c) {
 			$u = $c['user_id']; $by[$u]['n'] = ($by[$u]['n'] ?? 0) + (int)$c['n'];
 			if (!in_array($c['result'], $cbk, true) && $c['result'] !== 'faux_numero') { $by[$u]['contact'] = ($by[$u]['contact'] ?? 0) + (int)$c['n']; }
 			if ($c['result'] === 'interesse') { $by[$u]['int'] = ($by[$u]['int'] ?? 0) + (int)$c['n']; }
 		}
-		$out = [['Commercial', 'Appels', 'Contacts', 'Intéressés', 'Taux de contact', 'Taux d’intérêt']];
+		$out = [['Commercial', 'Résultats saisis', 'Fiches traitées', 'Contacts', 'Intéressés', 'Taux de contact', 'Taux d’intérêt']];
 		foreach ($by as $u => $r) {
 			$n = $r['n']; $ct = $r['contact'] ?? 0; $in = $r['int'] ?? 0;
-			$out[] = [$who($u), $n, $ct, $in, $n ? round(100 * $ct / $n) . ' %' : '', $ct ? round(100 * $in / $ct) . ' %' : ''];
+			$out[] = [$who($u), $n, $cases[$u] ?? 0, $ct, $in, $n ? round(100 * $ct / $n) . ' %' : '', $ct ? round(100 * $in / $ct) . ' %' : ''];
 		}
 		return $out;
 	}
@@ -1195,7 +1227,7 @@ class ApiController extends Controller {
 			foreach ($cf as $c) { $row[] = (string)($ex[$c['key']] ?? ''); }
 			$pros[] = $row; $np++;
 		}
-		$perf = $this->perfRows($this->s->callCounts($this->scope(), $f), $who);
+		$perf = $this->perfRows($this->s->callCounts($this->scope(), $f), $who, $this->s->caseCounts($this->scope(), $f));
 		$this->s->audit($this->a->uid(), 'export', null, (count($calls) - 1) . ' appel(s), ' . $np . ' prospect(s)' . ($ph ? ' avec téléphone' : ' sans téléphone') . ' (' . $this->a->role() . ')');
 		return new DataDownloadResponse($this->xlsx(['Synthèse' => $perf, 'Appels' => $calls, 'Prospects' => $pros]), 'callcrm_' . date('Ymd_His') . '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 	}
@@ -1488,6 +1520,37 @@ class ApiController extends Controller {
 		return new JSONResponse($rows);
 	}
 
+	/** Appels téléphoniques du standard par commercial (reçus + sortants), avec les règles du Pilotage commercial. */
+	#[NoAdminRequired]
+	public function phoneStats(): JSONResponse {
+		if (!$this->a->can('view')) { return $this->deny(); }
+		$f = $this->filters(); $sc = $this->scope();
+		if ($f['from'] <= 0 || $f['to'] <= $f['from'] || $f['to'] - $f['from'] > 92 * 86400 + 3600) { return $this->err('92 jours maximum'); }
+		$known = array_map('strval', array_column($this->commerciaux(), 'uid'));
+		$uids = $sc !== null ? [$sc] : ($f['users'] === null ? $known : array_values(array_intersect($known, $f['users'])));
+		$global = $f['users'] === null && $this->a->role() === 'admin';
+		$zone = new \DateTimeZone(Prefs::all()['tz']);
+		$dash = \OCP\Server::get(\OCA\CallCrm\Service\CallDashboard::class);
+		$cache = \OCP\Server::get(\OCP\ICacheFactory::class)->createDistributed('callcrm-phone');
+		$total = 0; $agents = array_fill_keys($uids, 0);
+		// Jour par jour : le Pilotage refuse plus de 10 000 détails à la fois.
+		$end = min($f['to'], time() + 1);
+		for ($d = (new \DateTimeImmutable('@' . $f['from']))->setTimezone($zone); $d->getTimestamp() < $end; $d = $next) {
+			$next = $d->modify('+1 day');
+			// Un jour fini depuis plus de 6 h ne change plus : calculé une fois, gardé 24 h.
+			$key = $d->getTimestamp() . ':' . md5(json_encode([$uids, $global, $zone->getName()]));
+			$day = $next->getTimestamp() < time() - 21600 ? $cache->get($key) : null;
+			if (!is_array($day)) {
+				$r = $dash->activity(['start' => $d->getTimestamp(), 'end' => $next->getTimestamp()], $uids, $global, $zone, '', null, false);
+				$day = ['total' => $r['inbound'] + $r['outbound'], 'agents' => array_map(fn($a) => $a['received'] + $a['outgoing'], $r['agents'])];
+				if ($next->getTimestamp() < time() - 21600) { $cache->set($key, $day, 86400); }
+			}
+			$total += $day['total'];
+			foreach ($day['agents'] as $u => $n) { $agents[$u] += $n; }
+		}
+		return new JSONResponse(['total' => $total, 'agents' => (object)$agents]);
+	}
+
 	#[NoAdminRequired]
 	public function stats(): JSONResponse {
 		if (!$this->a->can('view')) { return $this->deny(); }
@@ -1498,7 +1561,7 @@ class ApiController extends Controller {
 		foreach ($this->s->callTimes($sc, $f) as $t) { $hours[(int)(((($t + $tz) % 86400) + 86400) % 86400 / 3600)]++; }
 		$pr = Prefs::all();
 		$day0 = (new \DateTime('now', new \DateTimeZone($pr['tz'])))->setTime(0, 0, 0)->getTimestamp();
-		return new JSONResponse(['status' => $this->s->statusCounts($sc, $f), 'sources' => $this->s->sourceCounts($sc, $f), 'calls' => $this->s->callCounts($sc, $f), 'users' => $this->commerciaux(), 'hours' => $hours,
+		return new JSONResponse(['status' => $this->s->statusCounts($sc, $f), 'sources' => $this->s->sourceCounts($sc, $f), 'calls' => $this->s->callCounts($sc, $f), 'cases' => (object)$this->s->caseCounts($sc, $f), 'users' => $this->commerciaux(), 'hours' => $hours,
 			'reasons' => $this->s->reasonCounts($sc, $f), 'today' => $this->s->callsSince($sc, $day0), 'goal' => $pr['goal']]);
 	}
 }

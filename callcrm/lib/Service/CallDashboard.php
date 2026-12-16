@@ -132,8 +132,8 @@ class CallDashboard {
         ];
     }
 
-    public function activity(array $range, array $uids, bool $includeUnassigned, \DateTimeZone $zone, string $detail = '', ?int $slot = null): array {
-        $agents = array_fill_keys($uids, ['incoming'=>0, 'outgoing'=>0, 'outgoing_answered'=>0, 'outgoing_no_answer'=>0]);
+    public function activity(array $range, array $uids, bool $includeUnassigned, \DateTimeZone $zone, string $detail = '', ?int $slot = null, bool $callbacks = true): array {
+        $agents = array_fill_keys($uids, ['received'=>0, 'incoming'=>0, 'outgoing'=>0, 'outgoing_answered'=>0, 'outgoing_no_answer'=>0]);
         $start = (new \DateTimeImmutable('@'.$range['start']))->setTimezone($zone);
         $end = (new \DateTimeImmutable('@'.$range['end']))->setTimezone($zone);
         $days = (int)$start->diff($end)->days;
@@ -192,6 +192,9 @@ class CallDashboard {
                 array_keys(array_filter($call['agents'], static fn($agent) => $agent['answered'])),
                 $result['responders']
             ));
+            // Reçus par commercial : même règle que « Appels reçus » quand on choisit ce commercial.
+            $reached = array_unique(array_merge(array_keys($visible),$ringAgents));
+            foreach ($result['kind']==='answered' ? array_intersect($reached,$responders) : $reached as $uid) $agents[$uid]['received']++;
             if (!$includeUnassigned) $responders = array_intersect($responders,$uids);
             if ($result['kind']==='answered' && !$includeUnassigned && !$responders) continue;
             $time = (new \DateTimeImmutable('@'.$call['received_at']))->setTimezone($zone);
@@ -210,7 +213,7 @@ class CallDashboard {
             }
         }
         // Rappelés = un appel sortant vers ce numéro après l'appel manqué ou perdu (même après la période affichée).
-        $back = $this->calledBack($unanswered);
+        $back = $callbacks ? $this->calledBack($unanswered) : [];
         foreach ($unanswered as $i => $u) {
             if (!isset($back[$i])) continue;
             $totals[$u['kind'].'_called_back']++;

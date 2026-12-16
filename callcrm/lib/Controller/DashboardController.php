@@ -368,10 +368,10 @@ class DashboardController extends Controller {
     private function loggedCalls(array $uids, int $from, int $to): int {
         if (!$uids || $from >= $to) return 0;
         $q = $this->db->getQueryBuilder();
-        return (int)$q->select($q->func()->count('*'))->from('callcrm_calls')
-            ->where($q->expr()->in('user_id',$q->createNamedParameter($uids,\OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)))
-            ->andWhere($q->expr()->gte('created_at',$q->createNamedParameter($from)))
-            ->andWhere($q->expr()->lt('created_at',$q->createNamedParameter($to)))->executeQuery()->fetchOne();
+        return (int)$q->select($q->func()->count('*'))->from('callcrm_calls','c')->where(Store::NO_REPEAT)
+            ->andWhere($q->expr()->in('c.user_id',$q->createNamedParameter($uids,\OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)))
+            ->andWhere($q->expr()->gte('c.created_at',$q->createNamedParameter($from)))
+            ->andWhere($q->expr()->lt('c.created_at',$q->createNamedParameter($to)))->executeQuery()->fetchOne();
     }
 
     private function workload(array $uids, int $now): array {
@@ -414,8 +414,8 @@ class DashboardController extends Controller {
     }
     private function calls(string $uid,int $since): int {
         $q=$this->db->getQueryBuilder();
-        return (int)$q->select($q->func()->count('*'))->from('callcrm_calls')->where($q->expr()->eq('user_id',$q->createNamedParameter($uid)))
-            ->andWhere($q->expr()->gte('created_at',$q->createNamedParameter($since,\OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)))->executeQuery()->fetchOne();
+        return (int)$q->select($q->func()->count('*'))->from('callcrm_calls','c')->where(Store::NO_REPEAT)->andWhere($q->expr()->eq('c.user_id',$q->createNamedParameter($uid)))
+            ->andWhere($q->expr()->gte('c.created_at',$q->createNamedParameter($since,\OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)))->executeQuery()->fetchOne();
     }
     #[NoAdminRequired]
     public function followup(): JSONResponse {

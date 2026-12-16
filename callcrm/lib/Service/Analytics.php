@@ -257,7 +257,7 @@ class Analytics {
 				$labels = Statuses::labels();
 				$qualified = array_flip(array_filter(array_keys($labels), fn($k) => (bool)preg_match('/qualifi/i', $labels[$k])));
 				foreach ($q('SELECT c.created_at AS at, c.user_id AS user, c.result, p.source, p.c5 AS wilaya, p.c2 AS product FROM `*PREFIX*callcrm_calls` c
-						LEFT JOIN `*PREFIX*callcrm_prospects` p ON p.id = c.prospect_id WHERE c.created_at >= ? AND c.created_at < ?' . $w . ' LIMIT ' . (self::MAX_ROWS + 1), array_merge([$from, $to], $ids)) as $r) {
+						LEFT JOIN `*PREFIX*callcrm_prospects` p ON p.id = c.prospect_id WHERE ' . Store::NO_REPEAT . ' AND c.created_at >= ? AND c.created_at < ?' . $w . ' LIMIT ' . (self::MAX_ROWS + 1), array_merge([$from, $to], $ids)) as $r) {
 					$res = (string)$r['result'];
 					$r['f'] = ['reached' => !in_array($res, self::NOT_REACHED, true), 'interested' => $res === 'interesse', 'qualified' => isset($qualified[$res])];
 					$out[] = $r;

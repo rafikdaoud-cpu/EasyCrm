@@ -82,8 +82,10 @@ const TIPS = {  // explication affichée au survol de chaque carte
       'En attente':'Appels manqués pas encore rappelés ni classés : à rappeler.',
       'Clos':'Appels manqués réglés : rappelés par un commercial, client qui a rappelé, ou résultat saisi sur sa fiche.',
       'Délai moyen avant rappel':'Temps moyen entre l’appel manqué et le premier rappel d’un commercial.',
-      'Appels':'Appels saisis dans le CRM (résultat enregistré sur une fiche) sur la période.',
-      'Contacts':'Appels où le client a été joint. Taux de contact = contacts ÷ appels.',
+      'Résultats saisis':'Résultats enregistrés sur les fiches pendant la période. Le même résultat enregistré deux fois en moins d’une minute sur une fiche compte une seule fois.',
+      'Appels téléphoniques':'Appels reçus et sortants du standard, comme dans Pilotage commercial. Masqué avec un filtre par catégorie ou par résultat, que le standard ne connaît pas.',
+      'Fiches traitées':'Fiches différentes sur lesquelles un résultat a été saisi, comme « Dossiers traités » dans Pilotage commercial.',
+      'Contacts':'Résultats où le client a été joint. Taux de contact = contacts ÷ résultats saisis.',
       'Intéressés':'Contacts qui se sont montrés intéressés. Taux d’intérêt = intéressés ÷ contacts.',
       'À rappeler':'Fiches dont le dernier résultat est « sans réponse » ou « à rappeler ».',
       'Faux numéros':'Appels classés « faux numéro » : numéro erroné ou qui n’appartient pas au client.',
@@ -341,7 +343,8 @@ function chronology(pid){
   else if(e.kind==='whatsapp')body=[h('strong',{},b.direction==='in'?'⬅ Message reçu':'➡ Message envoyé'),b.text?h('p',{class:'crm-sms-text'},b.text):'',b.type!=='text'?h('small',{class:'muted'},'Pièce jointe'+(b.file?' : '+b.file:'')+' ('+b.type+')'):'',h('p',{},h('a',{href:'#wa='+b.conv_id},'Ouvrir la conversation'))];
   else if(e.kind==='archive')body=[b.archived?'Fiche archivée':'Fiche réactivée'];
   else if(e.kind==='share')body=[b.call_id ? 'Appel Yeastar '+b.call_id : ''];
-  else if(e.kind==='edit')body=Object.entries(b.changes||{}).map(([key,v])=>h('p',{},h('strong',{},(me.fields||[]).find(f=>f.key===key)?.label||key), ' · '+(v.from??'—')+' → '+(v.to??'—')));
+  else if(e.kind==='edit')body=Object.entries(b.changes||{}).map(([key,v])=>{const say=x=>x==null||x===''?'—':key==='status'?ST[x]||x:key==='callback_at'?fmt(Number(x)):x;
+    return h('p',{},h('strong',{},(me.fields||[]).find(f=>f.key===key)?.label||({status:'Statut',callback_at:'Rappel'})[key]||key),' · '+say(v.from)+' → '+say(v.to));});
   else body=[b.note||'Commentaire effacé', b.from!=null ? h('small',{},'Avant : '+b.from) : ''];
   return h('article',{class:'crm-event','data-kind':e.kind},h('div',{class:'bar'},h('strong',{},title[e.kind]||'Événement'),h('small',{},fmt(e.created_at))),h('div',{class:'crm-event-body'},body),h('small',{},e.author));
  };
@@ -1755,7 +1758,7 @@ async function detail(id) {
       h('div', {class:'crm-card-head'}, h('h3', {}, 'Résultat de l’appel'), h('span', {class:'muted crm-kbd-hint'}, 'Touches 1 à ' + Math.min(RES.length, 9))),
       h('div', {class:'res'}, RES.map((r, i) => h('button', {'data-r': r, style:'--sc:' + (STC[r] || '#888') + ';--si:' + inkOn(STC[r] || '#888'), onclick: () => pick(r)}, i < 9 ? h('kbd', {}, String(i + 1)) : '', ST[r]))),
       form)
-    : h('p', {class:'muted'}, 'Consultation seule.');
+    : me.can.reclassify && !p.archived_at ? reclassifyCard(p) : h('p', {class:'muted'}, 'Consultation seule.');
   ficheKeys = me.can.call ? {pid: String(id), res: RES, pick} : null;
   const timeline=chronology(id);
   const hasYeastar=me.can.assign||me.can.call||me.can.quality;
@@ -2572,11 +2575,11 @@ function hoursChart(hrs) {
   const best = hrs.indexOf(Math.max(...hrs));
   return h('div', {class:'card'},
     h('div', {style:'display:flex;align-items:flex-end;gap:3px;height:160px;padding-top:18px'}, hrs.map((n, i) =>
-      h('div', {title: i + 'h–' + (i + 1) + 'h : ' + n + ' appel(s)', style:'flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;min-width:0'},
+      h('div', {title: i + 'h–' + (i + 1) + 'h : ' + n + ' résultat(s)', style:'flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;min-width:0'},
         h('span', {style:'font-size:10px'}, n ? String(n) : ''),
         h('div', {style:'width:100%;border-radius:4px 4px 0 0;background:#3b82f6;opacity:' + (i === best ? 1 : .65) + ';height:' + (n / max * 100 * .85) + '%;min-height:' + (n ? 2 : 0) + 'px'})))),
     h('div', {style:'display:flex;gap:3px;margin-top:4px'}, hrs.map((n, i) => h('span', {style:'flex:1;text-align:center;font-size:10px;color:var(--color-text-maxcontrast)'}, String(i)))),
-    h('div', {class:'muted', style:'margin-top:6px'}, total + ' appel(s) — heure la plus active : ' + best + 'h–' + (best + 1) + 'h (' + hrs[best] + ')'));
+    h('div', {class:'muted', style:'margin-top:6px'}, total + ' résultat(s) — heure la plus active : ' + best + 'h–' + (best + 1) + 'h (' + hrs[best] + ')'));
 }
 function pilotagePage() {
   const uid=me.uid, canDetails=me.can.pilotage_details;
@@ -2994,6 +2997,33 @@ function sourceStats(rows, nameOf) {
 }
 // Contact = client joint : toutes les réponses sauf « Ne répond pas », « À rappeler (occupé) » et « Faux numéro » (Call CRM 0.58.99).
 const NOT_REACHED = ['injoignable', 'rappel', 'faux_numero'];
+/** Service qualité : corriger le statut d'une fiche sans enregistrer d'appel. */
+function reclassifyCard(p) {
+  const status = h('select', {'aria-label':'Nouvelle qualification'}, h('option', {value:''}, '— Nouvelle qualification —'), RES.filter(k => k !== p.status).map(k => h('option', {value:k}, ST[k])));
+  const reason = h('select', {'aria-label':'Motif', hidden:true}), cb = h('input', {type:'datetime-local', 'aria-label':'Date et heure de rappel', hidden:true});
+  const note = h('input', {'aria-label':'Note', maxlength:2000, placeholder:'Note (facultatif)'}), msg = h('p', {class:'err', role:'status'});
+  const send = h('button', {type:'submit', class:'primary', disabled:true}, 'Changer la qualification');
+  status.addEventListener('change', () => {
+    const d = STD[status.value] || {}, options = d.reason_options || [];
+    reason.replaceChildren(h('option', {value:''}, d.reason ? '— Motif obligatoire —' : '— Motif facultatif —'), ...options.map(x => h('option', {value:x}, x)));
+    reason.hidden = !options.length; reason.required = !!d.reason;
+    cb.hidden = !d.callback; cb.required = !!d.callback;
+    note.required = !!d.note; note.placeholder = d.note ? 'Note (obligatoire)' : 'Note (facultatif)';
+    send.disabled = !status.value; msg.textContent = '';
+  });
+  return h('section', {class:'card crm-reclassify'}, h('h3', {}, 'Qualification de la fiche'),
+    h('form', {class:'bar', onsubmit: async e => {
+      e.preventDefault();
+      if (send.disabled) return;
+      send.disabled = true; msg.textContent = '';
+      try {
+        await api('/prospects/' + p.id + '/reclassify', {method:'POST', body:{from:p.status, status:status.value, reason:reason.hidden ? '' : reason.value, note:note.value,
+          callback_at: !cb.hidden && cb.value ? Math.floor(new Date(cb.value).getTime() / 1000) : null}});
+        await detail(p.id);
+      } catch (x) { msg.textContent = x.message; send.disabled = false; }
+    }}, status, reason, cb, note, send), msg,
+    h('p', {class:'muted'}, 'Le changement est inscrit dans l’historique à votre nom. Il ne compte pas comme un résultat d’appel dans les statistiques.'));
+}
 async function stats() {
   const nameOf = u => (me.commerciaux.find(c => c.uid === u) || {name:u}).name;
   const box = h('div', {}, skel()), kpis = h('div', {class:'stats-kpis', 'aria-live':'polite'}), overview = h('div'), team = h('div'), teamTable = h('div');
@@ -3022,7 +3052,7 @@ async function stats() {
       const r = await api('/journal?' + p), pages = jsize ? Math.max(1, Math.ceil(r.total / jsize)) : 1;
       if (jpage > pages) { jpage = pages; return jload(); }
       const go3 = n => { jpage = n; jload(); };
-      jpg.replaceChildren(h('span', {class:'muted'}, r.total + ' appel(s) — page ' + jpage + ' / ' + pages),
+      jpg.replaceChildren(h('span', {class:'muted'}, r.total + ' ligne(s), répétitions comprises — page ' + jpage + ' / ' + pages),
         h('span', {}, h('button', {disabled: jpage <= 1, onclick: () => go3(jpage - 1)}, '◀ Précédent'), ' ', h('button', {disabled: jpage >= pages, onclick: () => go3(jpage + 1)}, 'Suivant ▶'), ' ',
           h('select', {onchange: e => { jsize = Number(e.target.value); try { localStorage.setItem('callcrm_jps2', String(jsize)); } catch (x) {} jpage = 1; jload(); }},
             [5, 10, 20, 0].map(n => h('option', {value:n, selected: n === jsize}, n ? n + ' par page' : 'Tout')))));
@@ -3062,6 +3092,7 @@ async function stats() {
       const cbk = new Set(Object.values(STD).filter(x => x.callback).map(x => x.key)), perf = {};
       s.calls.forEach(c => { const o = perf[c.user_id] = perf[c.user_id] || {n:0, ct:0, it:0}; const n = Number(c.n); o.n += n; if (!NOT_REACHED.includes(c.result)) o.ct += n; if (c.result === 'interesse') o.it += n; });
       Object.keys(s.today || {}).forEach(u => { perf[u] = perf[u] || {n:0, ct:0, it:0}; });
+      const phoneKpi = h('div', {class:'stats-kpi', title:tip('Appels téléphoniques')}, h('span', {}, 'Appels téléphoniques'), h('strong', {}, '…'), h('small', {}, 'reçus et sortants'));
       const pct = (a, b) => b ? Math.round(100 * a / b) + ' %' : '—';
       const goal = Number(s.goal) || 0;
       const rsum = (s.reasons || []).reduce((a, x) => a + Number(x.n), 0);
@@ -3071,12 +3102,14 @@ async function stats() {
       const kpi = (label, value, note, tone = '') => h('div', {class:'stats-kpi' + (tone ? ' ' + tone : ''), title:tip(label)}, h('span', {}, label), h('strong', {}, String(value)), note ? h('small', {}, note) : '');
       const todayAll = Object.values(s.today || {}).reduce((a, n) => a + Number(n), 0);
       kpis.replaceChildren(
-        kpi('Appels', totals.n, 'sur la période'),
+        kpi('Résultats saisis', totals.n, 'sur la période'),
+        phoneKpi,
+        kpi('Fiches traitées', Object.values(s.cases || {}).reduce((a, n) => a + Number(n), 0), 'fiches différentes'),
         kpi('Contacts', totals.ct, 'taux de contact ' + pct(totals.ct, totals.n), 'ok'),
         kpi('Intéressés', totals.it, 'taux d’intérêt ' + pct(totals.it, totals.ct), 'hot'),
         kpi('À rappeler', callbacks, 'sans réponse ou rappel'),
-        kpi('Faux numéros', byResult.faux_numero || 0, pct(byResult.faux_numero || 0, totals.n) + ' des appels', 'warn'),
-        kpi('Aujourd’hui', todayAll, goal && me.role === 'commercial' ? 'objectif ' + goal : 'appels du jour'));
+        kpi('Faux numéros', byResult.faux_numero || 0, pct(byResult.faux_numero || 0, totals.n) + ' des résultats', 'warn'),
+        kpi('Aujourd’hui', todayAll, goal && me.role === 'commercial' ? 'objectif ' + goal : 'résultats saisis du jour'));
       const bars = (entries, colorOf) => {
         const max = Math.max(1, ...entries.map(([, n]) => n)), sumN = entries.reduce((a, [, n]) => a + n, 0);
         return entries.length ? h('div', {class:'stats-bars'}, entries.map(([label, n, key]) => h('div', {class:'stats-bar'},
@@ -3088,19 +3121,21 @@ async function stats() {
       const reasonEntries = (s.reasons || []).map(x => [x.reason, Number(x.n), '']).sort((a, b) => b[1] - a[1]);
       overview.replaceChildren(
         h('div', {class:'stats-grid'},
-          h('section', {class:'card stats-panel'}, h('h3', {}, 'Résultats des appels'), h('p', {class:'muted'}, 'Tous les résultats de la période, rappels compris ; plusieurs appels sur un dossier comptent séparément.'), bars(resultEntries, k => STC[k] || '#3b82f6')),
-          h('section', {class:'card stats-panel'}, h('h3', {}, 'Appels par heure'), hbox),
+          h('section', {class:'card stats-panel'}, h('h3', {}, 'Résultats des appels'), h('p', {class:'muted'}, 'Tous les résultats saisis sur la période, rappels compris ; plusieurs résultats sur une fiche comptent séparément, sauf s’ils sont identiques et enregistrés en moins d’une minute.'), bars(resultEntries, k => STC[k] || '#3b82f6')),
+          h('section', {class:'card stats-panel'}, h('h3', {}, 'Résultats saisis par heure'), hbox),
           h('section', {class:'card stats-panel'}, h('h3', {}, 'Motifs de refus'), bars(reasonEntries, () => '#f97316')),
           h('section', {class:'card stats-panel'}, h('h3', {}, 'Dossiers par statut'), statusChart(s.status))), sourceStats(s.sources || [], nameOf));
-      const perfRows = Object.entries(perf).map(([u, o]) => ({u, name:nameOf(u), today:Number((s.today || {})[u] || 0), ...o, rc:o.n ? o.ct / o.n : 0, ri:o.ct ? o.it / o.ct : 0}));
-      const cols = [['name','Commercial'],['today', goal ? 'Aujourd’hui / objectif' : 'Aujourd’hui'],['n','Appels'],['ct','Contacts'],['rc','Taux de contact'],['it','Intéressés'],['ri','Taux d’intérêt']];
+      let phone = null;
+      const toRow = ([u, o]) => ({u, name:nameOf(u), today:Number((s.today || {})[u] || 0), ...o, tel:phone ? Number(phone[u] || 0) : -1, cases:Number((s.cases || {})[u] || 0), rc:o.n ? o.ct / o.n : 0, ri:o.ct ? o.it / o.ct : 0});
+      let perfRows = Object.entries(perf).map(toRow);
+      const cols = [['name','Commercial'],['today', goal ? 'Aujourd’hui / objectif' : 'Aujourd’hui'],['n','Résultats saisis'],['tel','Appels téléphoniques'],['cases','Fiches traitées'],['ct','Contacts'],['rc','Taux de contact'],['it','Intéressés'],['ri','Taux d’intérêt']];
       const best = k => Math.max(0, ...perfRows.map(r => r[k]));
       const drawTeam = () => {
         const rows = perfRows.slice().sort((a, b) => { const o = perfSort.k === 'name' ? a.name.localeCompare(b.name, 'fr') : a[perfSort.k] - b[perfSort.k]; return (perfSort.d === 'desc' ? -o : o) || a.name.localeCompare(b.name, 'fr'); });
         const cell = (r, k) => {
           if (k === 'name') return h('td', {}, h('strong', {}, r.name));
           if (k === 'today') return h('td', {}, r.today + (goal ? ' / ' + goal + ' ' : ''), goal ? h('span', {class:'pbar'}, h('span', {style:'width:' + Math.min(100, Math.round(100 * r.today / goal)) + '%'})) : '');
-          const v = k === 'rc' ? pct(r.ct, r.n) : k === 'ri' ? pct(r.it, r.ct) : r[k];
+          const v = k === 'tel' && !phone ? '—' : k === 'rc' ? pct(r.ct, r.n) : k === 'ri' ? pct(r.it, r.ct) : r[k];
           return h('td', {class: r[k] && r[k] === best(k) && perfRows.length > 1 ? 'stats-best' : ''}, String(v));
         };
         teamTable.replaceChildren(perfRows.length ? h('div', {class:'presence-table'}, h('table', {class:'t'},
@@ -3113,6 +3148,15 @@ async function stats() {
         h('section', {class:'card stats-panel'}, h('h3', {}, me.can.all ? 'Performance par commercial' : 'Ma performance'), teamTable,
           h('p', {class:'muted'}, 'Contact = appel abouti (hors « sans réponse / à rappeler » et faux numéro). Taux d’intérêt = intéressés / contacts. En vert : meilleur résultat de l’équipe.')),
         h('section', {class:'card stats-panel'}, h('h3', {}, 'Résultats par commercial'), callResponsesTable(s.calls)));
+      // Appels du standard : chargés après, pour ne pas retarder la page.
+      const showPhone = (value, note) => phoneKpi.replaceChildren(h('span', {}, 'Appels téléphoniques'), h('strong', {}, String(value)), h('small', {}, note));
+      if (p.get('cat') || p.get('result')) showPhone('—', 'sans filtre catégorie ou résultat');
+      else api('/stats/phone?' + p).then(r => {
+        if (jp !== p) return;
+        phone = r.agents; showPhone(r.total, 'reçus et sortants');
+        Object.keys(phone).forEach(u => { if (Number(phone[u])) perf[u] = perf[u] || {n:0, ct:0, it:0}; });
+        perfRows = Object.entries(perf).map(toRow); drawTeam();
+      }).catch(e => showPhone('—', e.message));
     } catch (e) { box.replaceChildren(h('p', {class:'err'}, e.message)); }
     rbtn.disabled = false; rbtn.textContent = '↻ Actualiser';
   };
@@ -3347,7 +3391,7 @@ function commPicker(title) {
         h('label', {}, all, ' Tout cocher / décocher'), ...boxes.map(x => h('label', {style:'display:block'}, x.cb, ' ' + x.u.name)))),
     values: () => boxes.filter(x => x.cb.checked).map(x => x.u.uid)};
 }
-const AUDIT = {transfer:'Transfert', status:'Changement de statut', auto_close:'Clôture automatique', assign:'Affectation', import:'Import', distribute:'Répartition', release:'Réattribution', delete:'Suppression', export:'Export', settings:'Réglages', sim:'Simulation cuisine', wa_route:'Orientation WhatsApp par poste'};
+const AUDIT = {transfer:'Transfert', reclassify:'Qualification modifiée', status:'Changement de statut', auto_close:'Clôture automatique', assign:'Affectation', import:'Import', distribute:'Répartition', release:'Réattribution', delete:'Suppression', export:'Export', settings:'Réglages', sim:'Simulation cuisine', wa_route:'Orientation WhatsApp par poste'};
 function auditCard() {
   const box = h('div'), out = h('div', {class:'muted'});
   const act = h('select', {}, h('option', {value:''}, 'Toutes les actions'), Object.entries(AUDIT).map(([k, l]) => h('option', {value:k}, l)));
@@ -5432,7 +5476,7 @@ function crmChat() {
     await talk('apps/files_sharing/api/v1/shares', {method:'POST', body:{shareType:10, shareWith:token, path:'/Talk/' + name, talkMetaData: JSON.stringify({messageType:'comment'})}});
   }
 
-  refreshRooms(); setInterval(() => { if (document.visibilityState !== 'hidden') refreshRooms(); }, 15000);
+  refreshRooms(); setInterval(() => { if (document.visibilityState !== 'hidden') refreshRooms(); }, 30000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshRooms(); });
 }
 (async () => {
@@ -5468,19 +5512,22 @@ function crmChat() {
   const openHash=()=>{const m=/^#(fiche|wa|evaluation|qualite|rapport)=(\d+)$/.exec(location.hash||'');if(m){m[1]==='rapport'?(tab='rapport',reportPage()):m[1]==='qualite'?(tab='qualite',qualityPage(m[2])):m[1]==='evaluation'?(tab='evaluations',myEvaluationsPage(m[2])):m[1]==='wa'?waConv(Number(m[2]),()=>waList(0,{})):detail(Number(m[2]));history.replaceState(null,'',location.pathname+location.search);}};
   openHash();window.addEventListener('hashchange',openHash);
   try { crmChat(); } catch (e) {}
-  refreshYeastarRuntime().then(pollYeastar);setInterval(pollYeastar,3000);setInterval(refreshYeastarRuntime,30000);
+  refreshYeastarRuntime().then(pollYeastar);setInterval(pollYeastar,3000);
+  // Réglage du standard : relu toutes les 5 minutes, ou toutes les 30 s tant qu’il n’est pas connu.
+  let runtimeAt=Date.now();setInterval(()=>{if(yeastarRuntime.enabled&&Date.now()-runtimeAt<300000)return;runtimeAt=Date.now();refreshYeastarRuntime();},30000);
   setInterval(() => updateMyPresence(), 30000);
   setInterval(refreshPresenceBoard, 15000);
   setInterval(refreshPersonalTimes, 15000);
-  setInterval(refreshMyDay, 15000);
-  if (['commercial','admin','superviseur'].includes(me.role)) { const pm = async () => { try { const r = await apiShared('/missed?period=day'); if (Array.isArray(r?.rows)) { missedCache = r; paintMissedBadge(); } } catch (e) {} }; pm(); setInterval(pm, 60000); }
+  setInterval(refreshMyDay, 30000);
+  if (['commercial','admin','superviseur'].includes(me.role)) { const pm = async () => { if (document.hidden) return; try { const r = await apiShared('/missed?period=day'); if (Array.isArray(r?.rows)) { missedCache = r; paintMissedBadge(); } } catch (e) {} }; pm(); setInterval(pm, 60000); document.addEventListener('visibilitychange', pm); }
   window.addEventListener('online', () => { updateMyPresence(); refreshPresenceBoard(); refreshPersonalTimes(); refreshMyDay(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { updateMyPresence(); refreshPresenceBoard(); refreshPersonalTimes(); refreshMyDay(); } });
   if (window.Notification && Notification.permission === 'default') Notification.requestPermission();
-  checkAnnouncements(); setInterval(checkAnnouncements, 15000);
+  checkAnnouncements(); setInterval(checkAnnouncements, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkAnnouncements(); });
   checkReminders(); setInterval(checkReminders, 30000);
-  setInterval(paintWa, 20000);
+  // Onglet caché : une fois par minute, pour garder la notification des nouveaux messages.
+  let waTick = 0; setInterval(() => { if (!document.hidden || ++waTick % 2 === 0) paintWa(); }, 30000);
 })();
 
 /* ---- Tableaux : colonnes affichables / masquables et redimensionnables, pagination 5 / 10 / 20.

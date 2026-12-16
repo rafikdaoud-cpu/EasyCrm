@@ -102,7 +102,7 @@ class DailyReport {
 		$sources = [];
 		foreach ($created as $r) $sources[(string)$r['source']]['created'] = (int)$r['n'];
 		foreach ($this->db->executeQuery('SELECT p.source, c.result, COUNT(*) AS n FROM `*PREFIX*callcrm_calls` c JOIN `*PREFIX*callcrm_prospects` p ON p.id = c.prospect_id
-			WHERE c.created_at >= ? AND c.created_at < ?' . $in('c.user_id') . ' GROUP BY p.source, c.result', array_merge([$from, $to], $ids))->fetchAll() as $r) {
+			WHERE ' . Store::NO_REPEAT . ' AND c.created_at >= ? AND c.created_at < ?' . $in('c.user_id') . ' GROUP BY p.source, c.result', array_merge([$from, $to], $ids))->fetchAll() as $r) {
 			if ($r['result'] === 'interesse') $sources[(string)$r['source']]['interested'] = ($sources[(string)$r['source']]['interested'] ?? 0) + (int)$r['n'];
 			if (in_array($r['result'], $qualified, true)) $sources[(string)$r['source']]['qualified'] = ($sources[(string)$r['source']]['qualified'] ?? 0) + (int)$r['n'];
 		}

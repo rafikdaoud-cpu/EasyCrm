@@ -37,6 +37,9 @@ namespace {
     checkPilotage($quality->can('pilotage') && !$quality->canReadPilotageDetails() && !$quality->can('teams'),
         'Le profil qualité consulte les indicateurs sans gérer les groupes ni accéder au détail.');
     checkPilotage($quality->isQuality(), 'Le profil qualité suit tous les commerciaux sans équipe attribuée.');
+    checkPilotage($quality->can('reclassify') && !$quality->can('call'), 'Le profil qualité change la qualification sans pouvoir appeler.');
+    Server::$config->values['role_rights'] = json_encode(['_profiles'=>['p_controle'], 'reclassify'=>[]]);
+    checkPilotage(!$quality->can('reclassify'), 'Le droit de qualification se retire dans Droits des profils.');
     Server::$config->values['role_rights'] = json_encode(['_profiles'=>['p_controle'], 'mask'=>['p_controle'], 'quality'=>['p_controle'], 'all'=>['p_controle']]);
     checkPilotage($quality->can('mask') && $quality->canReadCallHistory(), 'Le profil qualité lit l’historique des appels, numéros masqués.');
     Server::$config->values['role_rights'] = json_encode(['_profiles'=>['p_controle'], 'quality'=>[]]);
@@ -47,6 +50,7 @@ namespace {
     unset(Server::$config->values['role_rights']);
     $groups->group = 'callcrm_commercial';
     checkPilotage(!(new Access($session, $groups))->can('pilotage'), 'Un commercial ordinaire reste exclu.');
+    checkPilotage(!(new Access($session, $groups))->can('reclassify'), 'Un commercial ne change pas la qualification sans appel.');
     checkPilotage((new Access($session, $groups))->canReadCallHistory(), 'Le commercial garde son historique.');
     $groups->group = 'callcrm_superviseur';
     checkPilotage(!(new Access($session, $groups))->isQuality(), 'Un superviseur garde son périmètre d’équipe.');

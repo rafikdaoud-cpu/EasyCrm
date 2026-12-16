@@ -122,7 +122,7 @@ class Store {
 			->where($q->expr()->in('prospect_id', $q->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)))->groupBy('prospect_id');
 		$events = array_column($q->executeQuery()->fetchAll(), 'at', 'prospect_id');
 		$q = $this->db->getQueryBuilder();
-		$q->select('prospect_id', 'user_id', 'reason', 'created_at', 'id')->from('callcrm_calls')
+		$q->select('prospect_id', 'user_id', 'result', 'reason', 'created_at', 'id')->from('callcrm_calls')
 			->where($q->expr()->in('prospect_id', $q->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)))->orderBy('created_at', 'ASC')->addOrderBy('id', 'ASC');
 		$latest = array_column($q->executeQuery()->fetchAll(), null, 'prospect_id'); // le dernier appel l'emporte
 		$q = $this->db->getQueryBuilder();
@@ -136,11 +136,12 @@ class Store {
 			$r['modified_at'] = max((int)$r['created_at'], (int)($r['last_call_at'] ?? 0), (int)($events[$id] ?? 0));
 			$byStatus = isset($classed[$id]) && (int)$classed[$id]['created_at'] > (int)($latest[$id]['created_at'] ?? 0);
 			$r['handled_by'] = $byStatus ? $classed[$id]['user_id'] : ($latest[$id]['user_id'] ?? null);
-			$r['response_reason'] = $latest[$id]['reason'] ?? null;
+			$r['response_reason'] = ($latest[$id]['result'] ?? null) === $r['status'] ? $latest[$id]['reason'] : null;
 		}
 		return $rows;
 	}
-	private const RESPONSE_REASON_SQL = "(SELECT NULLIF(c.reason, '') FROM *PREFIX*callcrm_calls c WHERE c.prospect_id = p.id ORDER BY c.created_at DESC, c.id DESC LIMIT 1)";
+	// Motif du dernier classement ; vide si le statut a été changé depuis (qualité, changement en masse).
+	private const RESPONSE_REASON_SQL = "(SELECT CASE WHEN c.result = p.status THEN NULLIF(c.reason, '') END FROM *PREFIX*callcrm_calls c WHERE c.prospect_id = p.id ORDER BY c.created_at DESC, c.id DESC LIMIT 1)";
 	// « Traité par » : l'auteur du dernier classement, appel ou changement de statut (robot WhatsApp compris).
 	private const STATUS_EVENT_SQL = "FROM *PREFIX*callcrm_client_events e WHERE e.prospect_id = p.id AND e.kind = 'edit' AND e.body LIKE '%\"status\":%'";
 	private const HANDLED_BY_SQL = "(CASE WHEN COALESCE((SELECT MAX(e.created_at) " . self::STATUS_EVENT_SQL . "), 0) > COALESCE((SELECT MAX(c.created_at) FROM *PREFIX*callcrm_calls c WHERE c.prospect_id = p.id), 0)"
@@ -600,13 +601,19 @@ class Store {
 		TeamScope::prospects($qb);
 		return (int)$qb->executeQuery()->fetchOne();
 	}
-	/** Nombre d'appels passés depuis $since, par commercial (user_id => n). */
+	/**
+	 * Écarte les répétitions : même fiche, même commercial et même résultat enregistrés à nouveau moins d'une minute après.
+	 * Seul le dernier enregistrement est compté (le journal les montre tous). La table des appels porte l'alias « c ».
+	 */
+	public const NO_REPEAT = 'NOT EXISTS (SELECT 1 FROM `*PREFIX*callcrm_calls` r WHERE r.prospect_id = c.prospect_id AND r.user_id = c.user_id AND r.result = c.result AND r.id > c.id AND r.created_at >= c.created_at AND r.created_at < c.created_at + 60)';
+
+	/** Nombre de résultats saisis depuis $since, par commercial (user_id => n). */
 	public function callsSince(?string $uid, int $since): array {
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('user_id')->selectAlias($qb->func()->count('*'), 'n')->from('callcrm_calls')->groupBy('user_id')
-			->where($qb->expr()->gte('created_at', $qb->createNamedParameter($since, IQueryBuilder::PARAM_INT)));
-		if ($uid !== null) { $qb->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($uid))); }
-		TeamScope::actors($qb);
+		$qb->select('c.user_id')->selectAlias($qb->func()->count('*'), 'n')->from('callcrm_calls', 'c')->groupBy('c.user_id')
+			->where($qb->expr()->gte('c.created_at', $qb->createNamedParameter($since, IQueryBuilder::PARAM_INT)))->andWhere(self::NO_REPEAT);
+		if ($uid !== null) { $qb->andWhere($qb->expr()->eq('c.user_id', $qb->createNamedParameter($uid))); }
+		TeamScope::actors($qb, 'c.user_id');
 		$o = []; foreach ($qb->executeQuery()->fetchAll() as $r) { $o[$r['user_id']] = (int)$r['n']; }
 		return $o;
 	}
@@ -617,7 +624,7 @@ class Store {
 			->innerJoin('c', 'callcrm_prospects', 'p', $qb->expr()->eq('c.prospect_id', 'p.id'))
 			->groupBy('c.reason')->orderBy('n', 'DESC');
 		$this->logWhere($qb, $uid, $f);
-		$qb->andWhere($qb->expr()->isNotNull('c.reason'))->andWhere($qb->expr()->neq('c.reason', $qb->createNamedParameter('')));
+		$qb->andWhere(self::NO_REPEAT)->andWhere($qb->expr()->isNotNull('c.reason'))->andWhere($qb->expr()->neq('c.reason', $qb->createNamedParameter('')));
 		return $qb->executeQuery()->fetchAll();
 	}
 	public function unassigned(): array {
@@ -645,7 +652,7 @@ class Store {
 	public function callCounts(?string $uid, array $f = []): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('c.user_id', 'c.result')->selectAlias($qb->func()->count('*'), 'n')->from('callcrm_calls', 'c')
-			->innerJoin('c', 'callcrm_prospects', 'p', $qb->expr()->eq('c.prospect_id', 'p.id'))->groupBy('c.user_id', 'c.result');
+			->innerJoin('c', 'callcrm_prospects', 'p', $qb->expr()->eq('c.prospect_id', 'p.id'))->where(self::NO_REPEAT)->groupBy('c.user_id', 'c.result');
 		if ($uid !== null) { $qb->andWhere($qb->expr()->eq('c.user_id', $qb->createNamedParameter($uid))); }
 		TeamScope::actors($qb, 'c.user_id');
 		if (!empty($f['user'])) { $qb->andWhere($qb->expr()->eq('c.user_id', $qb->createNamedParameter($f['user']))); }
@@ -656,10 +663,19 @@ class Store {
 		if (!empty($f['to'])) { $qb->andWhere($qb->expr()->lt('c.created_at', $qb->createNamedParameter((int)$f['to'], IQueryBuilder::PARAM_INT))); }
 		return $qb->executeQuery()->fetchAll();
 	}
-	/** Horodatages des appels (pour le graphique par heure). */
+	/** Fiches différentes traitées, par commercial (user_id => n). */
+	public function caseCounts(?string $uid, array $f): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('c.user_id')->selectAlias($qb->createFunction('COUNT(DISTINCT c.prospect_id)'), 'n')->from('callcrm_calls', 'c')
+			->innerJoin('c', 'callcrm_prospects', 'p', $qb->expr()->eq('c.prospect_id', 'p.id'))->groupBy('c.user_id');
+		$this->logWhere($qb, $uid, $f);
+		$o = []; foreach ($qb->executeQuery()->fetchAll() as $r) { $o[$r['user_id']] = (int)$r['n']; }
+		return $o;
+	}
+	/** Horodatages des résultats saisis (pour le graphique par heure). */
 	public function callTimes(?string $uid, array $f): array {
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('c.created_at')->from('callcrm_calls', 'c')->innerJoin('c', 'callcrm_prospects', 'p', $qb->expr()->eq('c.prospect_id', 'p.id'))->setMaxResults(200000);
+		$qb->select('c.created_at')->from('callcrm_calls', 'c')->innerJoin('c', 'callcrm_prospects', 'p', $qb->expr()->eq('c.prospect_id', 'p.id'))->where(self::NO_REPEAT)->setMaxResults(200000);
 		$this->logWhere($qb, $uid, $f);
 		return array_map('intval', $qb->executeQuery()->fetchAll(\PDO::FETCH_COLUMN));
 	}
