@@ -6850,7 +6850,7 @@ function assistantPage(importOnly = false) {
         data.analysis.about?.length ? h('div', {}, h('h4', {}, 'Ce que comptent ces chiffres'),
           h('ul', {}, data.analysis.about.map(text=>h('li', {}, text)))) : '') : '',
       data.html ? reportFrame(data.html) : '',
-      data.chart?.series.length && data.chart_type !== 'kpi' ? anaChart(data.chart, data.chart_type) : '',
+      data.chart?.series.length && data.chart_type !== 'kpi' ? anaChart({...data.chart, series:data.chart.series.filter((s, i, all) => s.unit === all[0].unit)}, data.chart_type) : '',
       guide && data.guide?.length ? h('ol', {class:'crm-assistant-steps'}, data.guide.map(step => h('li', {}, step))) : '',
       guide && data.guide?.length && data.topics?.length ? h('p', {class:'muted'}, 'Voir aussi') : '',
       guide ? h('div', {class:'bar'}, (data.topics || []).map(topic => h('button', {type:'button', onclick:()=>{

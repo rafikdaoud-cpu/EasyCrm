@@ -11,7 +11,8 @@ final class AssistantAnalysis {
 		$duration = $range['end'] - $range['start'];
 		$elapsed = min($now, $range['end']) - $range['start'];
 		if ($duration <= 0 || $elapsed <= 0) return null;
-		$start = $range['start'] - $duration;
+		// Recul en semaines entières : un vendredi fermé n’est jamais comparé à un jour ouvert.
+		$start = $range['start'] - (int)ceil($duration / 604800) * 604800;
 		$end = $start + $elapsed;
 		$zone = new \DateTimeZone('Africa/Algiers');
 		$format = static fn(int $time) => (new \DateTimeImmutable('@' . $time))->setTimezone($zone)->format($report === 'custom' ? 'Y-m-d' : 'd/m/Y H:i');
@@ -32,7 +33,7 @@ final class AssistantAnalysis {
 		$rows = $result['rows'];
 		$facts = $actions = [];
 		$referenceLabel = $reference ? 'Comparaison avec le créneau du ' . $reference['from'] . ' au ' . $reference['to'] .
-			', sur une durée écoulée équivalente.' : '';
+			', mêmes jours de la semaine et même durée écoulée.' : '';
 		switch ($report) {
 			case 'activity':
 				$created = (int)$rows[0][1];

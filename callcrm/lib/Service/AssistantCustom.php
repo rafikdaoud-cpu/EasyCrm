@@ -139,9 +139,17 @@ final class AssistantCustom {
 		return [$first->format('Y-m-d'), max($first->format('Y-m-d'), min($first->format('Y-m-t'), $now))];
 	}
 
+	/** Un taux par commercial ou par heure se lit avec son volume : 100 % sur deux appels ne dit rien. */
+	private static function volume(array $spec): ?string {
+		$kind = count($spec['measures']) === 1 && $spec['x'] !== '' && $spec['series'] === '' ? Analytics::MEASURES[$spec['measures'][0]][2] ?? [''] : [''];
+		if ($kind[0] !== 'ratio') return null;
+		return Analytics::MEASURES[$kind[2]][0][0] === '_' ? 'in_received' : $kind[2];
+	}
+
 	/** Calcule le rapport ; « now » borne la fin, pour comparer des durées écoulées égales. */
 	public static function run(Analytics $engine, array $spec, array $range, int $now, string $question = ''): array {
 		$data = $spec + ['from'=>$range['from'], 'to'=>$range['to']];
+		if ($volume = self::volume($spec)) $data['measures'][] = $volume;
 		$now = min($now, $range['end']);
 		[$source, , , , $start, $end] = Analytics::validate($data, $now);
 		$titles = [];
@@ -178,7 +186,7 @@ final class AssistantCustom {
 			$spec['series'] !== '' && $result['totals'][0]['unit'] === ''=>'stacked',
 			default=>'bar',
 		};
-		return ['title'=>implode(' · ', [implode(', ', array_column($result['totals'], 'label')) . ($names ? ' par ' . mb_strtolower(implode(' et ', $names)) : ''), ...$titles]),
+		return ['title'=>implode(' · ', [implode(', ', array_column(array_slice($result['totals'], 0, count($spec['measures'])), 'label')) . ($names ? ' par ' . mb_strtolower(implode(' et ', $names)) : ''), ...$titles]),
 			'columns'=>$x !== '' ? [Analytics::DIMS[$x], ...array_column($result['series'], 'label')] : ['Mesure', 'Valeur'],
 			'rows'=>$rows, 'ids'=>[], 'range'=>$range, 'chart'=>$result, 'chart_type'=>$chart, 'custom'=>$spec];
 	}
@@ -248,16 +256,19 @@ final class AssistantCustom {
 		};
 		$extremes = static fn(array $values, string $high): string => $high . ' : ' . array_search(max($values), $values, true) . ' (' . self::number(max($values), $unit) . '). Plus bas : '
 			. array_search(min($values), $values, true) . ' (' . self::number(min($values), $unit) . ').';
+		$volumes = isset($chart['series'][1]) ? array_combine($chart['x'], $chart['series'][1]['data']) : [];
 		if (in_array($spec['x'], self::TIME, true) && count($chart['x']) > 1 && ($spec['series'] === '' || $adds)) {
 			$values = $sums($chart);
-			if (max($values) !== min($values)) $facts[] = $extremes($values, 'Plus haut');
+			if (self::volume($spec)) $values = array_filter($values, static fn($label): bool => ($volumes[$label] ?? 0) >= 20, ARRAY_FILTER_USE_KEY);
+			if ($values && max($values) !== min($values)) $facts[] = $extremes($values, 'Plus haut');
+			if ($before && $adds && in_array($spec['x'], ['hour', 'weekday'], true)) $facts = [...$facts, ...array_filter([self::movers($sums($chart), $sums($before))])];
 		} elseif ($spec['x'] !== '' && $adds) {
 			$facts = [...$facts, ...array_filter([self::shares($sums($chart)), $before ? self::movers($sums($chart), $sums($before)) : ''])];
 		} elseif ($spec['x'] !== '' && $spec['series'] === '' && count($chart['x']) > 1) {
-			$values = array_filter(array_combine($chart['x'], $chart['series'][0]['data']), static fn($value): bool => $value !== null);
-			if ($values) $facts[] = $extremes($values, 'Meilleur');
+			$values = array_filter(array_combine($chart['x'], $chart['series'][0]['data']), static fn($value, $label): bool => $value !== null && (!self::volume($spec) || ($volumes[$label] ?? 0) >= 20), ARRAY_FILTER_USE_BOTH);
+			if (count($values) > 1) $facts[] = $extremes($values, 'Plus haut') . (self::volume($spec) ? ' Les lignes de moins de 20 cas sont laissées de côté.' : '');
 		}
-		return ['facts'=>$facts, 'actions'=>[], 'reference'=>$reference ? 'Comparaison avec la même durée, du ' . $reference['from'] . ' au ' . $reference['to'] . '.' : '',
+		return ['facts'=>$facts, 'actions'=>[], 'reference'=>$reference ? 'Comparaison avec les mêmes jours de la semaine, du ' . $reference['from'] . ' au ' . $reference['to'] . '.' : '',
 			'about'=>self::about(array_column($chart['totals'], 'key'))];
 	}
 

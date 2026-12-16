@@ -231,7 +231,7 @@ namespace {
 		'Le profil lecture garde la même restriction que l’écran Produits.');
 	$range = ['start'=>200000, 'end'=>286400];
 	$previous = AssistantAnalysis::previousRange('sources', $range, 201800);
-	verify($previous['start'] === 113600 && $previous['end'] === 115400, 'Une journée en cours est comparée au même temps écoulé.');
+	verify($previous['start'] === 200000 - 604800 && $previous['end'] === 201800 - 604800, 'Une journée en cours est comparée au même jour de la semaine précédente, même temps écoulé.');
 	$analysis = AssistantAnalysis::build('activity', ['rows'=>[['Prospects', 12], ['Traités', 7], ['Appels', 10]]],
 		['rows'=>[['Prospects', 0], ['Traités', 5], ['Appels', 20]]], $previous);
 	verify(!str_contains($analysis['facts'][1], '%') && str_contains($analysis['facts'][2], '−50,0 %'), 'Pas de pourcentage lorsque la référence vaut zéro.');
@@ -284,7 +284,7 @@ namespace {
 		public function rows(string $ds, int $from, int $to): array {
 			$row = static fn(int $at, string $wilaya, bool $reached = true): array => ['at'=>$at, 'user'=>'', 'wilaya'=>$wilaya, 'result'=>'x', 'f'=>['reached'=>$reached, 'interested'=>false, 'qualified'=>false]];
 			return array_values(array_filter([...array_fill(0, 6, $row(1796690000, 'Alger')), ...array_fill(0, 4, $row(1796690000, 'Oran', false)),
-				...array_fill(0, 2, $row(1796600000, 'Alger')), ...array_fill(0, 5, $row(1796600000, 'Oran'))], static fn(array $item): bool => $item['at'] >= $from && $item['at'] < $to));
+				...array_fill(0, 2, $row(1796690000 - 604800, 'Alger')), ...array_fill(0, 5, $row(1796690000 - 604800, 'Oran'))], static fn(array $item): bool => $item['at'] >= $from && $item['at'] < $to));
 		}
 	};
 	\OCP\Server::$services[Analytics::class] = $engine;
@@ -293,11 +293,14 @@ namespace {
 	$result = $assistant->custom($admin, ['measures'=>['calls_n'], 'x'=>'wilaya', 'series'=>''], $day, '', true, 1797177600);
 	$facts = implode(' ', $result['analysis']['facts']);
 	verify(str_contains($facts, '10, contre 7 avant (+3, +42,9 %)') && str_contains($facts, 'La hausse vient surtout de : Alger (+4). À l’inverse : Oran (−1).')
-		&& str_contains($result['analysis']['reference'], '2026-12-07 au 2026-12-07'), 'L’explication compare avec la veille et montre d’où vient la hausse : ' . $facts);
+		&& str_contains($result['analysis']['reference'], '2026-12-01 au 2026-12-01'), 'L’explication compare avec le même jour de la semaine précédente et montre d’où vient la hausse : ' . $facts);
 	$result = $assistant->custom($admin, ['measures'=>['calls_contact_rate'], 'x'=>'', 'series'=>''], $day, '', false, 1797177600);
 	verify(str_contains(AssistantCustom::explain($result, null, null)['facts'][0], '60 %, soit 6 (clients joints) sur 10'), 'Le taux montre son calcul.');
 	$result = $assistant->custom($admin, ['measures'=>['calls_n'], 'x'=>'', 'series'=>''], $day, 'Appels saisis à Oran', false, 1797177600);
 	verify($result['rows'][0][1] === 4 && str_ends_with($result['title'], '· Oran'), 'La wilaya citée filtre le rapport.');
+	$result = $assistant->custom($admin, ['measures'=>['calls_contact_rate'], 'x'=>'wilaya', 'series'=>''], $day, '', true, 1797177600);
+	verify($result['columns'] === ['Wilaya', 'Taux de contact', 'Appels saisis (dossiers traités)'] && $result['custom']['measures'] === ['calls_contact_rate']
+		&& !str_contains(implode(' ', $result['analysis']['facts']), 'Plus haut'), 'Un taux s’affiche avec son volume ; aucun classement sous 20 cas : ' . implode(', ', $result['columns']));
 	$request->fields = ['question'=>'Résultats saisis par wilaya hier'];
 	$res = (new AssistantController($request, $admin, $assistant))->ask();
 	verify($res->status === 200 && $res->data['report'] === 'custom' && $res->data['custom']['x'] === 'wilaya', 'La question lance le rapport à la demande.');
