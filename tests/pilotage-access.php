@@ -37,11 +37,17 @@ namespace {
     checkPilotage($quality->can('pilotage') && !$quality->canReadPilotageDetails() && !$quality->can('teams'),
         'Le profil qualité consulte les indicateurs sans gérer les groupes ni accéder au détail.');
     checkPilotage($quality->isQuality(), 'Le profil qualité suit tous les commerciaux sans équipe attribuée.');
+    Server::$config->values['role_rights'] = json_encode(['_profiles'=>['p_controle'], 'mask'=>['p_controle'], 'quality'=>['p_controle'], 'all'=>['p_controle']]);
+    checkPilotage($quality->can('mask') && $quality->canReadCallHistory(), 'Le profil qualité lit l’historique des appels, numéros masqués.');
+    Server::$config->values['role_rights'] = json_encode(['_profiles'=>['p_controle'], 'quality'=>[]]);
+    checkPilotage(!$quality->canReadCallHistory(), 'Une simple consultation n’ouvre pas l’historique.');
+    checkPilotage(Access::hidePhone('0550123456') === '0550****56', 'Numéro masqué.');
     Server::$config->values['role_rights'] = json_encode(['_profiles'=>['p_controle'], 'pilotage'=>[]]);
     checkPilotage(!$quality->can('pilotage'), 'Le retrait explicite du droit est respecté.');
     unset(Server::$config->values['role_rights']);
     $groups->group = 'callcrm_commercial';
     checkPilotage(!(new Access($session, $groups))->can('pilotage'), 'Un commercial ordinaire reste exclu.');
+    checkPilotage((new Access($session, $groups))->canReadCallHistory(), 'Le commercial garde son historique.');
     $groups->group = 'callcrm_superviseur';
     checkPilotage(!(new Access($session, $groups))->isQuality(), 'Un superviseur garde son périmètre d’équipe.');
     checkPilotage((new Access($session, $groups))->canReadPilotageDetails(), 'Le superviseur conserve les détails.');

@@ -75,17 +75,17 @@ test('recordings tab groups calls by number, opens a number, and still offers th
 });
 
 test('call history sends filters and sorts, and only managers get the commercial column', async () => {
-  for (const role of ['commercial', 'superviseur']) {
+  for (const role of ['commercial', 'superviseur', 'lecture']) {  // lecture : profil Qualité
     const dom = new JSDOM('<main></main>', {url:'https://cloud.example.test'});
     const document = dom.window.document;
     const main = document.querySelector('main');
     const requests = [], downloads = [];
     const xlsx = require('../callcrm/js/xlsx.js');
-    const manager = role==='superviseur';
+    const manager = role!=='commercial';
     const ctx = vm.createContext({
       document, Node:dom.window.Node, URLSearchParams,
       window:{XLSX:{...xlsx,writeFile:(book,name)=>downloads.push([book,name])}},
-      me:{role,can:{export:true}, commerciaux:[{uid:'a', name:'Jeanne'}]}, detail:()=>{},
+      me:{role,can:{export:true,mask:role==='lecture'}, commerciaux:[{uid:'a', name:'Jeanne'}]}, detail:()=>{},
       show:box=>main.replaceChildren(box),
       api:async path=>{
         const query=new URLSearchParams(path.split('?')[1]);requests.push(query);
@@ -103,14 +103,16 @@ test('call history sends filters and sorts, and only managers get the commercial
     vm.runInContext('callHistoryPage()',ctx);
     await tick();
     assert.equal(!!document.querySelector('[aria-label=Commercial]'),manager);
-    assert.equal([...document.querySelectorAll('th')].some(th=>th.textContent.includes('Commercial')),manager);
+    assert.equal([...document.querySelectorAll('th')].some(th=>/^Commercial( [↑↓])?$/.test(th.textContent)),manager);
     document.querySelector('[aria-label=Client]').value='Client Exemple';
-    document.querySelector('[aria-label="Numéro de téléphone"]').value='0550';
+    const number=document.querySelector('[aria-label="Numéro de téléphone"]');
+    assert.equal(!number,role==='lecture');  // numéros masqués : pas de recherche par numéro
+    if(number)number.value='0550';
     if(manager)document.querySelector('[aria-label=Commercial]').value='a';
     document.querySelector('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
     await tick();
     assert.equal(requests.at(-1).get('client'),'Client Exemple');
-    assert.equal(requests.at(-1).get('number'),'0550');
+    assert.equal(requests.at(-1).get('number'),number?'0550':'');
     assert.equal(requests.at(-1).get('user'),manager?'a':'');
     [...document.querySelectorAll('th button')].find(button=>button.textContent==='Durée parlée').click();
     await tick();

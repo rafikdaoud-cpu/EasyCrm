@@ -72,7 +72,7 @@ class YeastarRecordingController extends Controller {
     public function callHistory(): JSONResponse {
         $role = $this->access->role();
         $export = $this->request->getParam('export','')==='1';
-        if (!$this->access->can('view') || $this->access->can('mask') || (!$this->manager() && $role !== 'commercial') || ($export && !$this->access->can('export'))) {
+        if (!$this->access->canReadCallHistory() || ($export && !$this->access->can('export'))) {
             return new JSONResponse(['error'=>'Accès refusé'],403);
         }
         $filters = [];
@@ -92,6 +92,8 @@ class YeastarRecordingController extends Controller {
         }
         $filters['number'] = preg_replace('/[^0-9+]/', '', $filters['number']);
         if (preg_match('/^(?:0|(?:00|\+)?213)(\d{9})$/D', $filters['number'], $match)) $filters['number'] = $match[1];
+        $mask = $this->access->can('mask');
+        if ($mask) $filters['number'] = '';  // ne pas deviner un numéro masqué par la recherche
         $uid = $role === 'commercial' ? $this->access->uid() : null;
         $includeAgents = !$export && $uid === null && $this->request->getParam('agents', '') === '1';
         $names = [];
@@ -161,7 +163,7 @@ class YeastarRecordingController extends Controller {
             foreach ($names as $agent => $name) $result['agents'][] = ['uid'=>(string)$agent,'name'=>$name];
         }
         if ($export) {
-            $withPhone = $this->access->can('export_phone');
+            $withPhone = !$mask && $this->access->can('export_phone');
             if (!$withPhone) {
                 foreach ($result['rows'] as &$row) unset($row['phone'], $row['p_phone'], $row['p_email']);
                 unset($row);
@@ -169,6 +171,12 @@ class YeastarRecordingController extends Controller {
             $result['export_phone'] = $withPhone;
             $this->store->audit($this->access->uid(),'export',null,count($result['rows']).' appel(s) de l’historique'
                 .($withPhone?' avec téléphone':' sans téléphone'));
+        } elseif ($mask) {
+            foreach ($result['rows'] as &$row) {
+                foreach (['phone','p_phone'] as $key) $row[$key] = Access::hidePhone((string)($row[$key] ?? ''));
+                $row['p_email'] = '';
+            }
+            unset($row);
         }
         return new JSONResponse($result);
     }

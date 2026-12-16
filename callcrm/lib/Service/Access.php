@@ -170,6 +170,17 @@ class Access {
 		return false;
 	}
 
+	/** Historique des appels : responsables et commerciaux (les siens) ; service qualité sur tous les appels, numéros masqués si le profil l'exige. */
+	public function canReadCallHistory(): bool {
+		return $this->can('view') && (($this->can('quality') && $this->can('all'))
+			|| (!$this->can('mask') && in_array($this->role(), ['admin', 'superviseur', 'commercial'], true)));
+	}
+
+	public static function hidePhone(string $p): string {
+		$n = mb_strlen($p);
+		return $n <= 6 ? str_repeat('*', $n) : mb_substr($p, 0, 4) . str_repeat('*', $n - 6) . mb_substr($p, -2);
+	}
+
 	public function canReadPilotageDetails(): bool {
 		return $this->can('pilotage') && !$this->can('mask')
 			&& in_array($this->role(), ['admin', 'superviseur'], true);

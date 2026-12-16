@@ -39,8 +39,7 @@ class ApiController extends Controller {
 	/** Profil lecture seule : numéro partiellement masqué (0555****56). */
 	private function maskPhone(?string $p): ?string {
 		if ($p === null || $p === '' || !$this->a->can('mask')) { return $p; }
-		$n = mb_strlen($p);
-		return $n <= 6 ? str_repeat('*', $n) : mb_substr($p, 0, 4) . str_repeat('*', $n - 6) . mb_substr($p, -2);
+		return Access::hidePhone($p);
 	}
 	private function maskRows(array $rows): array {
 		if (!$this->a->can('mask')) { return $rows; }
@@ -269,6 +268,7 @@ class ApiController extends Controller {
 		foreach (['call', 'assign', 'create', 'import', 'invite', 'teams', 'fields', 'labels', 'delete', 'all', 'audit', 'export', 'export_phone', 'mask', 'quality', 'quality_mine', 'quality_scope', 'quality_internal', 'quality_export', 'scripts', 'quality_grid', 'statuses', 'bot_learning', 'satisfaction', 'report', 'analytics'] as $k) { $can[$k] = $this->a->can($k); }
 		$can['duplicates'] = $this->a->canManageDuplicates();
 		$can['pilotage'] = $this->a->can('pilotage');
+		$can['call_history'] = $this->a->canReadCallHistory();
 		$can['pilotage_details'] = $this->a->canReadPilotageDetails();
 		$can['report_settings'] = $this->a->isSuperAdmin();
 		$can['ai_assistant'] = \OCA\CallCrm\Service\Assistant::allowed($this->a);

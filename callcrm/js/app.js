@@ -852,7 +852,7 @@ function yeastarRecordingsCard(pid=null){
 }
 /** Onglet « Enregistrements » (admin, superviseurs) : appels Yeastar regroupés par numéro ou détaillés, avec écoute, filtres et rattachement. */
 function callHistoryPage() {
-  const manager = ['admin','superviseur'].includes(me.role);
+  const manager = me.role !== 'commercial';  // responsables et service qualité : tous les commerciaux
   const input = (label, type='text') => h('input',{type,'aria-label':label,placeholder:label});
   const from = input('Date de début','date'), to = input('Date de fin','date');
   const client = input('Client'), number = input('Numéro de téléphone','tel');
@@ -865,7 +865,7 @@ function callHistoryPage() {
   const exportStatus = h('span',{role:'status'});
   const excelButton = me.can?.export ? h('button',{type:'button',onclick:exportExcel},'Exporter Excel') : '';
   const filters = h('form',{class:'bar'},
-    h('label',{},'Du ',from),h('label',{},'Au ',to),manager?user:'',client,number,direction,status,
+    h('label',{},'Du ',from),h('label',{},'Au ',to),manager?user:'',client,me.can?.mask?'':number,direction,status,
     h('button',{type:'submit',class:'primary'},'Filtrer'),excelButton,exportStatus);
   // Détail par appel (03/12/2026) : type de demande, qualification et note du commercial, note qualité et évaluateur ; résumé par commercial.
   const columns = [['date','Date'],...(manager?[['agent','Commercial']]:[]),['client','Client'],
@@ -1171,7 +1171,7 @@ function nav() {
   t.push(['sim','Simulateur cuisine'], ['bank-loan','Simulateur bancaire'], ['bank-compare','Comparateur bancaire']);
   t.push(['stats',me.can.all ? 'Statistiques' : 'Mes statistiques']);
   if (me.can.import || me.can.scripts || me.can.quality_grid || me.can.statuses || me.can.report_settings || me.can.duplicates) t.push(['admin','Administration']);
-  if (['admin','superviseur','commercial'].includes(me.role) && !me.can.mask) t.push(['call-history','Historique des appels']);
+  if (me.can.call_history) t.push(['call-history','Historique des appels']);
   if (me.can.quality || me.can.quality_scope || me.can.satisfaction) t.push(['qualite','Qualité']);
   if (me.can.report) t.push(['rapport','Rapport']);
   if (me.can.ai_assistant) t.push(['assistant','Assistant IA']);
