@@ -254,7 +254,7 @@ setInterval(flushQueue, 30000);
 let sortBy = {k:'', d:'desc'};
 const sel = new Set();
 let pageSize = 10; try { const v = localStorage.getItem('callcrm_ps2'); if (v !== null && [0, 5, 10, 20].includes(Number(v))) pageSize = Number(v); } catch (e) {}
-let me, tab = 'nouveaux', filt = {q:'', status:'', assigned:''}, snooze = {}, popup = false;
+let me, tab = 'nouveaux', filt = {q:'', status:'', assigned:'', own:'mine'}, snooze = {}, popup = false;
 /** Dernière liste affichée : permet « dossier précédent / suivant » depuis la fiche. */
 let ficheList = {ids:[], offset:0, total:0};
 /** Raccourcis 1…9 de la fiche ouverte (résultat d'appel). */
@@ -562,7 +562,7 @@ function discovery(mode='search',initial=''){
  const q=h('input',{type:'search',placeholder:'Nom, téléphone, commentaire ou commercial…',value:initial,'aria-label':'Recherche globale'}),days=h('input',{type:'number',min:1,max:365,value:7,'aria-label':'Jours sans suivi'}),type=h('select',{'aria-label':'Type de relance'},h('option',{value:'idle'},'Sans appel récent'),h('option',{value:'callback'},'Rappels dépassés'),h('option',{value:'estimate'},'Estimation sans suivi'));
  const dayControl=h('label',{},'Depuis plus de ',days,' jours');
  const rows=h('div'),out=h('p',{class:'muted'}),box=h('div'),more=h('button',{onclick:()=>load(true)},'Afficher les suivants');let offset=0,seq=0;
- async function load(append=false){const n=++seq;if(!append)offset=0;more.disabled=true;out.textContent='Recherche…';try{const r=await api((mode==='search'?'/search?':'/neglected?')+new URLSearchParams({q:q.value,type:type.value,days:days.value,offset}));if(n!==seq||!box.isConnected)return;if(!append)rows.replaceChildren();rows.append(...r.rows.map(p=>h('div',{class:'card'},h('h3',{},nm(p)),badge(p.status),h('p',{class:'muted'},p.owner),p.last_call_at?h('p',{},'Dernier appel : '+fmt(p.last_call_at)):'',h('div',{class:'bar'},h('button',{onclick:()=>detail(p.id)},'Ouvrir la fiche'),p.phone&&me.can.call?h('a',{href:'tel:'+p.phone,class:'crm-agenda-call'},'☎ Appeler '+p.phone):''))));offset=r.next_offset;more.hidden=!r.has_more;out.textContent=r.rows.length?'':mode==='search'&&q.value.trim().length<2?'Saisissez au moins 2 caractères.':'Aucun prospect correspondant.';}catch(e){out.textContent=e.message;}finally{more.disabled=false;}}
+ async function load(append=false){const n=++seq;if(!append)offset=0;more.disabled=true;out.textContent='Recherche…';try{const r=await api((mode==='search'?'/search?':'/neglected?')+new URLSearchParams({q:q.value,type:type.value,days:days.value,offset}));if(n!==seq||!box.isConnected)return;if(!append)rows.replaceChildren();rows.append(...r.rows.map(p=>h('div',{class:'card'},h('h3',{},nm(p)),badge(p.status),h('p',{class:'muted'},me.role==='commercial'&&p.assigned_to&&p.assigned_to!==me.uid?'👥 Dossier de '+p.owner:p.owner),p.last_call_at?h('p',{},'Dernier appel : '+fmt(p.last_call_at)):'',h('div',{class:'bar'},h('button',{onclick:()=>detail(p.id)},'Ouvrir la fiche'),p.phone&&me.can.call?h('a',{href:'tel:'+p.phone,class:'crm-agenda-call'},'☎ Appeler '+p.phone):''))));offset=r.next_offset;more.hidden=!r.has_more;out.textContent=r.rows.length?'':mode==='search'&&q.value.trim().length<2?'Saisissez au moins 2 caractères.':'Aucun prospect correspondant.';}catch(e){out.textContent=e.message;}finally{more.disabled=false;}}
  let timer;q.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>load(),300);});type.addEventListener('change',()=>{dayControl.hidden=type.value==='callback';load();});days.addEventListener('change',()=>load());box.append(h('div',{class:'bar'},mode==='search'?q:type,mode==='search'?'':dayControl),out,rows,more);
  show(h('h2',{},mode==='search'?'Recherche globale':'Prospects à relancer'),h('p',{class:'muted'},mode==='search'?'Recherche dans les dossiers auxquels vous avez accès.':'Repérez les dossiers sans suivi, puis appelez ou ouvrez la fiche pour les réattribuer.'),box);q.focus();load();
 }
@@ -1279,6 +1279,12 @@ async function list(k) {
   ],filt.responseReason);
   bar.append(wilaya.el,emploi.el,recalls,follow,productState,responseReason);
   let page = 1, sequence = 0;
+  // Commercial : ses dossiers, ceux des collègues dont il a décroché l'appel, ou les deux. Un rappel reste toujours chez le commercial de la fiche.
+  const split = me.role === 'commercial' && !me.can.all && !K.rappels;
+  const ownBar = split ? h('div', {class:'bar', role:'group', 'aria-label':'Dossiers affichés'}) : '';
+  const paintOwn = c => { if (split) ownBar.replaceChildren(...[['mine','Mes dossiers', c && c.mine], ['shared','Dossiers de collègues', c && c.shared], ['all','Tous', c && c.mine + c.shared]]
+    .map(([key, label, n]) => h('button', {type:'button', class: filt.own === key ? 'primary' : '', 'aria-pressed': String(filt.own === key), onclick: () => { filt.own = key; paintOwn(c); load(); }}, label + (c ? ' (' + n + ')' : '')))); };
+  paintOwn(null);
   const SORTS = [['', 'Tri par défaut'], ['nom', 'Nom'], ['date', 'Date d’enregistrement'], ['modif', 'Dernière modification'], ['statut', 'Statut'], ['wilaya', 'Wilaya'], ['categorie', 'Catégorie'], ['source', 'Source'], ['appel', 'Dernier appel'], ['rappel', 'Date de rappel']];
   const so = h('select', {title:'Trier par'}, SORTS.map(([v, l]) => h('option', {value:v, selected: sortBy.k === v}, l)));
   const sd = h('button', {title:'Sens du tri', onclick: () => { sortBy.d = sortBy.d === 'asc' ? 'desc' : 'asc'; syncSort(); load(); }}, sortBy.d === 'asc' ? '↑ Croissant' : '↓ Décroissant');
@@ -1391,7 +1397,7 @@ async function list(k) {
     dateKeys.forEach((key,i)=>{filt[key]=dates[i].value;});
     const p = new URLSearchParams({q:filt.q, archived:K.archived?'1':'', status: K.status || (K.rappels ? filt.callbackStatus : K.all ? filt.status : ''),
       attrib:filt.attrib,user:filt.user,group:filt.group,cat:filt.cat,src:filt.src,has:filt.has,
-      rappels:K.rappels?1:'',recall:recalls.value,follow:follow.value,product_state:productState.value,response_reason:filt.responseReason,
+      own:split?filt.own:'',rappels:K.rappels?1:'',recall:recalls.value,follow:follow.value,product_state:productState.value,response_reason:filt.responseReason,
       wilaya:filt.wilaya,emploi:filt.emploi,asc:K.asc?1:'',
       reg_from:dts(dates[0].value),reg_to:dts(dates[1].value,true),
       proc_from:dts(dates[2].value),proc_to:dts(dates[3].value,true),
@@ -1405,6 +1411,7 @@ async function list(k) {
       lastQuery = Object.fromEntries([...p].filter(([key]) => !['paged','limit','offset','sort','dir'].includes(key)));
       exportQuery = new URLSearchParams({...lastQuery,sort:p.get('sort'),dir:p.get('dir')});
       if(exportButton)exportButton.disabled=false;
+      paintOwn(r.own);
       rowsNow = r.rows; ficheList = {ids: r.rows.map(x => String(x.id)), offset: (page - 1) * (pageSize || 0), total: r.total};
       box.replaceChildren(...(r.rows.length ? r.rows.map(x => row(x, canSelect ? refreshSel : null)) : [h('div', {class:'empty'}, h('strong', {}, 'Rien à traiter ici'), h('div', {class:'muted'}, 'Aucun prospect ne correspond à ce filtre.'))]));
       refreshSel();
@@ -1434,7 +1441,7 @@ async function list(k) {
   head0 = rowHead(!!canSelect, sortCol);
   const listCard = h('div', {class:'card crm-list'}, head0, box, pagerB);
   const gridTools = listGridColumns(listCard);
-  show(head, dossierTabs(), me.can.assign && K.all && !K.archived ? distButtons() : '', bar, moreFilters, selBar, gridTools, listCard); load();
+  show(head, dossierTabs(), me.can.assign && K.all && !K.archived ? distButtons() : '', ownBar, bar, moreFilters, selBar, gridTools, listCard); load();
 }
 /** Liste des dossiers (grille) : colonnes affichables / masquables et redimensionnables, réglages gardés dans le navigateur. */
 const LIST_COLS = [['cell-who', 'Client', 'minmax(200px,2.2fr)', true], ['cell-w', 'Wilaya', 'minmax(90px,1fr)'], ['cell-c', 'Produit', 'minmax(110px,1.2fr)'],
@@ -1522,7 +1529,7 @@ function row(r, onSel) {
   return h('div', {class:'row' + (late ? ' overdue' : ''), onclick: e => { if (e.target.closest('input, a.wa')) return; detail(r.id); }},
     ck ? h('div', {class:'cell-ck'}, ck) : '',
     h('div', {class:'cell-who'}, h('div', {class:'av'}, (nm(r).match(/[\p{L}\p{N}]+/gu) || ['?']).slice(0, 2).map(w => w[0]).join('').toUpperCase()),
-      h('div', {class:'main'}, h('strong', {}, nm(r)), h('div', {class:'muted'}, r.phone || 'Sans numéro'))),
+      h('div', {class:'main'}, h('strong', {}, nm(r)), h('div', {class:'muted'}, r.phone || 'Sans numéro'), r.shared_at === undefined ? '' : h('div', {class:'muted crm-colleague'}, '👥 ' + (r.assigned_to ? 'Dossier de ' + owner : 'Non attribué') + (r.shared_at ? ' · vous avez répondu le ' + fmtD(r.shared_at) : '')))),
     h('div', {class:'cell cell-w'}, r.c5 || '—'),
     h('div', {class:'cell cell-c muted'}, r.c2 || '—'),
     h('div', {class:'cell cell-s side'}, badge(r.status)),
@@ -1627,7 +1634,7 @@ async function detail(id) {
     if (sessionNext(true)) return;
     tab = 'nouveaux';
     try {
-      const rows = await api('/prospects?' + new URLSearchParams({status:'nouveau', asc:1}));
+      const rows = await api('/prospects?' + new URLSearchParams({status:'nouveau', asc:1, own:'mine'}));
       const n = rows.find(r => String(r.id) !== String(id));
       if (n) return detail(n.id);
     } catch (e) {}
@@ -1754,6 +1761,8 @@ async function detail(id) {
     sms.hidden=!p.phone||!me.sms?.enabled;
     whatsapp.hidden=!waCanContact(p);
   });
+  const sharedNote = d.shared ? h('div', {class:'card crm-colleague-note', role:'note'}, h('strong', {}, d.shared.owner ? '👥 Ce client est suivi par ' + d.shared.owner + '.' : '👥 Ce client n’est attribué à personne.'),
+    ' Vous y avez accès car vous avez répondu à son appel' + (d.shared.at ? ' le ' + fmtD(d.shared.at) : '') + '.' + (d.shared.owner ? ' Un rappel programmé ici ira dans « À rappeler » de ' + d.shared.owner + '.' : '')) : '';
   const outcome = me.can.call ? h('section', {class:'card crm-outcome'},
       h('div', {class:'crm-card-head'}, h('h3', {}, 'Résultat de l’appel'), h('span', {class:'muted crm-kbd-hint'}, 'Touches 1 à ' + Math.min(RES.length, 9))),
       h('div', {class:'res'}, RES.map((r, i) => h('button', {'data-r': r, style:'--sc:' + (STC[r] || '#888') + ';--si:' + inkOn(STC[r] || '#888'), onclick: () => pick(r)}, i < 9 ? h('kbd', {}, String(i + 1)) : '', ST[r]))),
@@ -1846,7 +1855,7 @@ async function detail(id) {
       await api('/prospects/'+id+'/delete',{method:'POST'});go('tous');
     }
   }},'Supprimer ce client'):'';
-  show(sessionBar(id),crumb,h('div',{class:'crm-client-sticky'},hero),outcome,info,tabs,
+  show(sessionBar(id),crumb,h('div',{class:'crm-client-sticky'},hero),sharedNote,outcome,info,tabs,
     h('div',{class:'cols crm-client-full','data-pid':String(id)},h('div',{class:'crm-col-main'},panels)),removeClient);
   clientWorkspace(p,info,form,()=>sel,save,openClientEditor);
   if(callBusy.pid===String(id)&&Date.now()<callBusy.until)openClientEditor();
@@ -1941,7 +1950,7 @@ async function startSession() {
   const ids = [], add = id => { id = String(id); if (!ids.includes(id)) ids.push(id); };
   try { const m = missedCache || await api('/missed'); m.rows.filter(r => r.assigned_to === me.uid && r.prospect_id).forEach(r => add(r.prospect_id)); } catch (e) {}
   try { const now = Date.now() / 1000; (await api('/prospects?' + new URLSearchParams({rappels:1}))).filter(r => r.assigned_to === me.uid && Number(r.callback_at) && Number(r.callback_at) <= now).sort((a, b) => a.callback_at - b.callback_at).forEach(r => add(r.id)); } catch (e) {}
-  try { (await api('/prospects?' + new URLSearchParams({status:'nouveau', asc:1}))).forEach(r => add(r.id)); } catch (e) {}
+  try { (await api('/prospects?' + new URLSearchParams({status:'nouveau', asc:1, own:'mine'}))).forEach(r => add(r.id)); } catch (e) {}
   if (!ids.length) { alert('Rien à appeler pour le moment : aucun rappel en retard ni nouveau dossier.'); return; }
   callSession = {ids, pos:0, done:0, started:Date.now()};
   detail(ids[0]);

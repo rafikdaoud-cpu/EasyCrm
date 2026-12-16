@@ -31,6 +31,20 @@ class Store {
 		}
 	}
 
+	/** Date du premier appel décroché qui a ouvert l'accès à ces dossiers de collègues (prospect_id => horodatage). */
+	public function sharedSince(string $uid, array $ids): array {
+		if (!$ids) return [];
+		$out = [];
+		foreach (array_chunk($ids, 1000) as $part) {
+			$q = $this->db->getQueryBuilder();
+			$q->select('prospect_id')->selectAlias($q->func()->min('created_at'), 'at')->from('callcrm_client_events')
+				->where($q->expr()->in('prospect_id', $q->createNamedParameter($part, IQueryBuilder::PARAM_INT_ARRAY)))
+				->andWhere($q->expr()->eq('kind', $q->createNamedParameter('share')))->andWhere($q->expr()->eq('user_id', $q->createNamedParameter($uid)))->groupBy('prospect_id');
+			foreach ($q->executeQuery()->fetchAll() as $r) { $out[(int)$r['prospect_id']] = (int)$r['at']; }
+		}
+		return $out;
+	}
+
 	public static function includeSharedClients(IQueryBuilder $q, string $uid): void {
 		$user = $q->createNamedParameter($uid);
 		$q->leftJoin('p', 'callcrm_shared_clients', 'shared',
@@ -40,7 +54,11 @@ class Store {
 	}
 
 	private function where(IQueryBuilder $qb, ?string $uid, array $f): void {
-		if ($uid !== null && !empty($f['shared'])) { self::includeSharedClients($qb, $uid); }
+		if ($uid !== null && !empty($f['shared'])) {
+			self::includeSharedClients($qb, $uid);
+			// Dossiers de collègues seulement (appel entrant décroché), sans les siens.
+			if ($f['shared'] === 'only') { $qb->andWhere($qb->expr()->orX($qb->expr()->isNull('p.assigned_to'), $qb->expr()->neq('p.assigned_to', $qb->createNamedParameter($uid)))); }
+		}
 		elseif ($uid !== null) { $qb->andWhere($qb->expr()->eq('assigned_to', $qb->createNamedParameter($uid))); }
 		$qb->andWhere(!empty($f['archived'])?$qb->expr()->isNotNull('p.archived_at'):$qb->expr()->isNull('p.archived_at'));
 		TeamScope::prospects($qb);

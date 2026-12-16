@@ -278,12 +278,22 @@ class ApiController extends Controller {
 		return new JSONResponse(['statuses' => Statuses::all(), 'fields' => Fields::all(), 'role' => $this->a->role(), 'uid' => $this->a->uid(), 'name' => $this->um->get($this->a->uid())?->getDisplayName() ?: $this->a->uid(), 'labels' => $this->getLabels(), 'options' => self::OPT + ['c5' => array_keys(Lookup::WILAYAS)], 'teams' => $this->visibleTeams(), 'groups' => array_values(array_filter(array_map(fn($g, $n) => ['id' => $g, 'name' => $n, 'cats' => array_keys(array_filter(Access::cats(), fn($x) => $x === $g))], array_keys(Access::teams()), array_values(Access::teams())), fn($x) => isset($this->visibleTeams()[$x['id']]))), 'scope_teams' => TeamScope::users() !== null, 'supervisors' => $this->a->can('teams') ? $this->supervisors() : [], 'rights' => $this->a->can('teams') ? $this->rightsMatrix() : null, 'profiles' => $this->a->can('teams') ? $this->profilesList() : null, 'custom_teams' => $this->a->can('teams') ? array_keys(Access::customTeams()) : [], 'commerciaux' => $this->commerciaux(), 'max_callbacks' => $this->maxCallbacks(), 'prefs' => Prefs::all(), 'can' => $can, 'sms' => $this->smsRuntime()]);
 	}
 
+	/**
+	 * Dossiers de collègues dans les listes d'un commercial : false = les siens, true = les deux, 'only' = seulement ceux des collègues.
+	 * Un rappel appartient au commercial de la fiche : « À rappeler » ne montre jamais les dossiers des collègues.
+	 */
+	private function sharedMode(array $f): bool|string {
+		$own = (string)$this->request->getParam('own', '');
+		if ($this->a->role() !== 'commercial' || $f['rappels'] || $own === 'mine') { return false; }
+		return $own === 'shared' ? 'only' : true;
+	}
+
 	#[NoAdminRequired]
 	public function prospects(): JSONResponse {
 		if ($this->request->getParam('archived')==='1' && !$this->canArchive()) return $this->deny();
 		if (!$this->a->can('view')) { return $this->deny(); }
 		$f = $this->listFilter();
-		$f['shared'] = $this->a->role() === 'commercial';
+		$f['shared'] = $this->sharedMode($f);
 		$names = $this->orderProspectsByPerson($f);
 		$off = max(0, (int)$this->request->getParam('offset', 0));
 		if ($this->request->getParam('paged')) {
@@ -303,7 +313,16 @@ class ApiController extends Controller {
 				$r['assigned_by_name'] = $a === '' ? null : (in_array($a, ['system', 'auto', 'chatbot'], true) ? ($a === 'chatbot' ? 'Robot WhatsApp' : 'Automatique') : ($names[$a] ??= ($this->um->getDisplayName($a) ?: $a)));
 			}
 			unset($r);
-			return new JSONResponse(['rows' => $this->maskRows($rows), 'total' => $this->s->count($this->scope(), $f), 'limit' => $lim]);
+			$total = $this->s->count($this->scope(), $f); $own = null;
+			if ($this->scope() !== null && $this->a->role() === 'commercial' && !$f['rappels']) {
+				$uid = $this->a->uid();
+				$mine = $f['shared'] === false ? $total : $this->s->count($uid, ['shared' => false] + $f);
+				$own = ['mine' => $mine, 'shared' => $f['shared'] === 'only' ? $total : $this->s->count($uid, ['shared' => 'only'] + $f)];
+				$since = $this->s->sharedSince($uid, array_map(fn($r) => (int)$r['id'], array_filter($rows, fn($r) => $r['assigned_to'] !== $uid)));
+				foreach ($rows as &$r) { if ($r['assigned_to'] !== $uid) { $r['shared_at'] = $since[(int)$r['id']] ?? 0; } }
+				unset($r);
+			}
+			return new JSONResponse(['rows' => $this->maskRows($rows), 'total' => $total, 'limit' => $lim, 'own' => $own]);
 		}
 		return new JSONResponse($this->maskRows($this->s->search($this->scope(), $f, 50, $off)));
 	}
@@ -314,7 +333,7 @@ class ApiController extends Controller {
 		if (!$this->a->can('view') || !$this->a->can('export')) return $this->deny();
 		if (!class_exists(\ZipArchive::class)) return $this->err('L’export Excel nécessite l’extension PHP ZIP.',503);
 		$filters = $this->listFilter();
-		$filters['shared'] = $this->a->role()==='commercial';
+		$filters['shared'] = $this->sharedMode($filters);
 		$names = $this->orderProspectsByPerson($filters);
 		$rows = $this->s->search($this->scope(),$filters,20001,0);
 		if (count($rows)>20000) return $this->err('Plus de 20 000 dossiers correspondent. Affinez les filtres avant d’exporter.',413);
@@ -458,7 +477,12 @@ class ApiController extends Controller {
 		$revision = $this->editRevision($p);
 		$ex = !empty($p['extra']) ? json_decode((string)$p['extra'], true) : null; $p['extra'] = is_array($ex) ? $ex : (object)[];
 		if ($this->a->can('mask')) { $p['phone'] = $this->maskPhone($p['phone']); $p['email'] = ''; $p['remarque'] = ''; }
-		return new JSONResponse(['prospect' => $p, 'edit_revision' => $revision, 'calls' => $this->s->calls($id), 'recordings' => $recs, 'sims' => $this->s->simsFor($id)]);
+		$shared = null;
+		if ($this->scope() !== null && $role === 'commercial' && $p['assigned_to'] !== $this->a->uid()) {
+			$owner = (string)($p['assigned_to'] ?? '');
+			$shared = ['owner' => $owner === '' ? '' : ($this->um->getDisplayName($owner) ?: $owner), 'at' => $this->s->sharedSince($this->a->uid(), [$id])[$id] ?? 0];
+		}
+		return new JSONResponse(['shared' => $shared, 'prospect' => $p, 'edit_revision' => $revision, 'calls' => $this->s->calls($id), 'recordings' => $recs, 'sims' => $this->s->simsFor($id)]);
 	}
 
 	/** Le conseiller confirme le refus de pré-qualification posé par le robot WhatsApp : la fiche passe en « Non éligible », à son nom. */
