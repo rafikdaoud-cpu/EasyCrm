@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.119 · Export du parcours des prospects
+
+Correction de l’erreur MySQL 1054 sur `:journeyCursor`. Chaque lot utilise un paramètre entier créé par le constructeur de requêtes Nextcloud. Après déploiement, télécharger le classeur sur une journée puis depuis le premier jour. Aucune migration.
+
 ### Call CRM 0.61.118 · Mémoire de l’export complet
 
 Le téléchargement écrit les fiches et appels dans des fichiers temporaires. La chronologie est triée par lots de 4 096 lignes et fusionnée lors de l’écriture Excel. Vérifier l’espace temporaire disponible pour PHP. Le test `CALLCRM_LARGE_EXPORT=1 php -d memory_limit=128M tests/client-activity.php callcrm` ajoute 300 000 événements au parcours. En cas d’échec d’écriture, chercher le message « Échec de l’export du parcours des prospects » dans le journal Nextcloud. Aucune migration.

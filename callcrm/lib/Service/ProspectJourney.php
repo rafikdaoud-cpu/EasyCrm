@@ -37,14 +37,16 @@ class ProspectJourney {
 		$events = $this->activity('callcrm_client_events', ['x.kind', 'x.body'], $scope, $range, $idsSeen);
 		$quotes = $this->activity('callcrm_audit', [], $scope, $range, $idsSeen, 'sim');
 
-		$q = $this->db->getQueryBuilder();
-		$q->select('x.id', 'w.prospect_id', 'x.created_at', 'x.user_id', 'x.direction', 'x.status')
-			->from('callcrm_wa_msg', 'x')
-			->innerJoin('x', 'callcrm_wa_conv', 'w', $q->expr()->eq('w.id', 'x.conv_id'))
-			->innerJoin('w', 'callcrm_prospects', 'p', $q->expr()->eq('p.id', 'w.prospect_id'));
-		$scope($q);
-		if ($range['period'] !== 'all') { $this->between($q, 'x.created_at', $range['start'], $range['end']); }
-		$messages = $this->bufferActivity($q, $idsSeen);
+		$messages = $this->bufferActivity(function () use ($scope, $range): IQueryBuilder {
+			$q = $this->db->getQueryBuilder();
+			$q->select('x.id', 'w.prospect_id', 'x.created_at', 'x.user_id', 'x.direction', 'x.status')
+				->from('callcrm_wa_msg', 'x')
+				->innerJoin('x', 'callcrm_wa_conv', 'w', $q->expr()->eq('w.id', 'x.conv_id'))
+				->innerJoin('w', 'callcrm_prospects', 'p', $q->expr()->eq('p.id', 'w.prospect_id'));
+			$scope($q);
+			if ($range['period'] !== 'all') { $this->between($q, 'x.created_at', $range['start'], $range['end']); }
+			return $q;
+		}, $idsSeen);
 
 		if ($range['period'] === 'all') {
 			$prospects = $this->prospects([], $scope, $range, $coordinates);
@@ -96,12 +98,13 @@ class ProspectJourney {
 	}
 
 	/** Keep raw event payloads off the PHP heap while the snapshot and other sources are read. */
-	private function bufferActivity(IQueryBuilder $query, array &$idsSeen): \Generator {
+	private function bufferActivity(callable $makeQuery, array &$idsSeen): \Generator {
 		$file = new \SplTempFileObject(262144);
 		$last = 0;
-		$query->andWhere($query->expr()->gt('x.id', ':journeyCursor'))->orderBy('x.id', 'ASC')->setMaxResults(500);
 		do {
-			$query->setParameter('journeyCursor', $last, IQueryBuilder::PARAM_INT);
+			$query = $makeQuery();
+			$query->andWhere($query->expr()->gt('x.id', $query->createNamedParameter($last, IQueryBuilder::PARAM_INT)))
+				->orderBy('x.id', 'ASC')->setMaxResults(500);
 			$rows = $query->executeQuery()->fetchAll();
 			foreach ($rows as $row) {
 				$last = (int)$row['id'];
@@ -120,13 +123,15 @@ class ProspectJourney {
 	}
 
 	private function activity(string $table, array $columns, callable $scope, array $range, array &$idsSeen, ?string $action = null): \Generator {
-		$q = $this->db->getQueryBuilder();
-		$q->select('x.id', 'x.prospect_id', 'x.user_id', 'x.created_at', ...$columns)->from($table, 'x')
-			->innerJoin('x', 'callcrm_prospects', 'p', $q->expr()->eq('p.id', 'x.prospect_id'));
-		$scope($q);
-		if ($range['period'] !== 'all') { $this->between($q, 'x.created_at', $range['start'], $range['end']); }
-		if ($action !== null) { $q->andWhere($q->expr()->eq('x.action', $q->createNamedParameter($action))); }
-		return $this->bufferActivity($q, $idsSeen);
+		return $this->bufferActivity(function () use ($table, $columns, $scope, $range, $action): IQueryBuilder {
+			$q = $this->db->getQueryBuilder();
+			$q->select('x.id', 'x.prospect_id', 'x.user_id', 'x.created_at', ...$columns)->from($table, 'x')
+				->innerJoin('x', 'callcrm_prospects', 'p', $q->expr()->eq('p.id', 'x.prospect_id'));
+			$scope($q);
+			if ($range['period'] !== 'all') { $this->between($q, 'x.created_at', $range['start'], $range['end']); }
+			if ($action !== null) { $q->andWhere($q->expr()->eq('x.action', $q->createNamedParameter($action))); }
+			return $q;
+		}, $idsSeen);
 	}
 
 	private function prospects(array $ids, callable $scope, array $range, bool $coordinates): array {
