@@ -29,6 +29,7 @@ namespace {
  class Query implements \OCP\DB\QueryBuilder\IQueryBuilder {
   private string $kind='SELECT',$table='',$columns='*',$alias='';private array $params=[],$where=[],$values=[],$joins=[],$order=[];private int $limit=0,$offset=0;private array $group=[];private string $having='';
   public function __construct(private DB $db){}public function expr(){return $this;}public function func(){return $this;}public function lower($column){return 'LOWER('.$column.')';}public function count($column,$alias){return "COUNT($column) AS $alias";}
+  public function setParameter($key,$value,$type=null){$this->params[':'.$key]=$value;return $this;}
   public function createNamedParameter($value,$type=null){if(is_array($value))return '('.implode(',',array_map(fn($v)=>$this->createNamedParameter($v),$value)).')';$key=':p'.count($this->params);$this->params[$key]=$value;return $key;}
   public function eq($a,$b){return "$a = $b";}public function neq($a,$b){return "$a <> $b";}public function gt($a,$b){return "$a > $b";}public function lte($a,$b){return "$a <= $b";}public function isNotNull($a){return "$a IS NOT NULL";}public function lt($a,$b){return "$a < $b";}public function gte($a,$b){return "$a >= $b";}public function in($a,$b){return "$a IN $b";}public function isNull($a){return "$a IS NULL";}public function like($a,$b){return "$a LIKE $b ESCAPE '\\'";}public function iLike($a,$b){return "LOWER($a) LIKE LOWER($b) ESCAPE '\\'";}
   public function andX(...$parts){return new Expression('AND',$parts);}public function orX(...$parts){return new Expression('OR',$parts);}
@@ -250,6 +251,11 @@ check(array_column($activity->timeline(1,'all','',3)['rows'],'kind')===['whatsap
    (new ReflectionProperty($apiClass,'a'))->setValue($api,$access);
    \OCP\Server::$services[\OCA\CallCrm\Service\ProspectJourney::class]=$journey;
    $request->params=['from'=>'2026-11-03','to'=>'2026-11-03'];
+   // One export over seventeen days, with more events than the previous shared limit.
+   $request->params=['from'=>'2026-11-03','to'=>'2026-11-19'];
+   $db->pdo->exec("WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<16001)
+     INSERT INTO callcrm_client_events(id, prospect_id,user_id,kind,created_at,body)
+     SELECT 100000+n,1,'alice','sms',$reportTime + (n % 17)*86400,'{}' FROM seq");
    $response=$api->exportProspectJourney();
    check($response->name==='callcrm_parcours_prospects.xlsx' && $response->headers['Cache-Control']==='private, no-store','export sends a private workbook download');
    $filename=$temp->getTemporaryFile('.xlsx');
@@ -257,6 +263,11 @@ check(array_column($activity->timeline(1,'all','',3)['rows'],'kind')===['whatsap
    $book=new ZipArchive();
    check($book->open($filename)===true && str_contains($book->getFromName('xl/workbook.xml'),'Chronologie et rappels')
      && str_contains($book->getFromName('xl/worksheets/sheet2.xml'),'t="n"><v>1</v>'),'download contains the workbook sheets and a numeric prospect reference');
+   $timelineXml=$book->getFromName('xl/worksheets/sheet4.xml');
+   preg_match_all('/>SMS-(1[0-9]{5})</',$timelineXml,$matches);
+   $ids=array_map('intval',$matches[1]);
+   sort($ids,SORT_NUMERIC);
+   check($ids===range(100001,116001),'17-day workbook includes every one of 16001 fixture events exactly once');
    $book->close();
   }
   $session->uid='alice';

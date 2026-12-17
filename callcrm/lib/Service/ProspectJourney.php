@@ -6,8 +6,6 @@ use OCP\IDBConnection;
 use OCP\IUserManager;
 
 class ProspectJourney {
-	private const LIMIT = 15000;
-
 	public function __construct(private IDBConnection $db, private IUserManager $users, private YeastarRecordings $yeastar) {}
 
 	public function sheets(Access $access, array $range, \DateTimeZone $zone, int $now, bool $archives): array {
@@ -34,10 +32,10 @@ class ProspectJourney {
 			$q->andWhere($e->orX($visible, $standalone));
 		};
 
-		$remaining = self::LIMIT;
-		$results = $this->activity('callcrm_calls', ['x.result', 'x.reason', 'x.callback_at', ...($coordinates ? ['x.note'] : [])], $scope, $range, $remaining);
-		$events = $this->activity('callcrm_client_events', ['x.kind', 'x.body'], $scope, $range, $remaining);
-		$quotes = $this->activity('callcrm_audit', [], $scope, $range, $remaining, 'sim');
+		$idsSeen = [];
+		$results = $this->activity('callcrm_calls', ['x.result', 'x.reason', 'x.callback_at', ...($coordinates ? ['x.note'] : [])], $scope, $range, $idsSeen);
+		$events = $this->activity('callcrm_client_events', ['x.kind', 'x.body'], $scope, $range, $idsSeen);
+		$quotes = $this->activity('callcrm_audit', [], $scope, $range, $idsSeen, 'sim');
 
 		$q = $this->db->getQueryBuilder();
 		$q->select('x.id', 'w.prospect_id', 'x.created_at', 'x.user_id', 'x.direction', 'x.status')
@@ -46,7 +44,7 @@ class ProspectJourney {
 			->innerJoin('w', 'callcrm_prospects', 'p', $q->expr()->eq('p.id', 'w.prospect_id'));
 		$scope($q);
 		$this->between($q, 'x.created_at', $range['start'], $range['end']);
-		$messages = $this->read($q, $remaining);
+		$messages = $this->bufferActivity($q, $idsSeen);
 
 		$q = $this->db->getQueryBuilder();
 		$q->select('r.id', 'r.prospect_id', 'r.user_id', 'r.direction', 'r.call_status', 'r.started_at',
@@ -56,16 +54,11 @@ class ProspectJourney {
 		$this->between($q, 'r.started_at', $range['from'] . ' 00:00:00',
 			(new \DateTimeImmutable('@' . $range['end']))->setTimezone($zone)->format('Y-m-d H:i:s'));
 		$q->orderBy('r.started_at', 'ASC')->addOrderBy('r.id', 'ASC');
-		$calls = $this->read($q, $remaining);
-		$calls = $this->yeastar->enrichHistory($calls, false, false);
-
-		$ids = [];
-		foreach ([$results, $events, $quotes, $messages, $calls] as $source) {
-			foreach ($source as $row) {
-				if (!empty($row['prospect_id'])) { $ids[(int)$row['prospect_id']] = true; }
-			}
+		$calls = $this->yeastar->enrichHistory($q->executeQuery()->fetchAll(), false, false);
+		foreach ($calls as $row) {
+			if (!empty($row['prospect_id'])) { $idsSeen[(int)$row['prospect_id']] = true; }
 		}
-		$prospects = $this->prospects(array_keys($ids), $scope, $range, $coordinates);
+		$prospects = $this->prospects(array_keys($idsSeen), $scope, $range, $coordinates);
 
 		return $this->format($prospects, $calls, $results, $events, $quotes, $messages, $range, $zone, $now, $coordinates, $own === null ? $owners : [$own]);
 	}
@@ -76,21 +69,38 @@ class ProspectJourney {
 			->andWhere($q->expr()->lt($column, $q->createNamedParameter($until, $type)));
 	}
 
-	private function read(IQueryBuilder $q, int &$remaining): array {
-		$rows = $q->setMaxResults($remaining + 1)->executeQuery()->fetchAll();
-		$remaining -= count($rows);
-		if ($remaining < 0) { throw new \LengthException('Trop de lignes. Choisissez une période plus courte.'); }
-		return $rows;
+	/** Keep raw event payloads off the PHP heap while the snapshot and other sources are read. */
+	private function bufferActivity(IQueryBuilder $query, array &$idsSeen): \Generator {
+		$file = new \SplTempFileObject(262144);
+		$last = 0;
+		$query->andWhere($query->expr()->gt('x.id', ':journeyCursor'))->orderBy('x.id', 'ASC')->setMaxResults(500);
+		do {
+			$query->setParameter('journeyCursor', $last, IQueryBuilder::PARAM_INT);
+			$rows = $query->executeQuery()->fetchAll();
+			foreach ($rows as $row) {
+				$last = (int)$row['id'];
+				$idsSeen[(int)$row['prospect_id']] = true;
+				$line = json_encode($row, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE) . "\n";
+				if ($file->fwrite($line) !== strlen($line)) { throw new \RuntimeException('Écriture temporaire incomplète.'); }
+			}
+		} while (count($rows) === 500);
+		return (static function () use ($file): \Generator {
+			$file->rewind();
+			while (!$file->eof()) {
+				$line = $file->fgets();
+				if ($line !== '') { yield json_decode($line, true, 512, JSON_THROW_ON_ERROR); }
+			}
+		})();
 	}
 
-	private function activity(string $table, array $columns, callable $scope, array $range, int &$remaining, ?string $action = null): array {
+	private function activity(string $table, array $columns, callable $scope, array $range, array &$idsSeen, ?string $action = null): \Generator {
 		$q = $this->db->getQueryBuilder();
 		$q->select('x.id', 'x.prospect_id', 'x.user_id', 'x.created_at', ...$columns)->from($table, 'x')
 			->innerJoin('x', 'callcrm_prospects', 'p', $q->expr()->eq('p.id', 'x.prospect_id'));
 		$scope($q);
 		$this->between($q, 'x.created_at', $range['start'], $range['end']);
 		if ($action !== null) { $q->andWhere($q->expr()->eq('x.action', $q->createNamedParameter($action))); }
-		return $this->read($q, $remaining);
+		return $this->bufferActivity($q, $idsSeen);
 	}
 
 	private function prospects(array $ids, callable $scope, array $range, bool $coordinates): array {
@@ -102,12 +112,11 @@ class ProspectJourney {
 			$scope($q);
 			return $q;
 		};
-		$remaining = self::LIMIT;
 		$rows = [];
 		foreach (array_chunk($ids, 500) as $chunk) {
 			$q = $query();
 			$q->andWhere($q->expr()->in('p.id', $q->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
-			foreach ($this->read($q, $remaining) as $row) { $rows[(int)$row['id']] = $row; }
+			foreach ($q->executeQuery()->fetchAll() as $row) { $rows[(int)$row['id']] = $row; }
 		}
 		$q = $query();
 		$e = $q->expr();
@@ -115,14 +124,12 @@ class ProspectJourney {
 			$e->gte($column, $q->createNamedParameter($range['start'], IQueryBuilder::PARAM_INT)),
 			$e->lt($column, $q->createNamedParameter($range['end'], IQueryBuilder::PARAM_INT)));
 		$q->andWhere($e->orX($inPeriod('p.created_at'), $inPeriod('p.callback_at')));
-		$available = self::LIMIT;
-		foreach ($this->read($q, $available) as $row) { $rows[(int)$row['id']] = $row; }
-		if (count($rows) > self::LIMIT) { throw new \LengthException('Trop de fiches. Choisissez une période plus courte.'); }
+		foreach ($q->executeQuery()->fetchAll() as $row) { $rows[(int)$row['id']] = $row; }
 		ksort($rows, SORT_NUMERIC);
 		return $rows;
 	}
 
-	private function format(array $prospects, array $calls, array $results, array $events, array $quotes, array $messages,
+	private function format(array $prospects, array $calls, iterable $results, iterable $events, iterable $quotes, iterable $messages,
 		array $range, \DateTimeZone $zone, int $now, bool $coordinates, ?array $actors): array {
 		$labels = Statuses::labels();
 		$status = static fn($key) => $labels[$key ?? ''] ?? ($key ?? '');
@@ -174,12 +181,12 @@ class ProspectJourney {
 		}
 
 		$timeline = [];
-		$record = static function (array $row, string $origin, string $author, string $action, array $detail = []) use (&$timeline, $prospects, $date): void {
+		$record = static function (array $row, string $origin, string $author, string $action, array $detail = []) use (&$timeline, $prospects): void {
 			$id = (int)$row['prospect_id'];
 			if (!isset($prospects[$id])) { return; }
 			$timestamp = (int)$row['created_at'];
 			$key = $origin . '-' . $row['id'];
-			$timeline[] = [$timestamp, $key, [$id, $key, $date($timestamp), $author, $action, ...array_pad($detail, 5, '')]];
+			$timeline[] = [$id, $key, $timestamp, $author, $action, ...array_pad($detail, 5, '')];
 		};
 		foreach ($results as $row) {
 			$id = (int)$row['prospect_id'];
@@ -236,9 +243,10 @@ class ProspectJourney {
 		foreach ($messages as $row) {
 			$record($row, 'WA', $row['direction'] === 'in' ? 'Client' : $name($row['user_id']), 'WhatsApp ' . strtolower($flow($row['direction'])));
 		}
-		usort($timeline, static fn($a, $b) => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
-		$history = [['Réf. CRM', 'Réf. événement', 'Date et heure CRM', 'Auteur', 'Action', 'Avant', 'Après / résultat', 'Motif', 'Échéance', 'Note'],
-			...array_column($timeline, 2)];
+		usort($timeline, static fn($a, $b) => ($a[2] <=> $b[2]) ?: strcmp($a[1], $b[1]));
+		foreach ($timeline as &$entry) { $entry[2] = $date($entry[2]); }
+		unset($entry);
+		array_unshift($timeline, ['Réf. CRM', 'Réf. événement', 'Date et heure CRM', 'Auteur', 'Action', 'Avant', 'Après / résultat', 'Motif', 'Échéance', 'Note']);
 
 		$totals = [
 			['Période (bornes incluses)', $range['from'], $range['to']],
@@ -256,6 +264,6 @@ class ProspectJourney {
 			$totals[] = [$name($uid) ?: 'Sans agent ou titulaire', $s['calls'] ?? 0, $s['answered'] ?? 0,
 				$s['results'] ?? 0, count($s['fiches'] ?? []), $s['late'] ?? 0];
 		}
-		return ['Synthèse' => $totals, 'Fiches clients' => $files, 'Tentatives d’appel' => $phone, 'Chronologie et rappels' => $history];
+		return ['Synthèse' => $totals, 'Fiches clients' => $files, 'Tentatives d’appel' => $phone, 'Chronologie et rappels' => $timeline];
 	}
 }

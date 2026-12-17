@@ -1209,6 +1209,11 @@ class ApiController extends Controller {
 			], $zone, $now);
 			$sheets = \OCP\Server::get(ProspectJourney::class)->sheets($this->a, $range, $zone, $now,
 				$this->request->getParam('archived') === '1');
+			foreach ($sheets as $name => $rows) {
+				if (count($rows) > 1048576) {
+					throw new \LengthException("La feuille « $name » dépasse la limite Excel de 1 048 576 lignes.");
+				}
+			}
 		} catch (\InvalidArgumentException $e) {
 			return $this->err($e->getMessage());
 		} catch (\LengthException $e) {
@@ -1224,23 +1229,30 @@ class ApiController extends Controller {
 	private function xlsx(array $sheets, bool $numeric = false): string {
 		$tmp = $this->tm->getTemporaryFile('.xlsx');
 		$z = new \ZipArchive();
-		$z->open($tmp, \ZipArchive::OVERWRITE);
+		if ($z->open($tmp, \ZipArchive::OVERWRITE) !== true) { throw new \RuntimeException('Création du classeur impossible.'); }
 		$x = fn($s) => htmlspecialchars(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', (string)$s), ENT_XML1 | ENT_COMPAT | ENT_SUBSTITUTE, 'UTF-8');
 		$hd = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 		$ct = ''; $wb = ''; $rel = ''; $i = 1;
 		foreach ($sheets as $name => $rows) {
-			$xml = $hd . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';
+			$sheetPath = $this->tm->getTemporaryFile('.xml');
+			$file = new \SplFileObject($sheetPath, 'wb');
+			$write = static function (string $xml) use ($file): void {
+				if ($file->fwrite($xml) !== strlen($xml)) { throw new \RuntimeException('Écriture du classeur incomplète.'); }
+			};
+			$write($hd . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>');
 			foreach ($rows as $r => $row) {
-				$xml .= '<row r="' . ($r + 1) . '">';
+				$xml = '<row r="' . ($r + 1) . '">';
 				foreach (array_values($row) as $c => $v) {
 					$ref = chr(65 + $c) . ($r + 1);
 					$xml .= $numeric && is_int($v)
 						? '<c r="' . $ref . '" t="n"><v>' . $v . '</v></c>'
 						: '<c r="' . $ref . '" t="inlineStr"><is><t xml:space="preserve">' . $x($v) . '</t></is></c>';
 				}
-				$xml .= '</row>';
+				$write($xml . '</row>');
 			}
-			$z->addFromString("xl/worksheets/sheet$i.xml", $xml . '</sheetData></worksheet>');
+			$write('</sheetData></worksheet>');
+			unset($write, $file);
+			if (!$z->addFile($sheetPath, "xl/worksheets/sheet$i.xml")) { throw new \RuntimeException('Ajout de feuille impossible.'); }
 			$ct .= '<Override PartName="/xl/worksheets/sheet' . $i . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
 			$wb .= '<sheet name="' . $x($name) . '" sheetId="' . $i . '" r:id="rId' . $i . '"/>';
 			$rel .= '<Relationship Id="rId' . $i . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $i . '.xml"/>';
@@ -1250,8 +1262,10 @@ class ApiController extends Controller {
 		$z->addFromString('_rels/.rels', $hd . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
 		$z->addFromString('xl/workbook.xml', $hd . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' . $wb . '</sheets></workbook>');
 		$z->addFromString('xl/_rels/workbook.xml.rels', $hd . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' . $rel . '</Relationships>');
-		$z->close();
-		return (string)file_get_contents($tmp);
+		if (!$z->close()) { throw new \RuntimeException('Finalisation du classeur impossible.'); }
+		$data = file_get_contents($tmp);
+		if ($data === false) { throw new \RuntimeException('Lecture du classeur impossible.'); }
+		return $data;
 	}
 
 	/** Synthèse par commercial : appels, contacts utiles, intéressés et taux (même définition que l'écran Statistiques). */

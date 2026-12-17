@@ -1,5 +1,9 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.116 · Export des parcours sur les périodes chargées
+
+Le rapport conserve la période demandée au-delà de 15 000 activités. Les événements sont lus par lots de 500, puis les feuilles Excel sont écrites dans des fichiers temporaires. Prévoir de l’espace temporaire accessible à PHP. Le test de téléchargement vérifie les 16 001 identifiants synthétiques d’une période de dix-sept jours dans le classeur final.
+
 ### Call CRM 0.61.115 · Parcours des prospects
 
 Le menu **Parcours des prospects** télécharge un classeur par période pour les administrateurs, superviseurs et profils Qualité autorisés à exporter. Quatre feuilles regroupent la synthèse par agent, les fiches, les tentatives Yeastar et la chronologie CRM. L’identifiant interne du dossier relie les feuilles. Les appels sans fiche liée gardent une référence CRM vide. La synthèse compte séparément les appels Yeastar, les appels répondus avec conversation, les résultats saisis, les fiches distinctes traitées et les rappels en retard au moment de l’export. Les notes et coordonnées sont retirées lorsqu’un profil n’a pas le droit d’exporter les coordonnées.

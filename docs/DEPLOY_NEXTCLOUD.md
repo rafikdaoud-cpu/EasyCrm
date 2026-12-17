@@ -1,5 +1,9 @@
 # Déployer Call CRM / EasyCrm
 
+### Call CRM 0.61.116 · Export des parcours sur les périodes chargées
+
+Le rapport conserve la période demandée au-delà de 15 000 activités. Les événements sont lus par lots de 500, puis les feuilles Excel sont écrites dans des fichiers temporaires. Prévoir de l’espace temporaire accessible à PHP. Le test de téléchargement vérifie les 16 001 identifiants synthétiques d’une période de dix-sept jours dans le classeur final.
+
 **Call CRM 0.61.115 · Parcours des prospects**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Vérifier le menu avec un administrateur, un superviseur et un qualiticien, puis télécharger le classeur sur une période connue. Contrôler la même référence dans les différentes feuilles, l’absence de coordonnées pour un profil masqué et le refus de l’URL directe avec un commercial. PHP ZIP est requis comme pour l’export des dossiers.
 
 **Call CRM 0.61.114 · Modèle dédié aux rapports de l’assistant**. Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Les questions que les règles ne reconnaissent pas sont traduites en réglage de rapport par un modèle plus fort, réglé à part (`occ config:app:set callcrm assistant_ollama_report_model --value=csm-assistant`). Le serveur Ollama doit garder trois modèles en mémoire (`OLLAMA_MAX_LOADED_MODELS=3`) avant d’activer ce réglage, sinon le robot WhatsApp est déchargé. Sans ce réglage, le modèle de l’assistant est utilisé. La consigne donne maintenant le vocabulaire de chaque chiffre et des exemples en darija. Aide et WhatsApp gardent le modèle rapide.
