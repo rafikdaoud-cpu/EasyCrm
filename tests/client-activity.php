@@ -1,9 +1,9 @@
 <?php
-namespace OCP { interface IDBConnection {} interface IConfig {} interface IUserManager {} interface IUserSession {} interface IGroupManager {} interface IRequest {} interface ITempManager {} class Server { public static $config;public static $services=[];public static function get($class){return self::$services[$class]??self::$config;} } }
+namespace OCP { interface IDBConnection {} interface IConfig {} interface IUserManager {} interface IUserSession {} interface IGroupManager {} interface IRequest {} if (!interface_exists(ITempManager::class)) { interface ITempManager {} } class Server { public static $config;public static $services=[];public static function get($class){return self::$services[$class]??self::$config;} } }
 namespace OCP\DB\QueryBuilder { interface IQueryBuilder { const PARAM_INT=1,PARAM_STR=2,PARAM_NULL=0,PARAM_STR_ARRAY=102,PARAM_INT_ARRAY=101; } }
 namespace OCP\AppFramework\Bootstrap { interface IBootstrap {} interface IRegistrationContext {} interface IBootContext {} }
 namespace OCP\AppFramework { class App {} class Controller { protected $request;public function __construct($name,$request){$this->request=$request;} } class Http {const STATUS_BAD_REQUEST=400,STATUS_FORBIDDEN=403,STATUS_NOT_FOUND=404,STATUS_CONFLICT=409;} }
-namespace OCP\AppFramework\Http { class JSONResponse {public function __construct(public $data,public $status=200){} } class DataDownloadResponse {public array $headers=[];public function __construct(public string $data,public string $name,public string $mime){}public function addHeader($key,$value){$this->headers[$key]=$value;}} }
+namespace OCP\AppFramework\Http { class JSONResponse {public function __construct(public $data,public $status=200){} } if (realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) { class DataDownloadResponse {public array $headers=[];public function __construct(public string $data,public string $name,public string $mime){}public function addHeader($key,$value){$this->headers[$key]=$value;}} } }
 namespace {
  $folder=$argv[1]??'callcrm';$app=$folder==='callcrm'?'callcrm':'easycrm';$ns=$folder==='callcrm'?'CallCrm':'EasyCrm';$root=__DIR__.'/../'.$folder;
  foreach(['Access','TeamScope','Prefs','Statuses','Store','ClientActivity','Lookup','YeastarEvents'] as $file)if(is_file($root.'/lib/Service/'.$file.'.php'))require $root.'/lib/Service/'.$file.'.php';
@@ -195,7 +195,7 @@ check(array_column($activity->timeline(1,'all','',3)['rows'],'kind')===['whatsap
    'archive and restore are recorded in chronology');
   \OCA\CallCrm\Service\TeamScope::force(null);
  }
- if ($folder === 'callcrm') {
+ if ($folder === 'callcrm' && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
   foreach (['PresenceRange','ProspectJourney','YeastarRecordings'] as $file) require $root.'/lib/Service/'.$file.'.php';
   $db->pdo->exec("ALTER TABLE callcrm_pbx_recordings ADD COLUMN user_id TEXT;
     ALTER TABLE callcrm_pbx_recordings ADD COLUMN call_status TEXT;
