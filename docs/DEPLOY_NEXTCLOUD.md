@@ -1,5 +1,9 @@
 # Déployer Call CRM / EasyCrm
 
+### Call CRM 0.61.121 · Mêmes totaux pour les superviseurs de toutes les équipes
+
+Un superviseur (ou un profil qualité) à qui toutes les équipes sont attribuées voit les mêmes totaux qu’un administrateur dans Pilotage, Statistiques et Rapport. Avec une partie des équipes, la mention « Mes équipes seulement » apparaît à côté du titre. Le rapport d’un superviseur limité compte maintenant les fiches et les appels manqués non attribués, comme les Statistiques. Le Pilotage commercial propose l’actualisation automatique toutes les 5, 10 ou 30 minutes, ou désactivée ; le choix est gardé sur le poste. Aucune migration.
+
 ### Call CRM 0.61.120 · Questions libres vérifiées par le modèle des rapports
 
 Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Quand le modèle rapide choisit un rapport général (activité, agents, sources), le modèle `assistant_ollama_report_model` vérifie si la question demande un chiffre ou un découpage précis. S’il est indisponible, le rapport général est conservé.

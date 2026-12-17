@@ -13,8 +13,8 @@ namespace OCP\AppFramework\Http { class JSONResponse {public function __construc
 namespace OCP\AppFramework\Http\Attribute { #[\Attribute] class NoAdminRequired {} #[\Attribute] class NoCSRFRequired {} }
 namespace {
 $root=__DIR__.'/../callcrm';
-foreach(['Access','TeamScope','Store','Sms','ClientActivity','Statuses','Lookup','Fields','Prefs','Sim'] as $f) if(is_file("$root/lib/Service/$f.php")) require_once "$root/lib/Service/$f.php";
-require_once "$root/lib/AppInfo/Application.php";require_once "$root/lib/Controller/ApiController.php";
+foreach(['Access','TeamScope','Store','Sms','ClientActivity','Statuses','Lookup','Fields','Prefs','Sim','Assistant'] as $f) if(is_file("$root/lib/Service/$f.php")) require_once "$root/lib/Service/$f.php";
+require_once "$root/lib/AppInfo/Application.php";require_once "$root/lib/Controller/ApiController.php";require_once "$root/lib/Controller/CatalogueStatsController.php";
 use OCA\CallCrm\Service\{Access,Store};
 $fail=0;$n=0;function ok($c,$m){global $fail,$n;$n++;if(!$c){$fail++;echo "FAIL $m\n";}}
 class User {public function __construct(private string $u){}public function getUID(){return $this->u;}public function getDisplayName(){return ucfirst($this->u);}}
@@ -73,6 +73,12 @@ ok($r->status===200&&TeamScope::config($cfg)===['sup'=>['callcrm_motos']],'admin
 ok(end($store->audits)[0]==='supervisor_teams','audit des groupes du superviseur');
 $req->p=['uid'=>'alice','teams'=>['callcrm_motos']];ok($ctl()->supervisorTeams()->status===400,'non superviseur refusé');
 $me=$ctl()->me()->data;ok(array_column($me['supervisors'],'uid')===['sup']&&$me['supervisors'][0]['teams']===['callcrm_motos'],'/me : superviseurs pour l’admin');
+// Toutes les équipes : mêmes totaux que l'administrateur ; une partie seulement : non ; commercial : jamais
+$acc=fn($role)=>(function()use($role,$session,$groups){$groups->role=$role;$session->uid='sup';return new Access($session,$groups);})();$saved=$cfg->v[TeamScope::CONFIG];
+ok(!TeamScope::all($acc('superviseur'))&&TeamScope::all($acc('admin')),'une seule équipe : totaux limités');
+$cfg->v[TeamScope::CONFIG]=json_encode(['sup'=>array_keys(Access::teams())]);
+ok(TeamScope::all($acc('superviseur'))&&TeamScope::journeyUsers($acc('superviseur'))===null&&!TeamScope::all($acc('commercial')),'toutes les équipes : totaux de l’entreprise');
+$cfg->v[TeamScope::CONFIG]=$saved;$session->uid='boss';$groups->role='admin';
 // Périmètre forcé (superviseur de Motos : alice) ; bob est dans une autre équipe
 TeamScope::force(['sup','alice']);$groups->role='superviseur';$session->uid='sup';
 $m=new ReflectionMethod(\OCA\CallCrm\Controller\ApiController::class,'visible');

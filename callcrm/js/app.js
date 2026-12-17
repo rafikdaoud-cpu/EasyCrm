@@ -209,6 +209,8 @@ function apiShared(path) {
   entry.promise.catch(() => { if (sharedGets.get(path) === entry) sharedGets.delete(path); });
   return entry.promise;
 }
+/** Superviseur limité à certaines équipes : ses chiffres ne sont pas ceux de toute l’entreprise. */
+const scopeNote = () => me.scope_teams ? h('small', {class:'muted'}, ' · Mes équipes seulement') : '';
 async function api(path, opt = {}) {
   const o = {method: opt.method || 'GET', headers: {requesttoken: tok(), Accept: 'application/json'}};
   if (opt.body instanceof FormData) o.body = opt.body;
@@ -2668,11 +2670,14 @@ function pilotagePage() {
     h('button',{type:'submit'},'Appliquer'));
   const message = h('p',{role:'status'}), content = h('div',{class:'crm-pilotage-content'});
   const refreshButton = h('button',{type:'button',onclick:()=>load(true)},'Actualiser');
+  const every = choose('Actualisation automatique',[['5','Actualiser toutes les 5 min'],['10','Actualiser toutes les 10 min'],['30','Actualiser toutes les 30 min'],['0','Actualisation automatique désactivée']]);
+  try { const v=localStorage.getItem('callcrm_pilotage_refresh'); if(['5','10','30','0'].includes(v))every.value=v; } catch (e) {}
+  every.onchange=()=>{try{localStorage.setItem('callcrm_pilotage_refresh',every.value);}catch(e){}};
   const excelButton = h('button',{type:'button',title:'Synthèse, charge par commercial et, si elle est ouverte, la liste détaillée complète',onclick:()=>exportExcel()},'Exporter Excel');
   const page = h('section',{class:'crm-pilotage'},
-    h('div',{class:'crm-card-head'},h('h2',{},'Pilotage commercial'),h('div',{class:'bar'},me.can.export ? excelButton : '',refreshButton)),
+    h('div',{class:'crm-card-head'},h('h2',{},'Pilotage commercial',scopeNote()),h('div',{class:'bar'},me.can.export ? excelButton : '',every,refreshButton)),
     h('div',{class:'crm-pilotage-filters'},period,team,agent),dateFields,message,content);
-  let generation=0, sort='name', direction=1;
+  let generation=0, sort='name', direction=1, loadedAt=0;
   const statuses={online:'Connecté au CRM',pause:'En pause',absent:'Absent'};
   let report, appliedQuery, selection=0, detailOpen=false, trigger;
   const details = h('section',{class:'card crm-pilotage-details',hidden:true});
@@ -2898,7 +2903,7 @@ function pilotagePage() {
       message.textContent='Choisissez une période valide.';return;
     }
     const request=++generation;
-    refreshButton.disabled=true;
+    refreshButton.disabled=true;loadedAt=Date.now();
     selection++;detailOpen=false;details.hidden=true;details.replaceChildren();
     content.replaceChildren();message.textContent='Chargement…';
     try {
@@ -2923,7 +2928,7 @@ function pilotagePage() {
   dateFields.onsubmit=e=>{e.preventDefault();load();};
   team.onchange=()=>{agent.value='';load();};
   agent.onchange=()=>load();
-  const refresh=setInterval(()=>{if(!page.isConnected)clearInterval(refresh);else if(!detailOpen && !document.hidden && !page.contains(document.activeElement))load(true);},60000);
+  const refresh=setInterval(()=>{if(!page.isConnected)clearInterval(refresh);else if(+every.value && Date.now()-loadedAt>=every.value*60000 && !detailOpen && !document.hidden && !dateFields.contains(document.activeElement))load(true);},15000);
   if(saved.query){
     period.value=saved.query.period;
     from.value=saved.query.from||'';
@@ -3262,7 +3267,7 @@ async function stats() {
   const tablist = h('div', {class:'stats-tabs', role:'tablist', 'aria-label':'Sections des statistiques', onkeydown:e => {
     if (!['ArrowLeft','ArrowRight'].includes(e.key)) return; const i = tabs.findIndex(([k]) => k === current), n = tabs.length;
     const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n][0]; pick(next); tabButtons[tabs.findIndex(([k]) => k === next)].focus(); }}, tabButtons);
-  show(h('div', {class:'stats-head'}, h('h2', {}, me.can.all ? 'Statistiques' : 'Mes statistiques'), upd, me.can.analytics ? h('button', {type:'button', class:'primary', onclick: () => go('analyses')}, '📊 Mes analyses') : ''),
+  show(h('div', {class:'stats-head'}, h('h2', {}, me.can.all ? 'Statistiques' : 'Mes statistiques', scopeNote()), upd, me.can.analytics ? h('button', {type:'button', class:'primary', onclick: () => go('analyses')}, '📊 Mes analyses') : ''),
     h('div', {class:'card stats-filters bar'}, me.can.all ? [usr.el, grp.el] : '', cat.el, res, h('label', {}, 'Du ', from), h('label', {}, 'Au ', to), presets, rbtn, me.can.export ? h('button', {onclick: xl, title: me.can.export_phone ? '' : 'Export sans numéros de téléphone'}, '⬇ Excel' + (me.can.export_phone ? '' : ' (sans téléphone)')) : ''),
     tablist, ...tabs.map(([k]) => panels[k]));
   pick(current);
@@ -3631,7 +3636,7 @@ function supervisorTeamsForm() {
   const list = me.supervisors || [];
   if (!list.length) return h('div', {class:'team-move'}, h('strong', {}, 'Groupes des superviseurs'), h('p', {class:'muted'}, 'Aucun superviseur dans le groupe des superviseurs.'));
   return h('div', {class:'team-move supervisor-teams'}, h('strong', {}, 'Groupes des superviseurs'),
-    h('p', {class:'muted'}, 'Un superviseur peut gérer plusieurs groupes : il ne voit alors que les commerciaux, prospects, appels, statistiques et conversations de ces groupes (et les prospects non attribués à répartir). Aucun groupe coché : il voit tout, comme avant.'),
+    h('p', {class:'muted'}, 'Un superviseur peut gérer plusieurs groupes : il ne voit alors que les commerciaux, prospects, appels, statistiques et conversations de ces groupes (et les prospects non attribués à répartir). Tous les groupes cochés : il voit tout, avec les mêmes totaux qu’un administrateur. Aucun groupe coché : son Pilotage commercial reste à zéro.'),
     list.map(sv => {
       const out = h('span', {role:'status', class:'muted'});
       const boxes = (me.groups || []).map(g => { const c = h('input', {type:'checkbox', value:g.id, checked:(sv.teams || []).includes(g.id)}); return [c, h('label', {class:'supervisor-team'}, c, ' ' + g.name)]; });
@@ -6588,7 +6593,7 @@ async function analysesPage(view = 'build') {
   const reset = () => { Object.assign(state, {measures: [], x: '', series: '', filters: {}, chart: 'bar'}); current = null; last = null; name.value = ''; share.checked = false; filterBox.replaceChildren(); run(); };
   const tabs = h('div', {class:'bar crm-ana-tabs', role:'tablist'}, [['build', 'Construire'], ['board', 'Mon tableau de bord']].map(([k, t]) =>
     h('button', {type:'button', role:'tab', 'aria-selected': String(view === k), class: view === k ? 'primary' : '', onclick: () => analysesPage(k)}, t)));
-  const head = h('div', {class:'bar'}, h('h2', {style:'margin:0;flex:1'}, 'Mes analyses'), h('button', {type:'button', onclick: () => go('stats')}, '← Statistiques'));
+  const head = h('div', {class:'bar'}, h('h2', {style:'margin:0;flex:1'}, 'Mes analyses', scopeNote()), h('button', {type:'button', onclick: () => go('stats')}, '← Statistiques'));
   if (view === 'board') { show(head, tabs, anaBoard(cat, saved, shared, board, query, saveBoard, () => analysesPage('build'))); return; }
   show(head, tabs,
     h('div', {class:'crm-ana'},
@@ -7053,7 +7058,7 @@ async function reportPage(){
  const send=async e=>{const b=e.currentTarget;b.disabled=true;msg.textContent='Envoi…';
   try{const r=await api('/report/send',{method:'POST',body:{from:from.value,to:to.value}});msg.textContent='✔ Envoyé à '+r.sent+' adresse(s)'+(r.failed.length?' · échec : '+r.failed.join(', '):'')+'.';}
   catch(err){msg.textContent=err.message;}finally{b.disabled=false;}};
- show(h('h2',{},'Rapport d’activité'),h('div',{class:'card'},h('p',{class:'muted'},'Choisissez la période puis générez le rapport : chiffres clés comparés à la période précédente de même durée, analyse, graphiques, tableau par commercial. « Imprimer / PDF » permet de l’imprimer ou de l’enregistrer en PDF.'),
+ show(h('h2',{},'Rapport d’activité',scopeNote()),h('div',{class:'card'},h('p',{class:'muted'},'Choisissez la période puis générez le rapport : chiffres clés comparés à la période précédente de même durée, analyse, graphiques, tableau par commercial. « Imprimer / PDF » permet de l’imprimer ou de l’enregistrer en PDF.'),
   h('div',{class:'bar'},h('label',{},'Du ',from),h('label',{},'Au ',to),h('button',{class:'primary',onclick:gen},'Générer'),h('button',{onclick:print},'🖨 Imprimer / PDF'),me.can.report_settings?h('button',{onclick:send},'✉ Envoyer maintenant'):''),msg),out,cfg);
  gen();
  if(!me.can.report_settings)return;

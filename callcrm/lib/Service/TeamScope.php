@@ -6,6 +6,7 @@ use OCP\DB\QueryBuilder\IQueryBuilder;
 /**
  * Périmètre d'un superviseur : s'il a des groupes d'équipe attribués (Administration), il ne voit et ne gère
  * que les commerciaux de ces groupes (et lui-même), plus les fiches non attribuées à répartir.
+ * Tous les groupes attribués : il voit tout, avec les mêmes totaux qu'un administrateur.
  * Sans groupe attribué : aucune restriction (fonctionnement d'avant). Admin, commercial, lecture : inchangés.
  * Hors requête utilisateur (tâches de fond, CLI) : aucune restriction.
  */
@@ -32,6 +33,13 @@ class TeamScope {
 		return $out;
 	}
 
+	/** Administrateur, ou profil de suivi à qui toutes les équipes sont attribuées : totaux de toute l'entreprise. */
+	public static function all(Access $access): bool {
+		if ($access->role() === 'admin') { return true; }
+		$teams = array_keys(Access::teams());
+		return $access->role() !== 'commercial' && $teams && !array_diff($teams, self::config()[$access->uid()] ?? []);
+	}
+
 	/** Uids visibles (commerciaux de ses groupes + lui-même) ou null = pas de restriction. */
 	public static function users(): ?array {
 		if (self::$forced) { return self::$forcedUsers; }
@@ -41,14 +49,15 @@ class TeamScope {
 		try {
 			$user = \OCP\Server::get(\OCP\IUserSession::class)->getUser();
 			if (!$user) { return null; }
-			if (\OCP\Server::get(Access::class)->role() !== 'superviseur') { return null; }
+			$access = \OCP\Server::get(Access::class);
+			if ($access->role() !== 'superviseur' || self::all($access)) { return null; }
 			return self::$memo = self::configuredUsers($user->getUID());
 		} catch (\Throwable $e) { return null; }
 	}
 
 	public static function journeyUsers(Access $access): ?array {
 		if (self::$forced) { return self::$forcedUsers; }
-		if ($access->role() === 'superviseur' || $access->isQuality()) { return self::configuredUsers($access->uid()); }
+		if (!self::all($access) && ($access->role() === 'superviseur' || $access->isQuality())) { return self::configuredUsers($access->uid()); }
 		return null;
 	}
 

@@ -98,7 +98,9 @@ class DailyReport {
 		// Périmètre d'équipe : identifiants passés en paramètres de la requête.
 		$ids = $scope === null ? [] : ($scope ?: ['-']);
 		$in = fn(string $col) => $scope === null ? '' : ' AND ' . $col . ' IN (' . implode(',', array_fill(0, count($ids), '?')) . ')';
-		$created = $this->db->executeQuery('SELECT source, COUNT(*) AS n FROM `*PREFIX*callcrm_prospects` WHERE created_at >= ? AND created_at < ?' . $in('assigned_to') . ' GROUP BY source', array_merge([$from, $to], $ids))->fetchAll();
+		// Fiches et rappels non attribués : comptés pour tous, comme dans les Statistiques.
+		$own = fn(string $col) => $scope === null ? '' : ' AND (' . $col . ' IS NULL OR ' . substr($in($col), 5) . ')';
+		$created = $this->db->executeQuery('SELECT source, COUNT(*) AS n FROM `*PREFIX*callcrm_prospects` WHERE created_at >= ? AND created_at < ?' . $own('assigned_to') . ' GROUP BY source', array_merge([$from, $to], $ids))->fetchAll();
 		$sources = [];
 		foreach ($created as $r) $sources[(string)$r['source']]['created'] = (int)$r['n'];
 		foreach ($this->db->executeQuery('SELECT p.source, c.result, COUNT(*) AS n FROM `*PREFIX*callcrm_calls` c JOIN `*PREFIX*callcrm_prospects` p ON p.id = c.prospect_id
@@ -121,7 +123,7 @@ class DailyReport {
 		$wa['avg_delay'] = $delays ? (int)round(array_sum(array_column($delays, 'delay')) / count($delays)) : null;
 		foreach ($delays as $d) { $a = &$agents[$d['agent']]; $a ??= ['calls' => 0, 'contacts' => 0, 'interested' => 0, 'qualified' => 0]; $a['wa'][] = $d['delay']; unset($a); }
 		$missed = ['total' => 0, 'open' => 0];
-		foreach ($this->db->executeQuery('SELECT assigned_to, state, COUNT(*) AS n FROM `*PREFIX*callcrm_missed` WHERE first_at >= ? AND first_at < ?' . $in('assigned_to') . ' GROUP BY assigned_to, state', array_merge([$from, $to], $ids))->fetchAll() as $r) {
+		foreach ($this->db->executeQuery('SELECT assigned_to, state, COUNT(*) AS n FROM `*PREFIX*callcrm_missed` WHERE first_at >= ? AND first_at < ?' . $own('assigned_to') . ' GROUP BY assigned_to, state', array_merge([$from, $to], $ids))->fetchAll() as $r) {
 			$missed['total'] += (int)$r['n'];
 			if ($r['state'] === 'open') { $missed['open'] += (int)$r['n']; $a = &$agents[(string)$r['assigned_to']]; $a ??= ['calls' => 0, 'contacts' => 0, 'interested' => 0, 'qualified' => 0]; $a['missed_open'] = ($a['missed_open'] ?? 0) + (int)$r['n']; unset($a); }
 		}
@@ -152,8 +154,8 @@ class DailyReport {
 		arsort($results);
 		// Robot WhatsApp : refus de pré-qualification qu'il a classés, et ceux qu'un conseiller a validés (journal des changements de statut).
 		$ev = fn(string $like) => $this->db->executeQuery('SELECT e.user_id, COUNT(*) AS n FROM `*PREFIX*callcrm_client_events` e JOIN `*PREFIX*callcrm_prospects` p ON p.id = e.prospect_id'
-			. " WHERE e.kind = 'edit' AND e.body LIKE ? AND e.created_at >= ? AND e.created_at < ?" . $in('p.assigned_to') . ' GROUP BY e.user_id', array_merge([$like, $from, $to], $ids))->fetchAll();
-		$robot = ['classified' => 0, 'validated' => [], 'pending' => (int)$this->db->executeQuery('SELECT COUNT(*) FROM `*PREFIX*callcrm_prospects` WHERE status = ?' . $in('assigned_to'), array_merge([Statuses::ROBOT], $ids))->fetchOne()];
+			. " WHERE e.kind = 'edit' AND e.body LIKE ? AND e.created_at >= ? AND e.created_at < ?" . $own('p.assigned_to') . ' GROUP BY e.user_id', array_merge([$like, $from, $to], $ids))->fetchAll();
+		$robot = ['classified' => 0, 'validated' => [], 'pending' => (int)$this->db->executeQuery('SELECT COUNT(*) FROM `*PREFIX*callcrm_prospects` WHERE status = ?' . $own('assigned_to'), array_merge([Statuses::ROBOT], $ids))->fetchOne()];
 		foreach ($ev('%"to":"' . Statuses::ROBOT . '"%') as $r) if ($r['user_id'] === 'chatbot') $robot['classified'] += (int)$r['n'];
 		foreach ($ev('%"from":"' . Statuses::ROBOT . '"%') as $r) $robot['validated'][(string)$r['user_id']] = (int)$r['n'];
 		return ['calls' => $calls, 'contacts' => $contacts, 'interested' => $interested, 'qualified' => $qual, 'created' => array_sum(array_column($created, 'n')),

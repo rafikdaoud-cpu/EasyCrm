@@ -1623,7 +1623,7 @@ class ApiController extends Controller {
 		if ($f['from'] <= 0 || $f['to'] <= $f['from'] || $f['to'] - $f['from'] > 92 * 86400 + 3600) { return $this->err('92 jours maximum'); }
 		$known = array_map('strval', array_column($this->commerciaux(), 'uid'));
 		$uids = $sc !== null ? [$sc] : ($f['users'] === null ? $known : array_values(array_intersect($known, $f['users'])));
-		$global = $f['users'] === null && $this->a->role() === 'admin';
+		$global = $f['users'] === null && TeamScope::all($this->a);
 		$zone = new \DateTimeZone(Prefs::all()['tz']);
 		$dash = \OCP\Server::get(\OCA\CallCrm\Service\CallDashboard::class);
 		$cache = \OCP\Server::get(\OCP\ICacheFactory::class)->createDistributed('callcrm-phone');

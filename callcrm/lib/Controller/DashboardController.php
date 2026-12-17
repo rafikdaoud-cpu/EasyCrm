@@ -34,7 +34,7 @@ class DashboardController extends Controller {
         try {
             $filter=['period'=>$this->request->getParam('period','day'),'from'=>$this->request->getParam('from'),'to'=>$this->request->getParam('to')];
             $p=$this->presence->report(array_keys($users),null,$filter);
-            $r=$this->dashboard->report($p['range'],$this->manager()?null:$this->access->uid(),array_keys($users),$this->access->role()==='admin');
+            $r=$this->dashboard->report($p['range'],$this->manager()?null:$this->access->uid(),array_keys($users),TeamScope::all($this->access));
             $rows=[];
             foreach ($users as $uid=>$name) $rows[]=['uid'=>$uid,'name'=>$name,'telephony'=>$r['agents'][$uid]]+$p['rows'][$uid];
             return new JSONResponse(['rows'=>$rows,'totals'=>$r['totals'],'incoming'=>$r['incoming'],
@@ -66,7 +66,7 @@ class DashboardController extends Controller {
         }
         asort($users,SORT_NATURAL|SORT_FLAG_CASE);
         $teamUsers = $teams = [];
-        $allowedTeams = $this->access->role()==='admin' ? null : (TeamScope::config()[$this->access->uid()] ?? ($this->manager() && !$this->access->isQuality() ? [] : null));
+        $allowedTeams = TeamScope::all($this->access) ? null : (TeamScope::config()[$this->access->uid()] ?? ($this->manager() && !$this->access->isQuality() ? [] : null));
         foreach (Access::teams() as $id=>$label) {
             if ($allowedTeams !== null && !in_array($id,$allowedTeams,true)) continue;
             $members = [];
@@ -90,7 +90,7 @@ class DashboardController extends Controller {
             $range = \OCA\CallCrm\Service\PresenceRange::resolve($filter,$zone,$now);
             $days = (new \DateTimeImmutable($range['from'],$zone))->diff(new \DateTimeImmutable($range['to'],$zone))->days + 1;
             if ($days > 92) throw new \InvalidArgumentException('Choisissez une période de 92 jours maximum.');
-            $global = $this->access->role()==='admin' && $team==='' && $agent==='';
+            $global = TeamScope::all($this->access) && $team==='' && $agent==='';
             if ($detail === 'closure_window') {
                 $range = $closureRange;
                 $detail = 'inbound';

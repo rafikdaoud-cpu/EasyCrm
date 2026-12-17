@@ -222,6 +222,22 @@ test('editing an existing client submits only the changed fields and the current
   dom.window.close();
 });
 
+test('pilotage refreshes at the chosen interval, remembers it and can be disabled',async()=>{
+ const dom=new JSDOM('<main></main>',{url:'https://cloud.example.test',pretendToBeVisual:true}),document=dom.window.document,root=document.querySelector('main');
+ let now=0,calls=0,timer;
+ const ctx=vm.createContext({document,window:dom.window,Node:dom.window.Node,URLSearchParams,localStorage:dom.window.localStorage,Date:class extends Date{static now(){return now;}},
+  setInterval:f=>{timer=f;return 1;},clearInterval:()=>{},me:{uid:'m',scope_teams:true,can:{}},show:p=>root.replaceChildren(p),api:async()=>{calls++;throw new Error('x');}});
+ vm.runInContext(part('const h =','async function api(')+part('function pilotagePage()','function dashboardPeriodFilter('),ctx);
+ vm.runInContext('pilotagePage()',ctx);await tick();
+ assert.match(root.querySelector('h2').textContent,/Mes équipes seulement/);
+ const at=async minutes=>{now=minutes*60000;timer();await tick();return calls;};
+ assert.equal(calls,1);assert.equal(await at(4),1);assert.equal(await at(5),2);
+ const every=root.querySelector('[aria-label="Actualisation automatique"]');
+ every.value='30';every.onchange();assert.equal(await at(20),2);assert.equal(await at(35),3);
+ every.value='0';every.onchange();assert.equal(await at(500),3);
+ vm.runInContext('pilotagePage()',ctx);assert.equal(root.querySelector('[aria-label="Actualisation automatique"]').value,'0');
+});
+
 test('pilotage exports summary, workload and the full open list to Excel', async () => {
   const dom=new JSDOM('<main></main>');
   const {document,Node}=dom.window, root=document.querySelector('main');
