@@ -198,7 +198,8 @@ check(array_column($activity->timeline(1,'all','',3)['rows'],'kind')===['whatsap
  }
  if ($folder === 'callcrm' && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
   foreach (['PresenceRange','ProspectJourney','YeastarRecordings'] as $file) require $root.'/lib/Service/'.$file.'.php';
-  $db->pdo->exec("ALTER TABLE callcrm_pbx_recordings ADD COLUMN user_id TEXT;
+  $db->pdo->exec("ALTER TABLE callcrm_pbx_recordings ADD COLUMN call_id TEXT;
+    ALTER TABLE callcrm_pbx_recordings ADD COLUMN user_id TEXT;
     ALTER TABLE callcrm_pbx_recordings ADD COLUMN call_status TEXT;
     ALTER TABLE callcrm_pbx_recordings ADD COLUMN started_at TEXT;
     ALTER TABLE callcrm_pbx_recordings ADD COLUMN phone TEXT;
@@ -241,6 +242,24 @@ check(array_column($activity->timeline(1,'all','',3)['rows'],'kind')===['whatsap
   $config->values['role_rights']='';
   $report = $journey->sheets($access,$period,$zone,$now,true);
   check(in_array(3,array_column($report['Fiches clients'],0),true),'authorized export includes archives when requested');
+  $db->pdo->exec("INSERT INTO callcrm_pbx_recordings(id,prospect_id,user_id,direction,call_status,started_at,created_at,talk_duration,phone)
+    VALUES(901,1,'alice','inbound','ANSWERED','2026-10-02 09:00:00',1790931600,25,'0550000000'),
+          (902,1,NULL,'inbound','ANSWERED','2026-10-02 10:00:00',1790935200,12,'0550000000'),
+          (903,1,'alice','inbound','ANSWERED','2026-10-02 09:00:01',1790931601,24,'0550000000');
+    UPDATE callcrm_pbx_recordings SET call_id='call-transfer' WHERE id IN (901,903);
+    INSERT INTO callcrm_prospects(id,firstname,lastname,assigned_to,created_at) VALUES(800,'Ancienne','Inactive','alice',1000000000);");
+  $store->insert('callcrm_client_events',['prospect_id'=>1,'user_id'=>'super','kind'=>'assign','created_at'=>time()+1,'body'=>'{"from":null,"to":"alice"}']);
+  $fullPeriod=['period'=>'all','from'=>'Depuis le premier jour','to'=>'2026-11-04'];
+  $fullReport=$journey->sheets($access,$fullPeriod,$zone,$now,true);
+  check(in_array(800,array_column($fullReport['Fiches clients'],0),true),'lifetime includes a client without a call, event or scheduled callback');
+  $client=array_combine($fullReport['Fiches clients'][0],$fullReport['Fiches clients'][1]);
+  check($client['Nombre d’appels entrants']===2 && $client['Nombre d’appels sortants']>=2 && $client['Agents ayant répondu aux appels entrants']==='Nom alice','lifetime call counts include earlier days and exclude IVR from responders');
+  check($client['Affecté par (dernière affectation documentée)']==='Nom super' && $client['Changement de statut observé']==='Oui','lifetime client includes assignment author and qualification change');
+  $allCalls=array_column(array_slice($fullReport['Tentatives d’appel'],1),null,0);
+  $headers=$fullReport['Tentatives d’appel'][0];
+  check(end($allCalls[902])==='Standard / agent non confirmé' && $allCalls[501][array_search('Commentaire CRM rapproché',$headers,true)]==='Écrire à prive@example.test','lifetime calls include matched note and distinguish switchboard answers');
+  $history=array_column($fullReport['Chronologie et rappels'],4,1);
+  check(isset($history['PBX-901'],$history['CRM-602']) && !isset($history['PBX-502']),'lifetime timeline includes older calls and results within team scope');
   if (class_exists(ZipArchive::class)) {
    $temp = new class implements \OCP\ITempManager {
     private array $files = [];
@@ -268,6 +287,13 @@ check(array_column($activity->timeline(1,'all','',3)['rows'],'kind')===['whatsap
    $ids=array_map('intval',$matches[1]);
    sort($ids,SORT_NUMERIC);
    check($ids===range(100001,116001),'17-day workbook includes every one of 16001 fixture events exactly once');
+   $book->close();
+   $request->params=['full'=>'1','archived'=>'1'];
+   $lifetime=$api->exportProspectJourney();
+   file_put_contents($filename,$lifetime->data);
+   check($book->open($filename)===true && str_contains($book->getFromName('xl/worksheets/sheet1.xml'),'Depuis le premier jour')
+     && str_contains($book->getFromName('xl/worksheets/sheet4.xml'),'PBX-901')
+     && str_contains($book->getFromName('xl/worksheets/sheet4.xml'),'autoFilter'),'lifetime endpoint delivers a filterable workbook with earlier calls');
    $book->close();
   }
   $session->uid='alice';

@@ -869,21 +869,26 @@ function prospectJourneyPage() {
   }).format(new Date());
   const from = h('input', {type:'date', value:today.slice(0, 8) + '01', required:true});
   const to = h('input', {type:'date', value:today, required:true});
-  const archived = h('input', {type:'checkbox'});
+  const full = h('input', {type:'checkbox', checked:true});
+  const dates = h('div', {class:'bar'}, h('label', {}, 'Du ', from), h('label', {}, 'Au ', to));
+  const syncDates = () => { from.disabled = to.disabled = full.checked; dates.hidden = full.checked; };
+  full.addEventListener('change', syncDates);
+  syncDates();
+  const archived = h('input', {type:'checkbox', checked:true});
   const status = h('p', {role:'status', class:'muted'});
   const button = h('button', {type:'submit', class:'primary'}, 'Télécharger le rapport Excel');
   const form = h('form', {class:'card'},
-    h('div', {class:'bar'}, h('label', {}, 'Du ', from), h('label', {}, 'Au ', to)),
+    h('p', {}, h('label', {}, full, ' Depuis le premier jour')), dates,
     me.can.archive ? h('p', {}, h('label', {}, archived, ' Inclure les dossiers archivés')) : '',
     button, status);
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (button.disabled) return;
-    if (from.value > to.value) {
+    if (!full.checked && from.value > to.value) {
       status.textContent = 'La date de début doit précéder ou être égale à la date de fin.';
       return;
     }
-    const query = new URLSearchParams({from:from.value, to:to.value});
+    const query = new URLSearchParams(full.checked ? {full:'1'} : {from:from.value, to:to.value});
     if (me.can.archive && archived.checked) query.set('archived', '1');
     button.disabled = true;
     status.textContent = 'Préparation du rapport…';
@@ -915,7 +920,7 @@ function prospectJourneyPage() {
     }
   });
   show(h('h2', {}, 'Parcours des prospects'),
-    h('p', {class:'muted'}, 'Retrouvez les fiches, les appels, les changements de qualification et les rappels sur la période choisie.'),
+    h('p', {class:'muted'}, 'Retrouvez chaque client par sa référence dans les fiches, le détail des appels et la chronologie.'),
     form);
 }
 

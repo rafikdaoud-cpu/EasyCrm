@@ -43,24 +43,49 @@ class ProspectJourney {
 			->innerJoin('x', 'callcrm_wa_conv', 'w', $q->expr()->eq('w.id', 'x.conv_id'))
 			->innerJoin('w', 'callcrm_prospects', 'p', $q->expr()->eq('p.id', 'w.prospect_id'));
 		$scope($q);
-		$this->between($q, 'x.created_at', $range['start'], $range['end']);
+		if ($range['period'] !== 'all') { $this->between($q, 'x.created_at', $range['start'], $range['end']); }
 		$messages = $this->bufferActivity($q, $idsSeen);
 
-		$q = $this->db->getQueryBuilder();
-		$q->select('r.id', 'r.prospect_id', 'r.user_id', 'r.direction', 'r.call_status', 'r.started_at',
-			'r.created_at', 'r.talk_duration', ...($coordinates ? ['r.phone'] : []))->from('callcrm_pbx_recordings', 'r')
-			->leftJoin('r', 'callcrm_prospects', 'p', $q->expr()->eq('p.id', 'r.prospect_id'));
-		$scope($q, 'r.prospect_id');
-		$this->between($q, 'r.started_at', $range['from'] . ' 00:00:00',
-			(new \DateTimeImmutable('@' . $range['end']))->setTimezone($zone)->format('Y-m-d H:i:s'));
-		$q->orderBy('r.started_at', 'ASC')->addOrderBy('r.id', 'ASC');
-		$calls = $this->yeastar->enrichHistory($q->executeQuery()->fetchAll(), false, false);
-		foreach ($calls as $row) {
-			if (!empty($row['prospect_id'])) { $idsSeen[(int)$row['prospect_id']] = true; }
+		if ($range['period'] === 'all') {
+			$prospects = $this->prospects([], $scope, $range, $coordinates);
+			$calls = $this->lifetimeCalls(array_keys($prospects), $coordinates, $scope);
+		} else {
+			$q = $this->callQuery($coordinates, $scope);
+			$this->between($q, 'r.started_at', $range['from'] . ' 00:00:00',
+				(new \DateTimeImmutable('@' . $range['end']))->setTimezone($zone)->format('Y-m-d H:i:s'));
+			$calls = $this->yeastar->enrichHistory($q->executeQuery()->fetchAll(), false, false);
+			foreach ($calls as $row) {
+				if (!empty($row['prospect_id'])) { $idsSeen[(int)$row['prospect_id']] = true; }
+			}
+			$prospects = $this->prospects(array_keys($idsSeen), $scope, $range, $coordinates);
 		}
-		$prospects = $this->prospects(array_keys($idsSeen), $scope, $range, $coordinates);
 
 		return $this->format($prospects, $calls, $results, $events, $quotes, $messages, $range, $zone, $now, $coordinates, $own === null ? $owners : [$own]);
+	}
+
+	private function callQuery(bool $coordinates, callable $scope): IQueryBuilder {
+		$q = $this->db->getQueryBuilder();
+		$q->select('r.id', 'r.call_id', 'r.prospect_id', 'r.user_id', 'r.direction', 'r.call_status', 'r.started_at',
+			'r.created_at', 'r.talk_duration', ...($coordinates ? ['r.phone'] : []))->from('callcrm_pbx_recordings', 'r')
+			->leftJoin('r', 'callcrm_prospects', 'p', $q->expr()->eq('p.id', 'r.prospect_id'))
+			->orderBy('r.started_at', 'ASC')->addOrderBy('r.id', 'ASC');
+		$scope($q, 'r.prospect_id');
+		return $q;
+	}
+
+	private function lifetimeCalls(array $ids, bool $coordinates, callable $scope): \Generator {
+		// Keep all calls for one client together when matching a result to a single call.
+		foreach (array_chunk($ids, 200) as $chunk) {
+			$q = $this->callQuery($coordinates, $scope);
+			$q->andWhere($q->expr()->in('r.prospect_id', $q->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+			yield from $this->yeastar->enrichHistory($q->executeQuery()->fetchAll(), false, false);
+		}
+		$q = $this->callQuery($coordinates, $scope);
+		$q->andWhere($q->expr()->isNull('r.prospect_id'));
+		$result = $q->executeQuery();
+		try {
+			while ($row = $result->fetch()) { yield $row + ['result'=>'', 'reason'=>'', 'note'=>'']; }
+		} finally { $result->closeCursor(); }
 	}
 
 	private function between(IQueryBuilder $q, string $column, int|string $from, int|string $until): void {
@@ -98,7 +123,7 @@ class ProspectJourney {
 		$q->select('x.id', 'x.prospect_id', 'x.user_id', 'x.created_at', ...$columns)->from($table, 'x')
 			->innerJoin('x', 'callcrm_prospects', 'p', $q->expr()->eq('p.id', 'x.prospect_id'));
 		$scope($q);
-		$this->between($q, 'x.created_at', $range['start'], $range['end']);
+		if ($range['period'] !== 'all') { $this->between($q, 'x.created_at', $range['start'], $range['end']); }
 		if ($action !== null) { $q->andWhere($q->expr()->eq('x.action', $q->createNamedParameter($action))); }
 		return $this->bufferActivity($q, $idsSeen);
 	}
@@ -106,7 +131,7 @@ class ProspectJourney {
 	private function prospects(array $ids, callable $scope, array $range, bool $coordinates): array {
 		$query = function () use ($scope, $coordinates): IQueryBuilder {
 			$q = $this->db->getQueryBuilder();
-			$q->select('p.id', 'p.firstname', 'p.lastname', 'p.assigned_to', 'p.status', 'p.source', 'p.c2', 'p.c5',
+			$q->select('p.id', 'p.firstname', 'p.lastname', 'p.assigned_to', 'p.status', 'p.source', 'p.c1', 'p.c2', 'p.c5',
 				'p.created_at', 'p.last_call_at', 'p.callback_at', 'p.archived_at', ...($coordinates ? ['p.phone', 'p.email'] : []))
 				->from('callcrm_prospects', 'p');
 			$scope($q);
@@ -123,13 +148,13 @@ class ProspectJourney {
 		$inPeriod = static fn(string $column) => $e->andX(
 			$e->gte($column, $q->createNamedParameter($range['start'], IQueryBuilder::PARAM_INT)),
 			$e->lt($column, $q->createNamedParameter($range['end'], IQueryBuilder::PARAM_INT)));
-		$q->andWhere($e->orX($inPeriod('p.created_at'), $inPeriod('p.callback_at')));
+		if ($range['period'] !== 'all') { $q->andWhere($e->orX($inPeriod('p.created_at'), $inPeriod('p.callback_at'))); }
 		foreach ($q->executeQuery()->fetchAll() as $row) { $rows[(int)$row['id']] = $row; }
 		ksort($rows, SORT_NUMERIC);
 		return $rows;
 	}
 
-	private function format(array $prospects, array $calls, iterable $results, iterable $events, iterable $quotes, iterable $messages,
+	private function format(array $prospects, iterable $calls, iterable $results, iterable $events, iterable $quotes, iterable $messages,
 		array $range, \DateTimeZone $zone, int $now, bool $coordinates, ?array $actors): array {
 		$labels = Statuses::labels();
 		$status = static fn($key) => $labels[$key ?? ''] ?? ($key ?? '');
@@ -137,7 +162,7 @@ class ProspectJourney {
 		$names = [];
 		$name = function ($uid) use (&$names): string {
 			return match ($uid) {
-				null, '' => '', 'auto', 'chatbot' => 'Robot WhatsApp', 'app' => 'Application WhatsApp',
+				null, '' => '', 'system' => 'Automatique', 'auto', 'chatbot' => 'Robot WhatsApp', 'app' => 'Application WhatsApp',
 				default => $names[$uid] ??= ($this->users->getDisplayName((string)$uid) ?: (string)$uid),
 			};
 		};
@@ -152,33 +177,7 @@ class ProspectJourney {
 			$summary[$uid][$metric] = ($summary[$uid][$metric] ?? 0) + 1;
 		};
 
-		$files = [array_merge(['Réf. CRM', 'Client', 'Commercial affecté', 'Qualification actuelle', 'Source', 'Produit', 'Wilaya',
-			'Créé le', 'Dernier résultat saisi le', 'Rappel prévu', 'État du rappel', 'Archivé le'], $coordinates ? ['Téléphone', 'E-mail'] : [])];
-		$callbackStatuses = Statuses::callbackKeys();
-		foreach ($prospects as $id => $p) {
-			$due = (int)$p['callback_at'];
-			$active = !$p['archived_at'] && $due > 0 && in_array($p['status'], $callbackStatuses, true);
-			$late = $active && $due < $now;
-			if ($late) { $collect($p['assigned_to'], 'late'); }
-			$files[] = array_merge([$id, trim($p['firstname'] . ' ' . $p['lastname']), $name($p['assigned_to']), $status($p['status']),
-				$p['source'], $p['c2'], $p['c5'], $date($p['created_at']), $date($p['last_call_at']), $date($due),
-				$active ? ($late ? 'En retard' : 'Prévu') : '', $date($p['archived_at'])], $coordinates ? [$p['phone'], $p['email']] : []);
-		}
-
-		$phone = [array_merge(['Réf. appel Yeastar', 'Réf. CRM', 'Rattachement', 'Début (heure Yeastar)', 'Agent', 'Sens',
-			'Issue Yeastar', 'Conversation (s)', 'Résultat CRM rapproché', 'Motif'], $coordinates ? ['Numéro'] : [])];
-		foreach ($calls as $call) {
-			$id = (int)$call['prospect_id'];
-			// Une fiche devenue inaccessible entre deux requêtes ne figure sur aucune feuille.
-			if ($id && !isset($prospects[$id])) { continue; }
-			$agent = $call['user_id'];
-			$collect($agent, 'calls');
-			$answered = $call['call_status'] === 'ANSWERED' && (int)$call['talk_duration'] > 0 && (string)$agent !== '';
-			if ($answered) { $collect($agent, 'answered'); }
-			$phone[] = array_merge([(int)$call['id'], $id ?: '', $id ? 'Fiche liée' : 'Sans fiche liée', $call['started_at'],
-				$name($agent) ?: 'Sans agent', $flow($call['direction']), $call['call_status'], (int)$call['talk_duration'],
-				$status($call['result']), $call['reason']], $coordinates ? [$call['phone']] : []);
-		}
+		$perClient = [];
 
 		$timeline = [];
 		$record = static function (array $row, string $origin, string $author, string $action, array $detail = []) use (&$timeline, $prospects): void {
@@ -188,9 +187,61 @@ class ProspectJourney {
 			$key = $origin . '-' . $row['id'];
 			$timeline[] = [$id, $key, $timestamp, $author, $action, ...array_pad($detail, 5, '')];
 		};
+		if ($range['period'] === 'all') {
+			foreach ($prospects as $id => $p) {
+				if ($p['created_at']) {
+					$record(['id' => $id, 'prospect_id' => $id, 'created_at' => $p['created_at']], 'FICHE', '', 'Création de la fiche',
+						['', ClientActivity::sourceOf($p)]);
+				}
+			}
+		}
+		$phone = [array_merge(['Réf. appel Yeastar', 'Réf. CRM', 'Rattachement', 'Début (heure Yeastar)', 'Agent', 'Sens',
+			'Issue Yeastar', 'Conversation (s)', 'Résultat CRM rapproché', 'Motif'], $coordinates ? ['Numéro', 'Commentaire CRM rapproché'] : [], ['Client', 'État de l’appel'])];
+		foreach ($calls as $call) {
+			$id = (int)$call['prospect_id'];
+			// Une fiche devenue inaccessible entre deux requêtes ne figure sur aucune feuille.
+			if ($id && !isset($prospects[$id])) { continue; }
+			$agent = $call['user_id'];
+			$collect($agent, 'calls');
+			$answered = $call['call_status'] === 'ANSWERED' && (int)$call['talk_duration'] > 0 && (string)$agent !== '';
+			if ($answered) { $collect($agent, 'answered'); }
+			$direction = $call['direction'];
+			$state = match ($call['call_status']) {
+				'ANSWERED' => $direction === 'inbound' && !$agent ? 'Standard / agent non confirmé' : 'Répondu',
+				'NO ANSWER', 'BUSY', 'FAILED', 'CANCEL' => 'Non répondu',
+				default => 'Indéterminé',
+			};
+			if ($id && in_array($direction, ['inbound', 'outbound'], true)) {
+				$callKey = ($call['call_id'] ?? '') !== '' && $call['call_id'] !== null ? 'pbx-' . $call['call_id'] : 'ligne-' . $call['id'];
+				$perClient[$id][$direction][$callKey] = true;
+				if ($direction === 'inbound' && $state === 'Répondu' && $agent) {
+					$perClient[$id]['responders'][$agent] = $name($agent);
+				}
+			}
+			if ($range['period'] === 'all' && $id) {
+				$start = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', (string)$call['started_at'], $zone);
+				if ($start && $start->format('Y-m-d H:i:s') === $call['started_at']) { $call['created_at'] = $start->getTimestamp(); }
+				$record($call, 'PBX', $name($agent), 'Appel ' . strtolower($flow($direction)), [
+					'', $state, $call['reason'], '', $coordinates ? ($call['note'] ?? '') : '',
+				]);
+			}
+			$phone[] = array_merge([(int)$call['id'], $id ?: '', $id ? 'Fiche liée' : 'Sans fiche liée', $call['started_at'],
+				$name($agent) ?: 'Sans agent', $flow($call['direction']), $call['call_status'], (int)$call['talk_duration'],
+				$status($call['result']), $call['reason']], $coordinates ? [$call['phone'], $call['note'] ?? ''] : [],
+				[$id ? trim($prospects[$id]['firstname'] . ' ' . $prospects[$id]['lastname']) : '', $state]);
+		}
+
 		foreach ($results as $row) {
 			$id = (int)$row['prospect_id'];
 			if (!isset($prospects[$id])) { continue; }
+			if (!empty($row['result'])) {
+				$previous = $perClient[$id]['observed_status'] ?? null;
+				if (($previous !== null && $previous !== $row['result']) ||
+					($range['period'] === 'all' && !empty($prospects[$id]['status']) && $prospects[$id]['status'] !== $row['result'])) {
+					$perClient[$id]['changed'] = true;
+				}
+				$perClient[$id]['observed_status'] = $row['result'];
+			}
 			$collect($row['user_id'], 'results');
 			$collect($row['user_id'], 'fiches', $id);
 			$record($row, 'CRM', $name($row['user_id']), 'Résultat saisi', [
@@ -198,12 +249,14 @@ class ProspectJourney {
 			]);
 		}
 		foreach ($events as $row) {
+			$id = (int)$row['prospect_id'];
 			$author = $name($row['user_id']);
 			$body = (array)json_decode((string)$row['body'], true);
 			switch ($row['kind']) {
 				case 'edit':
 					$changes = $body['changes'] ?? [];
 					if (isset($changes['status'])) {
+						if (($changes['status']['from'] ?? '') !== ($changes['status']['to'] ?? '')) { $perClient[$id]['changed'] = true; }
 						$record($row, 'STATUT', $author, 'Changement de qualification', [
 							$status($changes['status']['from'] ?? ''), $status($changes['status']['to'] ?? ''),
 						]);
@@ -219,6 +272,10 @@ class ProspectJourney {
 					}
 					break;
 				case 'assign':
+					$order = [(int)$row['created_at'], (int)$row['id']];
+					if ($order > ($perClient[$id]['assignment']['order'] ?? [])) {
+						$perClient[$id]['assignment'] = ['order' => $order, 'to' => $body['to'] ?? null, 'author' => $author];
+					}
 					$record($row, 'ASSIGN', $author, 'Affectation', [$name($body['from'] ?? null), $name($body['to'] ?? null)]);
 					break;
 				case 'appointment':
@@ -243,10 +300,28 @@ class ProspectJourney {
 		foreach ($messages as $row) {
 			$record($row, 'WA', $row['direction'] === 'in' ? 'Client' : $name($row['user_id']), 'WhatsApp ' . strtolower($flow($row['direction'])));
 		}
-		usort($timeline, static fn($a, $b) => ($a[2] <=> $b[2]) ?: strcmp($a[1], $b[1]));
+		usort($timeline, static fn($a, $b) => ($a[0] <=> $b[0]) ?: ($a[2] <=> $b[2]) ?: strcmp($a[1], $b[1]));
 		foreach ($timeline as &$entry) { $entry[2] = $date($entry[2]); }
 		unset($entry);
 		array_unshift($timeline, ['Réf. CRM', 'Réf. événement', 'Date et heure CRM', 'Auteur', 'Action', 'Avant', 'Après / résultat', 'Motif', 'Échéance', 'Note']);
+
+		$files = [array_merge(['Réf. CRM', 'Client', 'Commercial affecté', 'Qualification actuelle', 'Source', 'Produit', 'Wilaya',
+			'Créé le', 'Dernier résultat saisi le', 'Rappel prévu', 'État du rappel', 'Archivé le'], $coordinates ? ['Téléphone', 'E-mail'] : [], ['Nombre d’appels entrants', 'Nombre d’appels sortants', 'Affecté par (dernière affectation documentée)', 'Agents ayant répondu aux appels entrants', 'Changement de statut observé'])];
+		$callbackStatuses = Statuses::callbackKeys();
+		foreach ($prospects as $id => $p) {
+			$due = (int)$p['callback_at'];
+			$active = !$p['archived_at'] && $due > 0 && in_array($p['status'], $callbackStatuses, true);
+			$late = $active && $due < $now;
+			if ($late) { $collect($p['assigned_to'], 'late'); }
+			$stats = $perClient[$id] ?? [];
+			$assignment = $stats['assignment'] ?? [];
+			$assignedBy = $p['assigned_to'] && ($assignment['to'] ?? null) === $p['assigned_to'] ? $assignment['author'] : '';
+			$files[] = array_merge([$id, trim($p['firstname'] . ' ' . $p['lastname']), $name($p['assigned_to']), $status($p['status']),
+				ClientActivity::sourceOf($p), $p['c2'], $p['c5'], $date($p['created_at']), $date($p['last_call_at']), $date($due),
+				$active ? ($late ? 'En retard' : 'Prévu') : '', $date($p['archived_at'])], $coordinates ? [$p['phone'], $p['email']] : [],
+				[count($stats['inbound'] ?? []), count($stats['outbound'] ?? []), $assignedBy, implode(', ', $stats['responders'] ?? []),
+					!empty($stats['changed']) ? 'Oui' : 'Aucun changement documenté']);
+		}
 
 		$totals = [
 			['Période (bornes incluses)', $range['from'], $range['to']],

@@ -1,5 +1,11 @@
 # Déployer Call CRM / EasyCrm
 
+### Call CRM 0.61.117 · Historique complet des clients
+
+Dans **Parcours des prospects**, « Depuis le premier jour » exporte toutes les fiches visibles, même sans activité. Les archives sont cochées pour les utilisateurs habilités. La chronologie, triée par référence puis par date, réunit création, appels, résultats, affectations, changements de qualification et rappels. Les filtres Excel permettent d’isoler un client. Les dates personnalisées restent disponibles.
+
+Les totaux entrants et sortants de la fiche comptent les appels liés distincts selon leur identifiant Yeastar (à défaut, la ligne enregistrée). Les agents ayant décroché proviennent des appels entrants répondus et attribués. Les commentaires rapprochés suivent la règle de l’historique Yeastar et les droits sur les coordonnées. Un auteur d’affectation inconnu reste vide. Vérifier après déploiement une fiche ancienne, un appel sans agent, un dossier archivé et le masquage. Aucune migration.
+
 ### Call CRM 0.61.116 · Export des parcours sur les périodes chargées
 
 Le rapport conserve la période demandée au-delà de 15 000 activités. Les événements sont lus par lots de 500, puis les feuilles Excel sont écrites dans des fichiers temporaires. Prévoir de l’espace temporaire accessible à PHP. Le test de téléchargement vérifie les 16 001 identifiants synthétiques d’une période de dix-sept jours dans le classeur final.

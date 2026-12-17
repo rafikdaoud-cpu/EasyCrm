@@ -1204,7 +1204,9 @@ class ApiController extends Controller {
 		$now = time();
 		$zone = new \DateTimeZone(Prefs::all()['tz']);
 		try {
-			$range = PresenceRange::resolve([
+			$full = $this->request->getParam('full') === '1';
+			$range = $full ? ['period' => 'all', 'from' => 'Depuis le premier jour',
+				'to' => (new \DateTimeImmutable('@' . $now))->setTimezone($zone)->format('Y-m-d')] : PresenceRange::resolve([
 				'period' => 'custom', 'from' => $this->request->getParam('from'), 'to' => $this->request->getParam('to'),
 			], $zone, $now);
 			$sheets = \OCP\Server::get(ProspectJourney::class)->sheets($this->a, $range, $zone, $now,
@@ -1250,7 +1252,12 @@ class ApiController extends Controller {
 				}
 				$write($xml . '</row>');
 			}
-			$write('</sheetData></worksheet>');
+			$write('</sheetData>');
+			if ($numeric && $name !== 'Synthèse' && $rows) {
+				$lastColumn = chr(64 + count($rows[0]));
+				$write('<autoFilter ref="A1:' . $lastColumn . count($rows) . '"/>');
+			}
+			$write('</worksheet>');
 			unset($write, $file);
 			if (!$z->addFile($sheetPath, "xl/worksheets/sheet$i.xml")) { throw new \RuntimeException('Ajout de feuille impossible.'); }
 			$ct .= '<Override PartName="/xl/worksheets/sheet' . $i . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
