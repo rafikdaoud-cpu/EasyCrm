@@ -37,6 +37,7 @@ namespace {
     checkPilotage($quality->can('pilotage') && !$quality->canReadPilotageDetails() && !$quality->can('teams'),
         'Le profil qualité consulte les indicateurs sans gérer les groupes ni accéder au détail.');
     checkPilotage($quality->isQuality(), 'Le profil qualité suit tous les commerciaux sans équipe attribuée.');
+    checkPilotage($quality->canExportProspectJourney(), 'Le profil qualité peut exporter les parcours.');
     checkPilotage($quality->can('reclassify') && !$quality->can('call'), 'Le profil qualité change la qualification sans pouvoir appeler.');
     Server::$config->values['role_rights'] = json_encode(['_profiles'=>['p_controle'], 'reclassify'=>[]]);
     checkPilotage(!$quality->can('reclassify'), 'Le droit de qualification se retire dans Droits des profils.');
@@ -47,6 +48,13 @@ namespace {
     checkPilotage(Access::hidePhone('0550123456') === '0550****56', 'Numéro masqué.');
     Server::$config->values['role_rights'] = json_encode(['_profiles'=>['p_controle'], 'pilotage'=>[]]);
     checkPilotage(!$quality->can('pilotage'), 'Le retrait explicite du droit est respecté.');
+    Server::$config->values['role_rights'] = json_encode(['_profiles'=>['p_controle'], 'export'=>[]]);
+    checkPilotage(!$quality->canExportProspectJourney(), 'Le retrait du droit d’export bloque le rapport.');
+    Server::$config->values['role_rights'] = '';
+    foreach (['admin'=>true, 'superviseur'=>true, 'commercial'=>false, 'lecture'=>false] as $profile => $allowed) {
+        $groups->group = 'callcrm_' . $profile;
+        checkPilotage((new Access($session, $groups))->canExportProspectJourney() === $allowed, 'Export des parcours pour ' . $profile);
+    }
     unset(Server::$config->values['role_rights']);
     $groups->group = 'callcrm_commercial';
     checkPilotage(!(new Access($session, $groups))->can('pilotage'), 'Un commercial ordinaire reste exclu.');

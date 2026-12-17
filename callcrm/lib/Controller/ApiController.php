@@ -11,6 +11,8 @@ use OCA\CallCrm\Service\Lookup;
 use OCA\CallCrm\Service\ImportReport;
 use OCA\CallCrm\Service\Store;
 use OCA\CallCrm\Service\ClientActivity;
+use OCA\CallCrm\Service\PresenceRange;
+use OCA\CallCrm\Service\ProspectJourney;
 use OCA\CallCrm\Service\TeamScope;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -270,6 +272,7 @@ class ApiController extends Controller {
 		$can['pilotage'] = $this->a->can('pilotage');
 		$can['reclassify'] = $this->a->can('reclassify');
 		$can['call_history'] = $this->a->canReadCallHistory();
+		$can['prospect_journey'] = $this->a->canExportProspectJourney();
 		$can['pilotage_details'] = $this->a->canReadPilotageDetails();
 		$can['report_settings'] = $this->a->isSuperAdmin();
 		$can['ai_assistant'] = \OCA\CallCrm\Service\Assistant::allowed($this->a);
@@ -1194,7 +1197,31 @@ class ApiController extends Controller {
 		return new JSONResponse(['reassigned' => $n, 'not_assigned' => $none]);
 	}
 
-	private function xlsx(array $sheets): string {
+	#[NoAdminRequired]
+	public function exportProspectJourney(): DataDownloadResponse|JSONResponse {
+		if (!$this->a->canExportProspectJourney()) { return $this->deny(); }
+		if (!class_exists(\ZipArchive::class)) { return $this->err('L’export Excel nécessite l’extension PHP ZIP.', 503); }
+		$now = time();
+		$zone = new \DateTimeZone(Prefs::all()['tz']);
+		try {
+			$range = PresenceRange::resolve([
+				'period' => 'custom', 'from' => $this->request->getParam('from'), 'to' => $this->request->getParam('to'),
+			], $zone, $now);
+			$sheets = \OCP\Server::get(ProspectJourney::class)->sheets($this->a, $range, $zone, $now,
+				$this->request->getParam('archived') === '1');
+		} catch (\InvalidArgumentException $e) {
+			return $this->err($e->getMessage());
+		} catch (\LengthException $e) {
+			return $this->err($e->getMessage(), 413);
+		}
+		$data = $this->xlsx($sheets, true);
+		$this->s->audit($this->a->uid(), 'export_prospect_journey', null, $range['from'] . ' – ' . $range['to']);
+		$response = new DataDownloadResponse($data, 'callcrm_parcours_prospects.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+		$response->addHeader('Cache-Control', 'private, no-store');
+		return $response;
+	}
+
+	private function xlsx(array $sheets, bool $numeric = false): string {
 		$tmp = $this->tm->getTemporaryFile('.xlsx');
 		$z = new \ZipArchive();
 		$z->open($tmp, \ZipArchive::OVERWRITE);
@@ -1205,7 +1232,12 @@ class ApiController extends Controller {
 			$xml = $hd . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';
 			foreach ($rows as $r => $row) {
 				$xml .= '<row r="' . ($r + 1) . '">';
-				foreach (array_values($row) as $c => $v) { $xml .= '<c r="' . chr(65 + $c) . ($r + 1) . '" t="inlineStr"><is><t xml:space="preserve">' . $x($v) . '</t></is></c>'; }
+				foreach (array_values($row) as $c => $v) {
+					$ref = chr(65 + $c) . ($r + 1);
+					$xml .= $numeric && is_int($v)
+						? '<c r="' . $ref . '" t="n"><v>' . $v . '</v></c>'
+						: '<c r="' . $ref . '" t="inlineStr"><is><t xml:space="preserve">' . $x($v) . '</t></is></c>';
+				}
 				$xml .= '</row>';
 			}
 			$z->addFromString("xl/worksheets/sheet$i.xml", $xml . '</sheetData></worksheet>');

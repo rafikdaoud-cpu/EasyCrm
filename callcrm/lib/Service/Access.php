@@ -188,6 +188,11 @@ class Access {
 			&& in_array($this->role(), ['admin', 'superviseur'], true);
 	}
 
+	public function canExportProspectJourney(): bool {
+		return $this->can('view') && $this->can('export')
+			&& (in_array($this->role(), ['admin', 'superviseur'], true) || $this->isQuality());
+	}
+
 	public function can(string $a): bool {
 		$r = $this->profile();
 		if ($a === 'view') { return $r !== 'none'; }

@@ -1,16 +1,16 @@
 <?php
-namespace OCP { interface IDBConnection {} interface IConfig {} interface IUserManager {} interface IUserSession {} interface IGroupManager {} interface IRequest {} class Server { public static $config;public static $services=[];public static function get($class){return self::$services[$class]??self::$config;} } }
+namespace OCP { interface IDBConnection {} interface IConfig {} interface IUserManager {} interface IUserSession {} interface IGroupManager {} interface IRequest {} interface ITempManager {} class Server { public static $config;public static $services=[];public static function get($class){return self::$services[$class]??self::$config;} } }
 namespace OCP\DB\QueryBuilder { interface IQueryBuilder { const PARAM_INT=1,PARAM_STR=2,PARAM_NULL=0,PARAM_STR_ARRAY=102,PARAM_INT_ARRAY=101; } }
 namespace OCP\AppFramework\Bootstrap { interface IBootstrap {} interface IRegistrationContext {} interface IBootContext {} }
 namespace OCP\AppFramework { class App {} class Controller { protected $request;public function __construct($name,$request){$this->request=$request;} } class Http {const STATUS_BAD_REQUEST=400,STATUS_FORBIDDEN=403,STATUS_NOT_FOUND=404,STATUS_CONFLICT=409;} }
-namespace OCP\AppFramework\Http { class JSONResponse {public function __construct(public $data,public $status=200){} } }
+namespace OCP\AppFramework\Http { class JSONResponse {public function __construct(public $data,public $status=200){} } class DataDownloadResponse {public array $headers=[];public function __construct(public string $data,public string $name,public string $mime){}public function addHeader($key,$value){$this->headers[$key]=$value;}} }
 namespace {
  $folder=$argv[1]??'callcrm';$app=$folder==='callcrm'?'callcrm':'easycrm';$ns=$folder==='callcrm'?'CallCrm':'EasyCrm';$root=__DIR__.'/../'.$folder;
  foreach(['Access','TeamScope','Prefs','Statuses','Store','ClientActivity','Lookup','YeastarEvents'] as $file)if(is_file($root.'/lib/Service/'.$file.'.php'))require $root.'/lib/Service/'.$file.'.php';
  require $root.'/lib/AppInfo/Application.php';require $root.'/lib/Controller/ActivityController.php';require $root.'/lib/Controller/ApiController.php';
  class Config implements \OCP\IConfig {public array $values=[];public function getAppValue($app,$key,$default=''){return $this->values[$key]??$default;}public function setAppValue($app,$key,$value){$this->values[$key]=$value;}}
  class User {public function __construct(private string $uid){}public function getUID(){return $this->uid;}public function getDisplayName(){return 'Nom '.$this->uid;}}
- class Users implements \OCP\IUserManager {public function search($q,$limit=30,$offset=0){return str_contains($q,'alice')?[new User('alice')]:[];}public function get($uid){return $uid==='deleted'?null:new User($uid);}}
+ class Users implements \OCP\IUserManager {public function search($q,$limit=30,$offset=0){return str_contains($q,'alice')?[new User('alice')]:[];}public function get($uid){return $uid==='deleted'?null:new User($uid);}public function getDisplayName($uid){return $this->get($uid)?->getDisplayName();}}
  class Session implements \OCP\IUserSession {public string $uid='admin';public function getUser(){return new User($this->uid);}}
  class Groups implements \OCP\IGroupManager {public function isAdmin($uid){return $uid==='admin';}public function isInGroup($uid,$gid){return str_ends_with($gid,'_commercial')&&in_array($uid,['alice','bob'],true)||str_ends_with($gid,'_superviseur')&&$uid==='super'||str_ends_with($gid,'_lecture')&&$uid==='reader';}}
  class Request implements \OCP\IRequest {public array $params=[];public function getParam($key,$default=null){return $this->params[$key]??$default;}}
@@ -30,7 +30,7 @@ namespace {
   private string $kind='SELECT',$table='',$columns='*',$alias='';private array $params=[],$where=[],$values=[],$joins=[],$order=[];private int $limit=0,$offset=0;private array $group=[];private string $having='';
   public function __construct(private DB $db){}public function expr(){return $this;}public function func(){return $this;}public function lower($column){return 'LOWER('.$column.')';}public function count($column,$alias){return "COUNT($column) AS $alias";}
   public function createNamedParameter($value,$type=null){if(is_array($value))return '('.implode(',',array_map(fn($v)=>$this->createNamedParameter($v),$value)).')';$key=':p'.count($this->params);$this->params[$key]=$value;return $key;}
-  public function eq($a,$b){return "$a = $b";}public function neq($a,$b){return "$a <> $b";}public function gt($a,$b){return "$a > $b";}public function isNotNull($a){return "$a IS NOT NULL";}public function lt($a,$b){return "$a < $b";}public function gte($a,$b){return "$a >= $b";}public function in($a,$b){return "$a IN $b";}public function isNull($a){return "$a IS NULL";}public function like($a,$b){return "$a LIKE $b ESCAPE '\\'";}public function iLike($a,$b){return "LOWER($a) LIKE LOWER($b) ESCAPE '\\'";}
+  public function eq($a,$b){return "$a = $b";}public function neq($a,$b){return "$a <> $b";}public function gt($a,$b){return "$a > $b";}public function lte($a,$b){return "$a <= $b";}public function isNotNull($a){return "$a IS NOT NULL";}public function lt($a,$b){return "$a < $b";}public function gte($a,$b){return "$a >= $b";}public function in($a,$b){return "$a IN $b";}public function isNull($a){return "$a IS NULL";}public function like($a,$b){return "$a LIKE $b ESCAPE '\\'";}public function iLike($a,$b){return "LOWER($a) LIKE LOWER($b) ESCAPE '\\'";}
   public function andX(...$parts){return new Expression('AND',$parts);}public function orX(...$parts){return new Expression('OR',$parts);}
   public function select(...$columns){$this->kind='SELECT';$this->columns=implode(',',$columns);return $this;}public function from($table,$alias=''){$this->table=$table;$this->alias=$alias;return $this;}
   public function leftJoin($base,$table,$alias,$on){$this->joins[]="LEFT JOIN $table $alias ON $on";return $this;}
@@ -193,6 +193,75 @@ check(array_column($activity->timeline(1,'all','',3)['rows'],'kind')===['whatsap
   $archiveEvents=$activity->timeline(1,'archive')['rows'];
   check(count($archiveEvents)===2 && $archiveEvents[0]['body']['archived']===false && $archiveEvents[1]['body']['archived']===true,
    'archive and restore are recorded in chronology');
+  \OCA\CallCrm\Service\TeamScope::force(null);
+ }
+ if ($folder === 'callcrm') {
+  foreach (['PresenceRange','ProspectJourney','YeastarRecordings'] as $file) require $root.'/lib/Service/'.$file.'.php';
+  $db->pdo->exec("ALTER TABLE callcrm_pbx_recordings ADD COLUMN user_id TEXT;
+    ALTER TABLE callcrm_pbx_recordings ADD COLUMN call_status TEXT;
+    ALTER TABLE callcrm_pbx_recordings ADD COLUMN started_at TEXT;
+    ALTER TABLE callcrm_pbx_recordings ADD COLUMN phone TEXT;
+    UPDATE callcrm_prospects SET status='rappel',callback_at=$today WHERE id=1;
+    UPDATE callcrm_prospects SET email='prive@example.test',archived_at=$now,created_at=$today WHERE id=3;");
+  $reportTime = $today + 120;
+  $before = $today - 60;
+  $after = (new DateTimeImmutable('2026-11-04 00:00', $zone))->getTimestamp();
+  $db->pdo->exec("INSERT INTO callcrm_calls (id,prospect_id,user_id,result,reason,note,created_at,callback_at) VALUES
+      (601,1,'alice','rappel','Occupé','Écrire à prive@example.test',$reportTime,$today),
+      (602,1,'alice','rappel','Occupé','',$before,$today),
+      (603,2,'alice','rappel','','Dossier hors équipe',$reportTime,$today),
+      (604,1,'alice','rappel','','Hors période',$after,$today);
+    INSERT INTO callcrm_pbx_recordings (id,prospect_id,user_id,direction,call_status,started_at,created_at,talk_duration,phone) VALUES
+      (501,1,'alice','outbound','ANSWERED','2026-11-03 09:02:00',$reportTime,30,'0550000000'),
+      (502,2,'alice','outbound','ANSWERED','2026-11-03 09:02:00',$reportTime,30,'0550000001'),
+      (503,NULL,'alice','inbound','NO ANSWER','2026-11-03 09:03:00',$reportTime,0,'0550000003'),
+      (504,NULL,'bob','inbound','NO ANSWER','2026-11-03 09:03:00',$reportTime,0,'0550000004'),
+      (505,1,'alice','outbound','ANSWERED','2026-11-04 00:00:00',$after,100,'0550000000');");
+  $store->insert('callcrm_client_events', ['prospect_id'=>1, 'user_id'=>'alice', 'kind'=>'edit', 'created_at'=>$reportTime,
+    'body'=>json_encode(['changes'=>['status'=>['from'=>'nouveau','to'=>'rappel'],'callback_at'=>['from'=>null,'to'=>$today]]])]);
+  $yeastar = (new ReflectionClass(\OCA\CallCrm\Service\YeastarRecordings::class))->newInstanceWithoutConstructor();
+  (new ReflectionProperty($yeastar,'db'))->setValue($yeastar,$db);
+  $journey = new \OCA\CallCrm\Service\ProspectJourney($db,$users,$yeastar);
+  $period = \OCA\CallCrm\Service\PresenceRange::resolve(['period'=>'custom','from'=>'2026-11-03','to'=>'2026-11-03'],$zone,$now);
+  \OCA\CallCrm\Service\TeamScope::force(['alice']);
+  $session->uid='super';
+  $access=new $accessClass($session,$groups);
+  $config->values['role_rights']=json_encode(['mask'=>['superviseur']]);
+  $report = $journey->sheets($access,$period,$zone,$now,false);
+  check(array_column(array_slice($report['Fiches clients'],1),0)===[1],'export scopes snapshots and excludes archives by default');
+  check(array_column(array_slice($report['Tentatives d’appel'],1),0)===[501,503],'export keeps visible calls, including unlinked calls from allowed agents');
+  check($report['Tentatives d’appel'][1][8]!=='' && $report['Tentatives d’appel'][2][1]==='','export matches a CRM result and keeps an unknown client unlinked');
+  $history = array_column($report['Chronologie et rappels'],4,1);
+  check(in_array('Changement de qualification',$history,true) && in_array('Rappel planifié',$history,true)
+    && isset($history['CRM-601']) && !isset($history['CRM-603']) && !isset($history['CRM-604']),'export includes scoped qualification and reminder events');
+  $encoded = json_encode($report);
+  check(!str_contains($encoded,'prive@example.test') && !str_contains($encoded,'0550000000'),'masked export excludes coordinates and note content');
+  check(end($report['Synthèse'])===['Nom alice',2,1,2,1,1],'summary counts calls, results, distinct prospects, and overdue reminders independently');
+  $config->values['role_rights']='';
+  $report = $journey->sheets($access,$period,$zone,$now,true);
+  check(in_array(3,array_column($report['Fiches clients'],0),true),'authorized export includes archives when requested');
+  if (class_exists(ZipArchive::class)) {
+   $temp = new class implements \OCP\ITempManager {
+    private array $files = [];
+    public function getTemporaryFile($suffix) { return $this->files[] = tempnam(sys_get_temp_dir(), 'journey-'); }
+    public function __destruct() { foreach ($this->files as $file) unlink($file); }
+   };
+   (new ReflectionProperty($apiClass,'tm'))->setValue($api,$temp);
+   (new ReflectionProperty($apiClass,'a'))->setValue($api,$access);
+   \OCP\Server::$services[\OCA\CallCrm\Service\ProspectJourney::class]=$journey;
+   $request->params=['from'=>'2026-11-03','to'=>'2026-11-03'];
+   $response=$api->exportProspectJourney();
+   check($response->name==='callcrm_parcours_prospects.xlsx' && $response->headers['Cache-Control']==='private, no-store','export sends a private workbook download');
+   $filename=$temp->getTemporaryFile('.xlsx');
+   file_put_contents($filename,$response->data);
+   $book=new ZipArchive();
+   check($book->open($filename)===true && str_contains($book->getFromName('xl/workbook.xml'),'Chronologie et rappels')
+     && str_contains($book->getFromName('xl/worksheets/sheet2.xml'),'t="n"><v>1</v>'),'download contains the workbook sheets and a numeric prospect reference');
+   $book->close();
+  }
+  $session->uid='alice';
+  (new ReflectionProperty($apiClass,'a'))->setValue($api,new $accessClass($session,$groups));
+  check($api->exportProspectJourney()->status===403,'commercial cannot access direct prospect journey export');
   \OCA\CallCrm\Service\TeamScope::force(null);
  }
  echo "$folder: $count activity checks passed\n";

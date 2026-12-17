@@ -189,7 +189,7 @@ class YeastarRecordings {
      * (même compte, même fiche, de 30 min avant à 2 h après la fin de l'appel, chaque classement compté une fois),
      * note qualité de l'appel (grille « appel ») et son évaluateur.
      */
-    public function enrichHistory(array $rows, bool $byPhone = false): array {
+    public function enrichHistory(array $rows, bool $byPhone = false, bool $withQuality = true): array {
         if (!$rows) return $rows;
         // Appel non rattaché à une fiche (souvent un entrant) : la fiche est cherchée par le numéro (nom, type de demande, qualification).
         $local = fn($p) => preg_match('/^(?:0|(?:00|\+)?213)(\d{9})$/D', preg_replace('/[^0-9+]/', '', (string)$p), $m) ? '0' . $m[1] : '';
@@ -211,17 +211,22 @@ class YeastarRecordings {
         }
         unset($r);
         $pids = array_values(array_unique(array_filter(array_map(fn($r) => (int)($r['prospect_id'] ?? 0), $rows))));
+        $times = array_map(static fn($r) => (int)($r['created_at'] ?? 0), $rows);
+        $from = min($times) - 1800;
+        $until = max($times) + 7200;
         $calls = [];
         foreach (array_chunk($pids, 500) as $chunk) {
             $q = $this->db->getQueryBuilder();
             foreach ($q->select('id', 'prospect_id', 'user_id', 'result', 'reason', 'note', 'created_at')->from('callcrm_calls')
                 ->where($q->expr()->in('prospect_id', $q->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+                ->andWhere($q->expr()->gte('created_at', $q->createNamedParameter($from, IQueryBuilder::PARAM_INT)))
+                ->andWhere($q->expr()->lte('created_at', $q->createNamedParameter($until, IQueryBuilder::PARAM_INT)))
                 ->orderBy('created_at', 'ASC')->executeQuery()->fetchAll() as $c) {
                 $calls[(int)$c['prospect_id'] . '|' . $c['user_id']][] = $c;
             }
         }
         $quality = [];
-        foreach (array_chunk(array_map(fn($r) => (int)$r['id'], $rows), 500) as $chunk) {
+        foreach (array_chunk($withQuality ? array_map(fn($r) => (int)$r['id'], $rows) : [], 500) as $chunk) {
             $q = $this->db->getQueryBuilder();
             foreach ($q->select('recording_id', 'score', 'eliminated', 'evaluator_uid')->from('callcrm_quality')
                 ->where($q->expr()->in('recording_id', $q->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
@@ -229,7 +234,7 @@ class YeastarRecordings {
                 $quality[(int)$e['recording_id']] = $e;
             }
         }
-        $users = \OCP\Server::get(\OCP\IUserManager::class);
+        $users = $quality ? \OCP\Server::get(\OCP\IUserManager::class) : null;
         $used = [];
         $order = array_keys($rows);  // le plus ancien appel prend son classement en premier ; l'ordre d'affichage reste celui demandé
         usort($order, fn($x, $y) => (int)$rows[$x]['created_at'] <=> (int)$rows[$y]['created_at']);

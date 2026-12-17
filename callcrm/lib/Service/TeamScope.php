@@ -42,13 +42,23 @@ class TeamScope {
 			$user = \OCP\Server::get(\OCP\IUserSession::class)->getUser();
 			if (!$user) { return null; }
 			if (\OCP\Server::get(Access::class)->role() !== 'superviseur') { return null; }
-			$gids = self::config()[$user->getUID()] ?? [];
-			if (!$gids) { return null; }
-			$gm = \OCP\Server::get(\OCP\IGroupManager::class);
-			$uids = [$user->getUID()];
-			foreach ($gids as $gid) { foreach ($gm->get($gid)?->getUsers() ?? [] as $u) { $uids[] = $u->getUID(); } }
-			return self::$memo = array_values(array_unique($uids));
+			return self::$memo = self::configuredUsers($user->getUID());
 		} catch (\Throwable $e) { return null; }
+	}
+
+	public static function journeyUsers(Access $access): ?array {
+		if (self::$forced) { return self::$forcedUsers; }
+		if ($access->role() === 'superviseur' || $access->isQuality()) { return self::configuredUsers($access->uid()); }
+		return null;
+	}
+
+	private static function configuredUsers(string $uid): ?array {
+		$gids = self::config()[$uid] ?? [];
+		if (!$gids) { return null; }
+		$gm = \OCP\Server::get(\OCP\IGroupManager::class);
+		$uids = [$uid];
+		foreach ($gids as $gid) { foreach ($gm->get($gid)?->getUsers() ?? [] as $u) { $uids[] = $u->getUID(); } }
+		return array_values(array_unique($uids));
 	}
 
 	/** Une fiche attribuée à $assigned est-elle visible ? (non attribuée : oui) */

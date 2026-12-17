@@ -862,6 +862,63 @@ function yeastarRecordingsCard(pid=null){
  box.addEventListener('toggle',()=>{if(box.open){offset=0;load();}});return box;
 }
 /** Onglet « Enregistrements » (admin, superviseurs) : appels Yeastar regroupés par numéro ou détaillés, avec écoute, filtres et rattachement. */
+function prospectJourneyPage() {
+  if (!me.can.prospect_journey) return;
+  const today = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: me.prefs?.tz || 'Africa/Algiers', year:'numeric', month:'2-digit', day:'2-digit'
+  }).format(new Date());
+  const from = h('input', {type:'date', value:today.slice(0, 8) + '01', required:true});
+  const to = h('input', {type:'date', value:today, required:true});
+  const archived = h('input', {type:'checkbox'});
+  const status = h('p', {role:'status', class:'muted'});
+  const button = h('button', {type:'submit', class:'primary'}, 'Télécharger le rapport Excel');
+  const form = h('form', {class:'card'},
+    h('div', {class:'bar'}, h('label', {}, 'Du ', from), h('label', {}, 'Au ', to)),
+    me.can.archive ? h('p', {}, h('label', {}, archived, ' Inclure les dossiers archivés')) : '',
+    button, status);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    if (from.value > to.value) {
+      status.textContent = 'La date de début doit précéder ou être égale à la date de fin.';
+      return;
+    }
+    const query = new URLSearchParams({from:from.value, to:to.value});
+    if (me.can.archive && archived.checked) query.set('archived', '1');
+    button.disabled = true;
+    status.textContent = 'Préparation du rapport…';
+    try {
+      const response = await fetch(API + '/prospect-journey/export?' + query, {headers:{requesttoken:tok()}});
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error || 'Export indisponible (' + response.status + ').');
+      }
+      const filename = 'callcrm_parcours_prospects.xlsx';
+      const blob = await response.blob();
+      if (window.CRMApp?.saveFile) {
+        const reader = new FileReader();
+        reader.onload = () => window.CRMApp.saveFile(filename, String(reader.result).split(',')[1]);
+        reader.readAsDataURL(blob);
+      } else {
+        const url = URL.createObjectURL(blob);
+        const link = h('a', {href:url, download:filename});
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      status.textContent = 'Rapport Excel prêt.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  show(h('h2', {}, 'Parcours des prospects'),
+    h('p', {class:'muted'}, 'Retrouvez les fiches, les appels, les changements de qualification et les rappels sur la période choisie.'),
+    form);
+}
+
 function callHistoryPage() {
   const manager = me.role !== 'commercial';  // responsables et service qualité : tous les commerciaux
   const input = (label, type='text') => h('input',{type,'aria-label':label,placeholder:label});
@@ -1146,6 +1203,7 @@ function nav() {
       search:['M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0','m14.5 14.5 6 6'],
       qualite:['m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z'],
       rapport:['M4 20h16','M7 16V10','M12 16V5','M17 16v-6'],
+      parcours:['M5 3h10l4 4v14H5z','M8 10h8m-8 4h8m-8 4h5'],
       evaluations:['M9 11l3 3 8-8','M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9'],
       neglected:['M12 3a9 9 0 1 1-9 9 9 9 0 0 1 9-9','M12 7v5l3 2'],
       documents:['m8 12 7-7a4 4 0 0 1 6 6l-9 9a6 6 0 0 1-8-8l9-9','m7 13 7-7a2 2 0 0 1 3 3l-8 8'],
@@ -1185,13 +1243,14 @@ function nav() {
   if (me.can.call_history) t.push(['call-history','Historique des appels']);
   if (me.can.quality || me.can.quality_scope || me.can.satisfaction) t.push(['qualite','Qualité']);
   if (me.can.report) t.push(['rapport','Rapport']);
+  if (me.can.prospect_journey) t.push(['parcours','Parcours des prospects']);
   if (me.can.ai_assistant) t.push(['assistant','Assistant IA']);
   if (me.can.catalogue_stats) t.push(['catalogues','Catalogues']);
   if (me.can.quality_mine) t.push(['evaluations','Mes évaluations']);
   if (['admin','superviseur'].includes(me.role)) t.push(['manques','Appels manqués'],['commerciaux','Commerciaux'],['documents','Pièces reçues'],['enregistrements','Enregistrements'],['annonce','Annonce']);
   if (me.role==='admin'||me.role==='superviseur'||me.can.report_settings) t.push(['gsheet-monitor','Suivi Google Sheets']);
   if (me.can.audit) t.push(['import-report','Rapport des imports']);
-  const SEC = {priorities:'Travail','gsheet-monitor':'Gestion','import-report':'Gestion',pilotage:'Pilotage',catalogues:'Pilotage','mon-tableau':'Pilotage',qualite:'Pilotage',rapport:'Pilotage',assistant:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
+  const SEC = {priorities:'Travail','gsheet-monitor':'Gestion','import-report':'Gestion',pilotage:'Pilotage',catalogues:'Pilotage','mon-tableau':'Pilotage',qualite:'Pilotage',rapport:'Pilotage',parcours:'Pilotage',assistant:'Pilotage',evaluations:'Travail',journee:'Travail', agenda:'Travail', 'call-history':'Travail', neglected:'Travail', manques:'Pilotage', commerciaux:'Pilotage', search:'Clients', dossiers:'Clients', produits:'Clients', wa:'Clients', sim:'Outils', stats:'Outils', admin:'Gestion', documents:'Gestion', enregistrements:'Gestion', annonce:'Gestion'};
   const items = []; let last = '';
   for (const [key, label] of t) { const sec = SEC[key] || 'Outils'; if (sec !== last) { items.push(h('div', {class:'crm-nav-sec'}, sec)); last = sec; }
     items.push(h('button', {class:(key === 'dossiers' ? inDossiers : tab === key) ? 'on' : '', 'data-k':key,
@@ -1208,7 +1267,7 @@ function nav() {
       h('span', {}, h('strong', {}, who), h('small', {class:'muted'}, role))),
     h('div', {class:'crm-credit muted'}, 'By Rafik DAOUD'));
 }
-function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='priorities'){prioritiesPage();return;} if(k==='gsheet-monitor'){gsheetMonitorPage();return;} if(k==='import-report'){assistantPage(true);return;} if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='assistant'){assistantPage();return;} if(k==='catalogues'){catalogueStatsPage();return;} if(k==='analyses'){analysesPage();return;} if(k==='mon-tableau'){analysesPage('board');return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),catalogBar(),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
+function go(k) { if(typeof canLeave==='function'&&!canLeave(()=>go(k)))return; if (k === 'dossiers') k = 'nouveaux'; if (k === 'sim') { openSim(null); return; } tab = k; if(k==='priorities'){prioritiesPage();return;} if(k==='gsheet-monitor'){gsheetMonitorPage();return;} if(k==='import-report'){assistantPage(true);return;} if(k==='documents'){show(h('h2',{},'Pièces reçues'),documentsCard());return;} if(k==='search'||k==='neglected'){discovery(k);return;} if(k==='call-history'){callHistoryPage();return;} if(k==='qualite'){qualityPage();return;} if(k==='rapport'){reportPage();return;} if(k==='parcours'){prospectJourneyPage();return;} if(k==='assistant'){assistantPage();return;} if(k==='catalogues'){catalogueStatsPage();return;} if(k==='analyses'){analysesPage();return;} if(k==='mon-tableau'){analysesPage('board');return;} if(k==='bank-loan'){bankLoanPage();return;} if(k==='bank-compare'){bankComparePage();return;} if(k==='produits'){show(h('h2',{},'Produits'),catalogBar(),productsCard());return;} if(k==='evaluations'){myEvaluationsPage();return;} if(k==='enregistrements'){recordingsPage();return;} if(k==='manques'){missedPage();return;} if(k==='agenda'){agenda();return;} if(k==='pilotage'){pilotagePage();return;} if (k === 'journee' && me.role === 'commercial') myDay(); else if (k === 'wa') waList(); else if (k === 'stats') stats(); else if (k === 'admin') admin(); else if (k === 'annonce') show(h('h2', {}, 'Annonce'), announcementCard()); else if (k === 'commerciaux') presenceBoard(); else list(k); }
 /** Onglets des états de dossiers (au-dessus de la liste). */
 function dossierTabs() {
   const states = TABS.slice(); if (me.can.all) states.push(['tous','Tous']);

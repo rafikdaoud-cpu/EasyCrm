@@ -1,5 +1,11 @@
 # AI / maintainer handoff — announcements, presence and statistics
 
+### Call CRM 0.61.115 · Parcours des prospects
+
+Le menu **Parcours des prospects** télécharge un classeur par période pour les administrateurs, superviseurs et profils Qualité autorisés à exporter. Quatre feuilles regroupent la synthèse par agent, les fiches, les tentatives Yeastar et la chronologie CRM. L’identifiant interne du dossier relie les feuilles. Les appels sans fiche liée gardent une référence CRM vide. La synthèse compte séparément les appels Yeastar, les appels répondus avec conversation, les résultats saisis, les fiches distinctes traitées et les rappels en retard au moment de l’export. Les notes et coordonnées sont retirées lorsqu’un profil n’a pas le droit d’exporter les coordonnées.
+
+Le rapport inclut les fiches créées, actives dans la chronologie ou dont le rappel tombe sur la période. L’option d’archives exige le droit d’archivage. Les équipes configurées limitent le rapport, y compris pour les profils Qualité. La suite `tests/client-activity.php callcrm` couvre le rattachement, la période, le périmètre, les archives, les comptes et le masquage. `tests/pilotage-access.php` vérifie les profils autorisés.
+
 ### Call CRM 0.61.105 · Pilotage commercial pour les qualiticiens
 
 Le menu et l’API partagent le droit `pilotage`. Les profils Qualité peuvent consulter les indicateurs de leur périmètre. Le détail et l’export de fiches continuent de suivre les droits du profil.

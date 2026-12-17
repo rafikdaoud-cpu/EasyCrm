@@ -6,6 +6,7 @@ return ['routes' => [
 	['name'=>'yeastar_recording#list','url'=>'/api/prospects/{id}/yeastar-recordings','verb'=>'GET'],
 	['name'=>'yeastar_recording#reconcile','url'=>'/api/prospects/{id}/yeastar-recordings/reconcile','verb'=>'POST'],
 	['name'=>'yeastar_recording#callHistory','url'=>'/api/yeastar/call-history','verb'=>'GET'],
+	['name'=>'api#exportProspectJourney','url'=>'/api/prospect-journey/export','verb'=>'GET'],
 	['name'=>'google_sheet#monitor','url'=>'/api/gsheet/monitor','verb'=>'GET'],
 	['name'=>'google_sheet#show','url'=>'/api/gsheet','verb'=>'GET'],
 	['name'=>'google_sheet#save','url'=>'/api/gsheet','verb'=>'POST'],
