@@ -1210,19 +1210,19 @@ class ApiController extends Controller {
 				'period' => 'custom', 'from' => $this->request->getParam('from'), 'to' => $this->request->getParam('to'),
 			], $zone, $now);
 			$sheets = \OCP\Server::get(ProspectJourney::class)->sheets($this->a, $range, $zone, $now,
-				$this->request->getParam('archived') === '1');
-			foreach ($sheets as $name => $rows) {
-				if (count($rows) > 1048576) {
-					throw new \LengthException("La feuille « $name » dépasse la limite Excel de 1 048 576 lignes.");
-				}
-			}
+				$this->request->getParam('archived') === '1', true);
+			$data = $this->xlsx($sheets, true);
+			$this->s->audit($this->a->uid(), 'export_prospect_journey', null, $range['from'] . ' – ' . $range['to']);
 		} catch (\InvalidArgumentException $e) {
 			return $this->err($e->getMessage());
 		} catch (\LengthException $e) {
 			return $this->err($e->getMessage(), 413);
+		} catch (\Throwable $e) {
+			\OCP\Server::get(\Psr\Log\LoggerInterface::class)->error('Échec de l’export du parcours des prospects', [
+				'app' => 'callcrm', 'exception' => $e,
+			]);
+			return $this->err('Le serveur n’a pas pu générer le classeur. Le détail est dans le journal Nextcloud.', 500);
 		}
-		$data = $this->xlsx($sheets, true);
-		$this->s->audit($this->a->uid(), 'export_prospect_journey', null, $range['from'] . ' – ' . $range['to']);
 		$response = new DataDownloadResponse($data, 'callcrm_parcours_prospects.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 		$response->addHeader('Cache-Control', 'private, no-store');
 		return $response;
@@ -1242,7 +1242,14 @@ class ApiController extends Controller {
 				if ($file->fwrite($xml) !== strlen($xml)) { throw new \RuntimeException('Écriture du classeur incomplète.'); }
 			};
 			$write($hd . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>');
-			foreach ($rows as $r => $row) {
+			$rowNumber = 0;
+			$columnCount = 0;
+			foreach ($rows as $row) {
+				$r = $rowNumber++;
+				if ($numeric && $rowNumber > 1048576) {
+					throw new \LengthException("La feuille « $name » dépasse la limite Excel de 1 048 576 lignes.");
+				}
+				if ($r === 0) { $columnCount = count($row); }
 				$xml = '<row r="' . ($r + 1) . '">';
 				foreach (array_values($row) as $c => $v) {
 					$ref = chr(65 + $c) . ($r + 1);
@@ -1253,9 +1260,9 @@ class ApiController extends Controller {
 				$write($xml . '</row>');
 			}
 			$write('</sheetData>');
-			if ($numeric && $name !== 'Synthèse' && $rows) {
-				$lastColumn = chr(64 + count($rows[0]));
-				$write('<autoFilter ref="A1:' . $lastColumn . count($rows) . '"/>');
+			if ($numeric && $name !== 'Synthèse' && $columnCount) {
+				$lastColumn = chr(64 + $columnCount);
+				$write('<autoFilter ref="A1:' . $lastColumn . $rowNumber . '"/>');
 			}
 			$write('</worksheet>');
 			unset($write, $file);

@@ -197,7 +197,7 @@ check(array_column($activity->timeline(1,'all','',3)['rows'],'kind')===['whatsap
   \OCA\CallCrm\Service\TeamScope::force(null);
  }
  if ($folder === 'callcrm' && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
-  foreach (['PresenceRange','ProspectJourney','YeastarRecordings'] as $file) require $root.'/lib/Service/'.$file.'.php';
+  foreach (['PresenceRange','ProspectJourneyRows','ProspectJourney','YeastarRecordings'] as $file) require $root.'/lib/Service/'.$file.'.php';
   $db->pdo->exec("ALTER TABLE callcrm_pbx_recordings ADD COLUMN call_id TEXT;
     ALTER TABLE callcrm_pbx_recordings ADD COLUMN user_id TEXT;
     ALTER TABLE callcrm_pbx_recordings ADD COLUMN call_status TEXT;
@@ -288,12 +288,33 @@ check(array_column($activity->timeline(1,'all','',3)['rows'],'kind')===['whatsap
    sort($ids,SORT_NUMERIC);
    check($ids===range(100001,116001),'17-day workbook includes every one of 16001 fixture events exactly once');
    $book->close();
+   if (getenv('CALLCRM_LARGE_EXPORT') === '1') {
+    $db->pdo->exec("WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<300000)
+      INSERT INTO callcrm_client_events(id,prospect_id,user_id,kind,created_at,body)
+      SELECT 200000+n,1,'alice','sms',$reportTime + (n % 17)*86400,'{}' FROM seq");
+   }
    $request->params=['full'=>'1','archived'=>'1'];
    $lifetime=$api->exportProspectJourney();
    file_put_contents($filename,$lifetime->data);
-   check($book->open($filename)===true && str_contains($book->getFromName('xl/worksheets/sheet1.xml'),'Depuis le premier jour')
-     && str_contains($book->getFromName('xl/worksheets/sheet4.xml'),'PBX-901')
-     && str_contains($book->getFromName('xl/worksheets/sheet4.xml'),'autoFilter'),'lifetime endpoint delivers a filterable workbook with earlier calls');
+   check($book->open($filename)===true && str_contains($book->getFromName('xl/worksheets/sheet1.xml'),'Depuis le premier jour'),'lifetime endpoint delivers the workbook');
+   $sheet=$book->getStream('xl/worksheets/sheet4.xml');
+   $tail='';
+   $rows=0;
+   $hasEarlyCall=false;
+   while (!feof($sheet)) {
+    $data=$tail.fread($sheet,65536);
+    $boundary=strrpos($data,'</row>');
+    if ($boundary === false) { $tail=$data; continue; }
+    $part=substr($data,0,$boundary+6);
+    $rows+=substr_count($part,'</row>');
+    $hasEarlyCall=$hasEarlyCall || str_contains($part,'PBX-901');
+    $tail=substr($data,$boundary+6);
+   }
+   fclose($sheet);
+   check($hasEarlyCall && str_contains($tail,'<autoFilter'),'lifetime worksheet has earlier calls and Excel filters');
+   if (getenv('CALLCRM_LARGE_EXPORT') === '1') {
+    check($rows>316001 && str_contains($tail,'A1:J'.$rows),'large lifetime worksheet includes all rows');
+   }
    $book->close();
   }
   $session->uid='alice';

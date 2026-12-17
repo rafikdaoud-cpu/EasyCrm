@@ -8,7 +8,7 @@ use OCP\IUserManager;
 class ProspectJourney {
 	public function __construct(private IDBConnection $db, private IUserManager $users, private YeastarRecordings $yeastar) {}
 
-	public function sheets(Access $access, array $range, \DateTimeZone $zone, int $now, bool $archives): array {
+	public function sheets(Access $access, array $range, \DateTimeZone $zone, int $now, bool $archives, bool $stream = false): array {
 		$owners = TeamScope::journeyUsers($access);
 		$own = $access->can('all') ? null : $access->uid();
 		$coordinates = !$access->can('mask') && $access->can('export_phone');
@@ -60,7 +60,8 @@ class ProspectJourney {
 			$prospects = $this->prospects(array_keys($idsSeen), $scope, $range, $coordinates);
 		}
 
-		return $this->format($prospects, $calls, $results, $events, $quotes, $messages, $range, $zone, $now, $coordinates, $own === null ? $owners : [$own]);
+		$sheets = $this->format($prospects, $calls, $results, $events, $quotes, $messages, $range, $zone, $now, $coordinates, $own === null ? $owners : [$own]);
+		return $stream ? $sheets : array_map(static fn($rows) => is_array($rows) ? $rows : iterator_to_array($rows, false), $sheets);
 	}
 
 	private function callQuery(bool $coordinates, callable $scope): IQueryBuilder {
@@ -179,13 +180,13 @@ class ProspectJourney {
 
 		$perClient = [];
 
-		$timeline = [];
-		$record = static function (array $row, string $origin, string $author, string $action, array $detail = []) use (&$timeline, $prospects): void {
+		$timeline = new ProspectJourneyRows(static fn($a, $b) => ($a[0] <=> $b[0]) ?: ($a[2] <=> $b[2]) ?: strcmp($a[1], $b[1]));
+		$record = static function (array $row, string $origin, string $author, string $action, array $detail = []) use ($timeline, $prospects): void {
 			$id = (int)$row['prospect_id'];
 			if (!isset($prospects[$id])) { return; }
 			$timestamp = (int)$row['created_at'];
 			$key = $origin . '-' . $row['id'];
-			$timeline[] = [$id, $key, $timestamp, $author, $action, ...array_pad($detail, 5, '')];
+			$timeline->add([$id, $key, $timestamp, $author, $action, ...array_pad($detail, 5, '')]);
 		};
 		if ($range['period'] === 'all') {
 			foreach ($prospects as $id => $p) {
@@ -195,8 +196,9 @@ class ProspectJourney {
 				}
 			}
 		}
-		$phone = [array_merge(['Réf. appel Yeastar', 'Réf. CRM', 'Rattachement', 'Début (heure Yeastar)', 'Agent', 'Sens',
-			'Issue Yeastar', 'Conversation (s)', 'Résultat CRM rapproché', 'Motif'], $coordinates ? ['Numéro', 'Commentaire CRM rapproché'] : [], ['Client', 'État de l’appel'])];
+		$phone = new ProspectJourneyRows();
+		$phone->add(array_merge(['Réf. appel Yeastar', 'Réf. CRM', 'Rattachement', 'Début (heure Yeastar)', 'Agent', 'Sens',
+			'Issue Yeastar', 'Conversation (s)', 'Résultat CRM rapproché', 'Motif'], $coordinates ? ['Numéro', 'Commentaire CRM rapproché'] : [], ['Client', 'État de l’appel']));
 		foreach ($calls as $call) {
 			$id = (int)$call['prospect_id'];
 			// Une fiche devenue inaccessible entre deux requêtes ne figure sur aucune feuille.
@@ -225,10 +227,10 @@ class ProspectJourney {
 					'', $state, $call['reason'], '', $coordinates ? ($call['note'] ?? '') : '',
 				]);
 			}
-			$phone[] = array_merge([(int)$call['id'], $id ?: '', $id ? 'Fiche liée' : 'Sans fiche liée', $call['started_at'],
+			$phone->add(array_merge([(int)$call['id'], $id ?: '', $id ? 'Fiche liée' : 'Sans fiche liée', $call['started_at'],
 				$name($agent) ?: 'Sans agent', $flow($call['direction']), $call['call_status'], (int)$call['talk_duration'],
 				$status($call['result']), $call['reason']], $coordinates ? [$call['phone'], $call['note'] ?? ''] : [],
-				[$id ? trim($prospects[$id]['firstname'] . ' ' . $prospects[$id]['lastname']) : '', $state]);
+				[$id ? trim($prospects[$id]['firstname'] . ' ' . $prospects[$id]['lastname']) : '', $state]));
 		}
 
 		foreach ($results as $row) {
@@ -300,13 +302,17 @@ class ProspectJourney {
 		foreach ($messages as $row) {
 			$record($row, 'WA', $row['direction'] === 'in' ? 'Client' : $name($row['user_id']), 'WhatsApp ' . strtolower($flow($row['direction'])));
 		}
-		usort($timeline, static fn($a, $b) => ($a[0] <=> $b[0]) ?: ($a[2] <=> $b[2]) ?: strcmp($a[1], $b[1]));
-		foreach ($timeline as &$entry) { $entry[2] = $date($entry[2]); }
-		unset($entry);
-		array_unshift($timeline, ['Réf. CRM', 'Réf. événement', 'Date et heure CRM', 'Auteur', 'Action', 'Avant', 'Après / résultat', 'Motif', 'Échéance', 'Note']);
+		$history = (static function () use ($timeline, $date): \Generator {
+			yield ['Réf. CRM', 'Réf. événement', 'Date et heure CRM', 'Auteur', 'Action', 'Avant', 'Après / résultat', 'Motif', 'Échéance', 'Note'];
+			foreach ($timeline as $entry) {
+				$entry[2] = $date($entry[2]);
+				yield $entry;
+			}
+		})();
 
-		$files = [array_merge(['Réf. CRM', 'Client', 'Commercial affecté', 'Qualification actuelle', 'Source', 'Produit', 'Wilaya',
-			'Créé le', 'Dernier résultat saisi le', 'Rappel prévu', 'État du rappel', 'Archivé le'], $coordinates ? ['Téléphone', 'E-mail'] : [], ['Nombre d’appels entrants', 'Nombre d’appels sortants', 'Affecté par (dernière affectation documentée)', 'Agents ayant répondu aux appels entrants', 'Changement de statut observé'])];
+		$files = new ProspectJourneyRows();
+		$files->add(array_merge(['Réf. CRM', 'Client', 'Commercial affecté', 'Qualification actuelle', 'Source', 'Produit', 'Wilaya',
+			'Créé le', 'Dernier résultat saisi le', 'Rappel prévu', 'État du rappel', 'Archivé le'], $coordinates ? ['Téléphone', 'E-mail'] : [], ['Nombre d’appels entrants', 'Nombre d’appels sortants', 'Affecté par (dernière affectation documentée)', 'Agents ayant répondu aux appels entrants', 'Changement de statut observé']));
 		$callbackStatuses = Statuses::callbackKeys();
 		foreach ($prospects as $id => $p) {
 			$due = (int)$p['callback_at'];
@@ -316,11 +322,11 @@ class ProspectJourney {
 			$stats = $perClient[$id] ?? [];
 			$assignment = $stats['assignment'] ?? [];
 			$assignedBy = $p['assigned_to'] && ($assignment['to'] ?? null) === $p['assigned_to'] ? $assignment['author'] : '';
-			$files[] = array_merge([$id, trim($p['firstname'] . ' ' . $p['lastname']), $name($p['assigned_to']), $status($p['status']),
+			$files->add(array_merge([$id, trim($p['firstname'] . ' ' . $p['lastname']), $name($p['assigned_to']), $status($p['status']),
 				ClientActivity::sourceOf($p), $p['c2'], $p['c5'], $date($p['created_at']), $date($p['last_call_at']), $date($due),
 				$active ? ($late ? 'En retard' : 'Prévu') : '', $date($p['archived_at'])], $coordinates ? [$p['phone'], $p['email']] : [],
 				[count($stats['inbound'] ?? []), count($stats['outbound'] ?? []), $assignedBy, implode(', ', $stats['responders'] ?? []),
-					!empty($stats['changed']) ? 'Oui' : 'Aucun changement documenté']);
+					!empty($stats['changed']) ? 'Oui' : 'Aucun changement documenté']));
 		}
 
 		$totals = [
@@ -339,6 +345,6 @@ class ProspectJourney {
 			$totals[] = [$name($uid) ?: 'Sans agent ou titulaire', $s['calls'] ?? 0, $s['answered'] ?? 0,
 				$s['results'] ?? 0, count($s['fiches'] ?? []), $s['late'] ?? 0];
 		}
-		return ['Synthèse' => $totals, 'Fiches clients' => $files, 'Tentatives d’appel' => $phone, 'Chronologie et rappels' => $timeline];
+		return ['Synthèse' => $totals, 'Fiches clients' => $files, 'Tentatives d’appel' => $phone, 'Chronologie et rappels' => $history];
 	}
 }
