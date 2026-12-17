@@ -74,9 +74,15 @@ final class AssistantController extends Controller {
 			} else {
 				try {
 					$plan = $this->assistant->interpret($question);
-					if ($plan['report'] === 'custom' && Assistant::reportAllowed($this->access, 'custom')) {
-						$spec = $this->assistant->chooseCustom($question);
-						if (!$spec) $plan = ['report'=>'unsupported', 'period'=>'default'];
+					// Le modèle rapide range volontiers une question précise dans un rapport général : le modèle des rapports vérifie.
+					if (in_array($plan['report'], ['custom', 'activity', 'agents', 'sources'], true) && Assistant::reportAllowed($this->access, 'custom')) {
+						try {
+							$spec = $this->assistant->chooseCustom($question);
+						} catch (\Throwable $e) {
+							if ($plan['report'] === 'custom') throw $e;
+						}
+						if ($spec) $plan = ['report'=>'custom', 'period'=>$plan['period']];
+						elseif ($plan['report'] === 'custom') $plan = ['report'=>'unsupported', 'period'=>'default'];
 					}
 				} catch (\Throwable $e) {
 					$plan = ['report'=>'guide', 'period'=>'default'];

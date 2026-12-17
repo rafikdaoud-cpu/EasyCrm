@@ -82,16 +82,20 @@ namespace {
 	$http = new class implements IClientService {
 		public int $calls = 0;
 		public string $expectedModel = 'qwen3:14b';
+		public string $question = 'مصادر الزبائن هذا الأسبوع؟';
+		public array $replies = [];
 		public function newClient(): self { return $this; }
 		public function post(string $url, array $options): object {
 			$this->calls++;
 			verify($url === 'http://127.0.0.1:11435/api/chat' && !$options['allow_redirects'], 'Requête limitée au tunnel.');
 			$data = json_decode($options['body'], true, flags: JSON_THROW_ON_ERROR);
-			verify($data['model'] === $this->expectedModel && count($data['messages']) === 2
-				&& $data['messages'][1] === ['role' => 'user', 'content' => 'مصادر الزبائن هذا الأسبوع؟'], 'Seule la question est transmise.');
-			return new class {
+			$reply = array_shift($this->replies);
+			verify($data['model'] === ($reply[0] ?? $this->expectedModel) && count($data['messages']) === 2
+				&& $data['messages'][1] === ['role' => 'user', 'content' => $this->question], 'Seule la question est transmise.');
+			return new class($reply[1] ?? '{"report":"sources","period":"week"}') {
+				public function __construct(private string $content) {}
 				public function getStatusCode(): int { return 200; }
-				public function getBody(): string { return json_encode(['message' => ['content' => '{"report":"sources","period":"week"}']]); }
+				public function getBody(): string { return json_encode(['message' => ['content' => $this->content]]); }
 			};
 		}
 	};
@@ -322,5 +326,9 @@ namespace {
 	$request->fields = ['report'=>'full'];
 	verify((new AssistantController($request, new Access('commercial', []), $assistant))->ask()->status === 403, 'Le rapport complet exige le droit Rapport.');
 	verify($http->calls === $calls, 'Aucun de ces rapports n’a besoin d’Ollama.');
+	$request->fields = ['question'=>$http->question = 'chkoun li ja men b3id ?'];
+	$http->replies = [['qwen3:4b', '{"report":"sources","period":"yesterday"}'], ['modele-rapports', '{"measure":"calls_n","by":"wilaya","then_by":"none"}']];
+	$res = (new AssistantController($request, $admin, $assistant))->ask();
+	verify($res->data['report'] === 'custom' && $res->data['custom']['x'] === 'wilaya' && $http->replies === [], 'Le modèle des rapports précise un rapport général.');
 	echo "callcrm: assistant checks passed\n";
 }

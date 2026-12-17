@@ -1,5 +1,9 @@
 # Déployer Call CRM / EasyCrm
 
+### Call CRM 0.61.120 · Questions libres vérifiées par le modèle des rapports
+
+Déployer avec `crm-deploy deploy <commit> --only callcrm`. Aucune migration. Quand le modèle rapide choisit un rapport général (activité, agents, sources), le modèle `assistant_ollama_report_model` vérifie si la question demande un chiffre ou un découpage précis. S’il est indisponible, le rapport général est conservé.
+
 ### Call CRM 0.61.119 · Export du parcours des prospects
 
 Correction de l’erreur MySQL 1054 sur `:journeyCursor`. Chaque lot utilise un paramètre entier créé par le constructeur de requêtes Nextcloud. Après déploiement, télécharger le classeur sur une journée puis depuis le premier jour. Aucune migration.
