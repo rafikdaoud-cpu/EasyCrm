@@ -6790,8 +6790,8 @@ async function catalogueStatsPage(){
   h('section',{class:'card'},h('h3',{},'Filtres et tri utilisés'),(d.filtres||[]).length?statTable(['Filtre','Catalogue','Clics'],
    d.filtres.map(r=>[[r.filtre],cat(r.catalogue),n(r.clics)]),'Famille ou rubrique choisie (code de la page), « tri:asc » / « tri:desc » = tri par mensualité.')
    :h('p',{class:'muted'},'Aucun filtre utilisé pour l’instant.')),
-  h('section',{class:'card'},h('h3',{},'Visiteurs reconnus (cookie accepté)'),statTable(['Bandeau accepté','Bandeau refusé','Visiteurs reconnus','Revenus un autre jour','Plusieurs catalogues','Jours de visite en moyenne'],
-   [[n((d.cookies||{}).acceptes),n((d.cookies||{}).refuses),n((d.cookies||{}).visiteurs),n((d.cookies||{}).revenus),n((d.cookies||{}).plusieurs_catalogues),[String((d.cookies||{}).jours_moyens||0)]]],'Seulement les visiteurs qui ont accepté le cookie (depuis le 19/12/2026) ; les autres chiffres de la page restent sans cookie.')),
+  h('section',{class:'card'},h('h3',{},'Visiteurs reconnus (cookie accepté)'),statTable(['Bandeau accepté','Bandeau refusé','Visiteurs reconnus','Revenus un autre jour','Plusieurs catalogues','Passés au formulaire','Dont venus d’un catalogue','Jours de visite en moyenne'],
+   [[n((d.cookies||{}).acceptes),n((d.cookies||{}).refuses),n((d.cookies||{}).visiteurs),n((d.cookies||{}).revenus),n((d.cookies||{}).plusieurs_catalogues),n((d.cookies||{}).formulaire),n((d.cookies||{}).catalogue_puis_formulaire),[String((d.cookies||{}).jours_moyens||0)]]],'Seulement les visiteurs qui ont accepté le cookie (depuis le 19/12/2026) ; les autres chiffres de la page restent sans cookie.')),
   h('section',{class:'card'},h('h3',{},'Jusqu’où les visiteurs descendent'),statTable(['Catalogue','Visites mesurées','Jusqu’à 25 %','Jusqu’à 50 %','Jusqu’à 75 %','Jusqu’en bas'],
    (d.profondeur||[]).map(r=>[cat(r.catalogue),n(r.visites),n(r['25']),n(r['50']),n(r['75']),n(r['100'])]),'Point le plus bas atteint dans la page, par visiteur et par jour (depuis le 11/12/2026).')),
   h('section',{class:'card'},h('h3',{},'D’où viennent les visiteurs'),statTable(['Source','Pages vues','Part'],share(d.sources,'source'),

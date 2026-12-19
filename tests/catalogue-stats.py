@@ -95,9 +95,10 @@ ck = [
     L2('7.7.7.7', '/catalogue/v.gif?c=motos&t=ck&n=oui&v=abc123def456', '10'),   # même jour : une fois
     L2('7.7.7.7', '/catalogue/v.gif?c=motos&t=pv&v=abc123def456', '10'),
     L2('8.8.8.8', '/catalogue/v.gif?c=meubles&t=pv&v=abc123def456', '12'),          # autre jour, autre catalogue, autre IP
+    L2('8.8.8.8', '/catalogue/v.gif?c=prospects&t=pv&v=abc123def456', '12'),       # puis le formulaire
     L2('9.9.9.9', '/catalogue/v.gif?c=motos&t=ck&n=non', '10'),
     L2('9.9.9.9', '/catalogue/v.gif?c=motos&t=pv&v=BAD', '10'),                     # identifiant invalide ignoré
 ]
 c = cs.compute(ck)['cookies']
-assert c == {'acceptes': 1, 'refuses': 1, 'visiteurs': 1, 'revenus': 1, 'plusieurs_catalogues': 1, 'jours_moyens': 2.0}, c
+assert c == {'acceptes': 1, 'refuses': 1, 'visiteurs': 1, 'revenus': 1, 'plusieurs_catalogues': 1, 'formulaire': 1, 'catalogue_puis_formulaire': 1, 'jours_moyens': 2.0}, c
 print('cookies ok')

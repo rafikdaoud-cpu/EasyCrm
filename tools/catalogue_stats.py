@@ -211,7 +211,7 @@ def aggregate(hits, staff, contacts=(), regs=(), start=None, end=None):
             cat, kind, name = q.get('c', [''])[0], q.get('t', [''])[0], q.get('n', [''])[0].strip()
             u = camp(q.get('u', [''])[0])
             vid = q.get('v', [''])[0]
-            if VID.fullmatch(vid) and cat in CATS:
+            if VID.fullmatch(vid) and (cat in CATS or cat == 'prospects'):
                 r = ids.setdefault(vid, {'jours': set(), 'catalogues': set()}); r['jours'].add(day); r['catalogues'].add(cat)
             if kind == 'ck':                     # choix du bandeau cookies : une fois par visiteur et par jour
                 if name in ('oui', 'non') and ('ck', who, day) not in seen:
@@ -365,7 +365,9 @@ def aggregate(hits, staff, contacts=(), regs=(), start=None, end=None):
         'fiches': fiches[:2000],
         'cookies': {'acceptes': consent['oui'], 'refuses': consent['non'], 'visiteurs': len(ids),
                     'revenus': sum(len(r['jours']) > 1 for r in ids.values()),
-                    'plusieurs_catalogues': sum(len(r['catalogues']) > 1 for r in ids.values()),
+                    'plusieurs_catalogues': sum(len(r['catalogues'] - {'prospects'}) > 1 for r in ids.values()),
+                    'formulaire': sum('prospects' in r['catalogues'] for r in ids.values()),
+                    'catalogue_puis_formulaire': sum('prospects' in r['catalogues'] and len(r['catalogues']) > 1 for r in ids.values()),
                     'jours_moyens': round(sum(len(r['jours']) for r in ids.values()) / len(ids), 1) if ids else 0},
         'campagnes': [dict(c, visiteurs=len(c['visiteurs']), statuts=dict(c['statuts'])) for c in sorted(camps.values(), key=lambda c: (-c['vues'], c['campagne']))],
     }
