@@ -86,3 +86,18 @@ assert [(x['origine'], x['fiche'], x['campagne']) for x in f] == [('WhatsApp cat
 assert cs.compute(two, contacts=wa, regs=full, start='2026-12-11')['fiches'] == []
 assert f[0]['cle'] == 'motos|CUXI1' == cs.compute(two, contacts=wa)['contacts'][0]['cle']   # même clé : le chiffre du tableau Contacts filtre ses fiches
 print('catalogue-stats ok')
+
+# cookie csm_v (consentement) : visiteurs reconnus, retours sur plusieurs jours, plusieurs catalogues
+def L2(ip, path, day):
+    return f'{ip} - - [{day}/Dec/2026:10:00:00 +0100] "GET {path} HTTP/2.0" 200 100 "-" "{UA}"\n'
+ck = [
+    L2('7.7.7.7', '/catalogue/v.gif?c=motos&t=ck&n=oui&v=abc123def456', '10'),
+    L2('7.7.7.7', '/catalogue/v.gif?c=motos&t=ck&n=oui&v=abc123def456', '10'),   # même jour : une fois
+    L2('7.7.7.7', '/catalogue/v.gif?c=motos&t=pv&v=abc123def456', '10'),
+    L2('8.8.8.8', '/catalogue/v.gif?c=meubles&t=pv&v=abc123def456', '12'),          # autre jour, autre catalogue, autre IP
+    L2('9.9.9.9', '/catalogue/v.gif?c=motos&t=ck&n=non', '10'),
+    L2('9.9.9.9', '/catalogue/v.gif?c=motos&t=pv&v=BAD', '10'),                     # identifiant invalide ignoré
+]
+c = cs.compute(ck)['cookies']
+assert c == {'acceptes': 1, 'refuses': 1, 'visiteurs': 1, 'revenus': 1, 'plusieurs_catalogues': 1, 'jours_moyens': 2.0}, c
+print('cookies ok')

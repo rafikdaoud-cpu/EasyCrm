@@ -55,6 +55,7 @@ def refkey(name):
 
 PROSPECTS = '/home/csmtak11/csm-prospects-private/registrations.sqlite'
 PSRC = '/home/csmtak11/cloud.csmtaksit.dz/prospects/src/'
+VID = re.compile(r'[a-z0-9]{12,24}')
 PPAGE = re.compile(r'^/prospects/(?:index\.php)?(?:\?(.*))?$')
 FIELDS = {'name': 'Nom', 'sex': 'Sexe', 'phone': 'Téléphone', 'email': 'E-mail', 'category': 'Catégorie', 'profession': 'Profession',
           'salary': 'Salaire', 'account': 'Compte (CCP / banque)', 'wilaya': 'Wilaya', 'comment': 'Commentaire', 'consent': 'Accord (case à cocher)'}
@@ -190,6 +191,7 @@ def aggregate(hits, staff, contacts=(), regs=(), start=None, end=None):
     products = {}; wa = collections.Counter(); excluded = 0; seen = set()
     searches = {}; filters = collections.Counter(); screen = collections.Counter(); depth = {}
     camps = {}
+    ids = {}; consent = collections.Counter()   # cookie csm_v (visiteurs qui l'ont accepté, depuis le 19/12/2026)
     pf = {'vues': 0, 'visiteurs': set(), 'debut': set(), 'envoi': set(), 'abandon': collections.Counter(), 'categorie': collections.Counter(),
           'sources': collections.Counter(), 'jours': {}}
     def cp(u):
@@ -208,6 +210,15 @@ def aggregate(hits, staff, contacts=(), regs=(), start=None, end=None):
             q = urllib.parse.parse_qs(path.split('?', 1)[1])
             cat, kind, name = q.get('c', [''])[0], q.get('t', [''])[0], q.get('n', [''])[0].strip()
             u = camp(q.get('u', [''])[0])
+            vid = q.get('v', [''])[0]
+            if VID.fullmatch(vid) and cat in CATS:
+                r = ids.setdefault(vid, {'jours': set(), 'catalogues': set()}); r['jours'].add(day); r['catalogues'].add(cat)
+            if kind == 'ck':                     # choix du bandeau cookies : une fois par visiteur et par jour
+                if name in ('oui', 'non') and ('ck', who, day) not in seen:
+                    seen.add(('ck', who, day)); consent[name] += 1
+                continue
+            if kind == 'pv':                     # page vue d'un visiteur qui a accepté le cookie (sert seulement à le reconnaître)
+                continue
             if cat == 'prospects':               # formulaire de demande : une fois par visiteur et par jour
                 k = (who, day)
                 if kind in ('debut', 'envoi'):
@@ -352,6 +363,10 @@ def aggregate(hits, staff, contacts=(), regs=(), start=None, end=None):
         'contacts': [dict(r, statuts=dict(r['statuts'])) for r in sorted(leads_by.values(), key=lambda r: -r['contacts'])],
         'prospects': prospects,
         'fiches': fiches[:2000],
+        'cookies': {'acceptes': consent['oui'], 'refuses': consent['non'], 'visiteurs': len(ids),
+                    'revenus': sum(len(r['jours']) > 1 for r in ids.values()),
+                    'plusieurs_catalogues': sum(len(r['catalogues']) > 1 for r in ids.values()),
+                    'jours_moyens': round(sum(len(r['jours']) for r in ids.values()) / len(ids), 1) if ids else 0},
         'campagnes': [dict(c, visiteurs=len(c['visiteurs']), statuts=dict(c['statuts'])) for c in sorted(camps.values(), key=lambda c: (-c['vues'], c['campagne']))],
     }
 
