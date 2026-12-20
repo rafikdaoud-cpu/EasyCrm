@@ -23,6 +23,7 @@ class Lookup {
 		'Beni Abbès' => ['بني عباس'], 'Ouled Djellal' => ['أولاد جلال', 'ouled djelal'], 'In Salah' => ['عين صالح', 'ain salah', 'a salah'],
 		'In Guezzam' => ['عين قزام', 'ain guezzam'], 'Touggourt' => ['تقرت', 'tougourt'], 'Djanet' => ['جانت'],
 		"El M'Ghair" => ['المغير', 'el meghaier'], 'El Ménia' => ['المنيعة', 'el meniaa'],
+		'Aflou' => ['أفلو'], 'Aïn Oussera' => ['عين وسارة', 'ain oussera'], 'Barika' => ['بريكة'], 'Bir El Ater' => ['بئر العاتر'], 'Bou Saâda' => ['بوسعادة', 'boussaada'], 'El Abiodh Sidi Cheikh' => ['الأبيض سيدي الشيخ', 'el abiodh'], 'El Aricha' => ['العريشة'], 'El Kantara' => ['القنطرة'], 'Ksar Chellala' => ['قصر الشلالة'], 'Ksar El Boukhari' => ['قصر البخاري'], 'Messaad' => ['مسعد'],
 	];
 
 	public static function latin(string $s): string {
