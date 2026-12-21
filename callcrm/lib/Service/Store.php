@@ -155,6 +155,7 @@ class Store {
 			$byStatus = isset($classed[$id]) && (int)$classed[$id]['created_at'] > (int)($latest[$id]['created_at'] ?? 0);
 			$r['handled_by'] = $byStatus ? $classed[$id]['user_id'] : ($latest[$id]['user_id'] ?? null);
 			$r['response_reason'] = ($latest[$id]['result'] ?? null) === $r['status'] ? $latest[$id]['reason'] : null;
+			$r['status_at'] = ($byStatus ? (int)$classed[$id]['created_at'] : (int)($latest[$id]['created_at'] ?? 0)) ?: (int)$r['created_at']; // date où le statut actuel a été posé
 		}
 		return $rows;
 	}

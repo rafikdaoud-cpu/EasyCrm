@@ -341,9 +341,13 @@ class ApiController extends Controller {
 		$rows = $this->s->search($this->scope(),$filters,20001,0);
 		if (count($rows)>20000) return $this->err('Plus de 20 000 dossiers correspondent. Affinez les filtres avant d’exporter.',413);
 		$phone = $this->a->can('export_phone') && !$this->a->can('mask');
-		$sheet = [array_merge(['Client'],$phone?['Téléphone']:[],['Wilaya','Produit demandé','Type d’emploi','Salaire',
-			'Statut','Motifs de réponse','Source','Commercial','Traité par','Inscrit le','Dernier appel','Dernière modification','Rappel prévu'],
-			$filters['archived']?['Archivé le']:[],$phone?['Commentaire']:[])];
+		$header = array_merge(['Client'],$phone?['Téléphone']:[],['Wilaya','Produit demandé','Type d’emploi','Salaire',
+			'Statut','Date du statut','Motifs de réponse','Source','Commercial','Traité par','Inscrit le','Dernier appel','Dernière modification','Rappel prévu'],
+			$filters['archived']?['Archivé le']:[],$phone?['Commentaire']:[]);
+		$tzNow = (new \DateTimeImmutable('now'))->setTimezone(new \DateTimeZone(Prefs::all()['tz']));
+		$title = array_fill(0,count($header),'');
+		$title[0] = 'Dossiers clients — extrait le '.$tzNow->format('d/m/Y à H:i').' · le statut affiché est celui à cette date (photo instantanée)';
+		$sheet = [$title,$header];
 		$labels = Statuses::labels();
 		$sources = ['formulaire'=>'Formulaire réseaux sociaux','appel'=>'Appel téléphonique','import'=>'Import Excel','manuel'=>'Saisie manuelle','whatsapp'=>'WhatsApp','gsheet'=>'Import auto (Google Sheets)'];
 		$tz = new \DateTimeZone(Prefs::all()['tz']);
@@ -354,7 +358,7 @@ class ApiController extends Controller {
 		foreach (array_chunk($rows,500) as $chunk) {
 			foreach ($this->s->withActivity($chunk) as $row) {
 				$sheet[] = array_merge([trim($row['lastname'].' '.$row['firstname'])],$phone?[$row['phone']]:[],
-					[$row['c5'],$row['c2'],$row['c3'],$row['c4'],$labels[$row['status']]??$row['status'],$row['response_reason']??'',
+					[$row['c5'],$row['c2'],$row['c3'],$row['c4'],$labels[$row['status']]??$row['status'],$date($row['status_at']),$row['response_reason']??'',
 					 $sources[$row['source']]??$row['source'],$user($row['assigned_to']),$user($row['handled_by']),
 					 $date($row['created_at']),$date($row['last_call_at']),$date($row['modified_at']),$date($row['callback_at'])],
 					$filters['archived']?[$date($row['archived_at'])]:[],$phone?[$row['remarque']]:[]);
@@ -362,7 +366,7 @@ class ApiController extends Controller {
 		}
 		$data = $this->xlsx(['Dossiers clients'=>$sheet]);
 		$this->s->audit($this->a->uid(),'export_prospects',null,count($rows).' dossier(s) · '.($phone?'avec téléphone':'sans téléphone'));
-		$response = new DataDownloadResponse($data,'callcrm_dossiers.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+		$response = new DataDownloadResponse($data,'callcrm_dossiers_'.$tzNow->format('Y-m-d_H\hi').'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 		$response->addHeader('Cache-Control','private, no-store');
 		return $response;
 	}
