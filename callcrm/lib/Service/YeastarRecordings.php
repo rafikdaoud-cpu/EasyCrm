@@ -75,7 +75,7 @@ class YeastarRecordings {
     }
     public function attachUnlinkedForProspect(array $prospect): void {
         $phone = YeastarEvents::number((string)$prospect['phone']);
-        if ($phone === '' || empty($prospect['created_at'])) return;
+        if ($phone === '') return;
         $variants = YeastarEvents::phoneVariants($phone);
         $q = $this->db->getQueryBuilder();
         $ids = $q->select('id')->from('callcrm_prospects')
@@ -85,10 +85,11 @@ class YeastarRecordings {
         if (count($ids) !== 1 || (int)$ids[0]['id'] !== $pid) return;
 
         $q = $this->db->getQueryBuilder();
+        // Tout l'historique d'appels du numéro est rattaché (plus de fenêtre de 24 h) : le garde-fou ci-dessus
+        // (un seul prospect porte ce numéro) évite les mauvais rattachements, et l'ancien backlog se résorbe.
         $q->update('callcrm_pbx_recordings')->set('prospect_id',$q->createNamedParameter($pid,IQueryBuilder::PARAM_INT))
             ->where($q->expr()->isNull('prospect_id'))
             ->andWhere($q->expr()->in('phone',$q->createNamedParameter($variants,IQueryBuilder::PARAM_STR_ARRAY)))
-            ->andWhere($q->expr()->gte('created_at',$q->createNamedParameter((int)$prospect['created_at']-86400,IQueryBuilder::PARAM_INT)))
             ->executeStatement();
     }
 
