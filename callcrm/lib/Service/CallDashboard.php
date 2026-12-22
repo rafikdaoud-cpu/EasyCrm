@@ -150,10 +150,14 @@ class CallDashboard {
         $totals = ['answered'=>0,'missed'=>0,'lost'=>0,'menu'=>0,'unknown'=>0,'closed'=>0,'inbound'=>0,'outbound'=>0,'outgoing_answered'=>0,'outgoing_no_answer'=>0,'outgoing_other'=>0,
             'missed_called_back'=>0,'lost_called_back'=>0];
         $matches = $unanswered = [];
-        $calls = ($uids || $includeUnassigned) ? $this->callsForRange($range) : [];
         $closed = InboundOutcome::closedDestinations();
-        $evidence = (new InboundOutcome($this->db))->events(array_column($calls,'call_id'));
-        [$legs, $owners] = self::journal(array_column($calls,'call_id'));
+        $owners = self::journal([])[1];
+        // Chargé par tranches d'un jour : évite de dépasser le plafond de callsForRange sur une longue période (ex. un mois).
+        for ($wStart = (int)$range['start']; ($uids || $includeUnassigned) && $wStart < $range['end']; $wStart += 86400) {
+          $calls = $this->callsForRange(['start'=>$wStart, 'end'=>min($wStart + 86400, (int)$range['end'])]);
+          if (!$calls) { continue; }
+          $evidence = (new InboundOutcome($this->db))->events(array_column($calls,'call_id'));
+          $legs = self::journal(array_column($calls,'call_id'))[0];
         foreach ($calls as $call) {
             $visible = array_intersect_key($call['agents'], $agents);
             $prospects = array_keys($call['prospects']);
@@ -211,6 +215,7 @@ class CallDashboard {
                     'reason'=>$result['kind']==='lost' ? ($result['seconds']===null?'before_ring':'short_ring') : null];
                 if (in_array($result['kind'],['missed','lost'],true)) $unanswered[array_key_last($unanswered)]['match'] = array_key_last($matches);
             }
+        }
         }
         // Rappelés = un appel sortant vers ce numéro après l'appel manqué ou perdu (même après la période affichée).
         $back = $callbacks ? $this->calledBack($unanswered) : [];
