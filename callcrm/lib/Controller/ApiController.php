@@ -1637,7 +1637,7 @@ class ApiController extends Controller {
 		for ($d = (new \DateTimeImmutable('@' . $f['from']))->setTimezone($zone); $d->getTimestamp() < $end; $d = $next) {
 			$next = $d->modify('+1 day');
 			// Un jour fini depuis plus de 6 h ne change plus : calculé une fois, gardé 24 h.
-			$key = $d->getTimestamp() . ':' . md5(json_encode([$uids, $global, $zone->getName()]));
+			$key = '2:' . $d->getTimestamp() . ':' . md5(json_encode([$uids, $global, $zone->getName()]));
 			$day = $next->getTimestamp() < time() - 21600 ? $cache->get($key) : null;
 			if (!is_array($day)) {
 				$r = $dash->activity(['start' => $d->getTimestamp(), 'end' => $next->getTimestamp()], $uids, $global, $zone, '', null, false);

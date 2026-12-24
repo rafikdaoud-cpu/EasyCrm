@@ -66,7 +66,7 @@ const TIPS = {  // explication affichée au survol de chaque carte
       'Total des appels':'Appels reçus + appels sortants sur la période.',
       'Appels reçus':'Tous les appels entrants, y compris hors horaires et abandons au menu d’accueil.',
       'Taux de réponse':'Part des appels entrants (pendant l’ouverture) décrochés par un commercial.',
-      'Appels manqués':'Le poste ou la file a sonné 4 secondes ou plus, puis personne n’a décroché. Le commercial avait le temps de répondre : à rappeler en priorité.',
+      'Appels manqués':'Le poste ou la file a sonné 4 secondes ou plus, puis personne n’a décroché. Le commercial avait le temps de répondre : à rappeler en priorité. Avec un commercial choisi : ceux qui ont sonné sur son poste.',
       'Manqués rappelés':'Appels manqués dont le numéro a ensuite été rappelé par un commercial (même après la période affichée).',
       'Appels perdus':'Le client a raccroché avant la sonnerie ou après moins de 4 secondes : presque pas le temps de décrocher.',
       'Perdus rappelés':'Appels perdus dont le numéro a ensuite été rappelé par un commercial.',
@@ -2811,7 +2811,7 @@ function pilotagePage() {
           h('button',{type:'button',disabled:offset+data.rows.length>=data.total,onclick:()=>openDetails(kind,offset+50,null,slot,label,sort,dir)},'Suivant')));
     } catch(error){if(request===selection)status.textContent=error.message;}
   }
-  const columns=[['name','Commercial'],['status','Disponibilité CRM'],['incoming','Décrochés'],['outgoing','Sortants'],
+  const columns=[['name','Commercial'],['status','Disponibilité CRM'],['incoming','Décrochés'],['unpicked','A sonné, non pris'],['unpicked_colleague','dont pris par un collègue'],['unpicked_nobody','dont sans réponse'],['outgoing','Sortants'],
     ['outgoing_answered','Sortants aboutis'],['outgoing_no_answer','Sortants sans réponse'],
     ['assigned','Prospects affectés'],['pending','À traiter'],['processed','Traités'],['late','Rappels en retard'],
     ['online','Temps en poste',true],['pause','Pause',true],['lunch','Déjeuner',true]];  // true : colonne ajoutable (menu « Colonnes »)
@@ -2874,7 +2874,7 @@ function pilotagePage() {
           h('p',{},h('strong',{},objective.current+' / '+(objective.target||'—')),' appels consignés'),
           progress,h('p',{class:'muted'},'Période précédente : '+objective.previous+' appels consignés'))),
       h('section',{class:'card'},h('h3',{},'Charge par commercial'),
-        h('p',{class:'muted'},'Disponibilité, dossiers à traiter et rappels en retard au moment de la consultation. Les appels occupés, échoués ou annulés restent dans le total des sortants.'),table),
+        h('p',{class:'muted'},'Disponibilité, dossiers à traiter et rappels en retard au moment de la consultation. Les appels occupés, échoués ou annulés restent dans le total des sortants. « A sonné, non pris » : la file fait sonner plusieurs postes à la fois, le même appel compte donc pour chacun d’eux ; ne pas additionner ces colonnes.'),table),
       assignmentsTable());
     drawTable();
   }

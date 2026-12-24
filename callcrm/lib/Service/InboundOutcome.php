@@ -32,6 +32,21 @@ class InboundOutcome {
         return $out;
     }
 
+    /**
+     * Postes qui ont sonné et postes qui ont décroché, d'après les événements de sonnerie. Une file fait sonner plusieurs postes à la fois,
+     * mais le journal du standard ne garde que celui qui décroche. Retourne [[commerciaux sonnés], [commerciaux ayant décroché]].
+     */
+    public static function rang(array $events, string $phone): array {
+        $rang = $picked = [];
+        foreach ($events as $event) {
+            $uid = (string)$event['user_id'];
+            if ($uid === '' || MissedCalls::phone($event['phone']) !== MissedCalls::phone($phone)) continue;
+            if ($event['state'] === 'RING') $rang[$uid] = true;
+            if (in_array($event['state'], ['ANSWER','ANSWERED'], true)) $picked[$uid] = true;
+        }
+        return [array_map('strval',array_keys($rang)), array_map('strval',array_keys($picked))];
+    }
+
     public static function classify(array $events, string $phone, bool $answered, bool $closed = false): array {
         $ring = $last = $length = $agents = $responders = [];
         $started = false;

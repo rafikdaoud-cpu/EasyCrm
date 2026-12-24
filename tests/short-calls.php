@@ -45,6 +45,10 @@ $threshold=[$start,$ev(21,'RING','a'),$ev(21,'RING','b'),$end];
 ok($classify($threshold)['kind']==='missed'&&$classify($threshold)['seconds']===4,'four seconds is missed');
 ok($classify([$start,$ev(21,'RING','a'),$ev(22,'ANSWER','b'),$end])['responders']===['b'],'only the commercial who answered is a responder');
 ok($classify($threshold)['responders']===[],'ringing alone does not identify a responder');
+// File qui fait sonner plusieurs postes : le journal ne garde que celui qui décroche, les sonneries donnent les autres.
+$both=[$start,$ev(5,'RING','a'),$ev(5,'RING','b'),$ev(6,'RING','a'),$ev(8,'ANSWER','b'),['phone'=>'0661000000']+$ev(9,'RING','c'),$end];
+ok(\OCA\CallCrm\Service\InboundOutcome::rang($both,'0550123456')===[['a','b'],['b']],'postes sonnés et poste ayant décroché, autre numéro ignoré');
+ok(\OCA\CallCrm\Service\InboundOutcome::rang([$start,$end],'0550123456')===[[],[]],'aucun poste sonné');
 ok($classify([])['kind']==='unknown','a CDR alone without a mapped answer is indeterminate');
 echo $fail?"$fail/$n short-call checks FAILED\n":"callcrm: $n short-call checks passed\n";exit($fail?1:0);
 }

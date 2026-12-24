@@ -133,7 +133,8 @@ class CallDashboard {
     }
 
     public function activity(array $range, array $uids, bool $includeUnassigned, \DateTimeZone $zone, string $detail = '', ?int $slot = null, bool $callbacks = true): array {
-        $agents = array_fill_keys($uids, ['received'=>0, 'incoming'=>0, 'outgoing'=>0, 'outgoing_answered'=>0, 'outgoing_no_answer'=>0]);
+        $agents = array_fill_keys($uids, ['received'=>0, 'incoming'=>0, 'outgoing'=>0, 'outgoing_answered'=>0, 'outgoing_no_answer'=>0,
+            'unpicked'=>0, 'unpicked_colleague'=>0, 'unpicked_nobody'=>0]);
         $start = (new \DateTimeImmutable('@'.$range['start']))->setTimezone($zone);
         $end = (new \DateTimeImmutable('@'.$range['end']))->setTimezone($zone);
         $days = (int)$start->diff($end)->days;
@@ -190,14 +191,21 @@ class CallDashboard {
             $events = $evidence[$call['call_id']] ?? [];
             $result = YeastarCdr::classify($legs[$call['call_id']] ?? [],$closed,$owners) ?? InboundOutcome::classify($events,$call['phone'],$call['answered'],
                 !$call['agents'] && (bool)array_intersect($closed,array_keys($call['extensions'])));
-            $ringAgents = array_intersect($uids,$result['agents']);
+            [$rang, $picked] = InboundOutcome::rang($events,$call['phone']);
+            $direct = array_intersect($uids,$result['agents']);
+            $ringAgents = array_intersect($uids,array_merge($result['agents'],$rang));
             if (!$visible && !$ringAgents && !$includeUnassigned) continue;
             $responders = array_unique(array_merge(
                 array_keys(array_filter($call['agents'], static fn($agent) => $agent['answered'])),
                 $result['responders']
             ));
-            // Reçus par commercial : même règle que « Appels reçus » quand on choisit ce commercial.
-            $reached = array_unique(array_merge(array_keys($visible),$ringAgents));
+            // A sonné sur son poste sans qu'il décroche : un collègue a répondu, ou personne.
+            foreach (array_diff($ringAgents,$responders,$picked) as $uid) {
+                $agents[$uid]['unpicked']++;
+                $agents[$uid][$result['kind']==='answered' ? 'unpicked_colleague' : 'unpicked_nobody']++;
+            }
+            // Reçus par commercial : appels décrochés par lui ou arrivés directement sur son poste, sans les simples sonneries de la file.
+            $reached = array_unique(array_merge(array_keys($visible),$direct));
             foreach ($result['kind']==='answered' ? array_intersect($reached,$responders) : $reached as $uid) $agents[$uid]['received']++;
             if (!$includeUnassigned) $responders = array_intersect($responders,$uids);
             if ($result['kind']==='answered' && !$includeUnassigned && !$responders) continue;
@@ -269,7 +277,7 @@ class CallDashboard {
             $result = YeastarCdr::classify($legs[$c['call_id']] ?? [],$closed,$owners) ?? InboundOutcome::classify($events,$c['phone'],$c['answered'],
                 !$c['agents'] && (bool)array_intersect($closed,array_keys($c['extensions'])));
             if ($viewer === null && !$global) {
-                if (!array_intersect($uids,array_merge(array_keys($c['agents']),$result['agents']))) continue;
+                if (!array_intersect($uids,array_merge(array_keys($c['agents']),$result['agents'],InboundOutcome::rang($events,$c['phone'])[0]))) continue;
                 if ($result['kind']==='answered' && !array_intersect($uids,$result['responders']) && !$this->answeredBySelection($c,$events,$uids)) continue;
             }
             $totals['inbound']++;
